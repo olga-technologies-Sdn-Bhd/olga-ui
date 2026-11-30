@@ -11,7 +11,6 @@ import type { Meeting, SciSummary } from '../../api/types';
 import { Avatar } from '../../components/Avatar';
 import { CapitalOrb } from '../../components/CapitalOrb';
 import { countOrNull, formatCount, isRecalculating } from '../../sci/score';
-import { PendingInvitations } from '../sci/PendingInvitations';
 import { ComingSoonModal } from '../../components/ComingSoonModal';
 import { GoLiveMark } from '../../components/GoLiveMark';
 import { TEAM_TOOLS } from '../../config/env';
@@ -515,9 +514,6 @@ export function HomeScreen({ navigation }: Props) {
               </View>
             ))}
           </ScrollView>
-
-          {/* Invitations waiting for me, above the index. */}
-          <PendingInvitations />
 
           <Pressable
             style={({ pressed }) => [styles.capital, pressed && styles.pressed]}

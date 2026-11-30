@@ -1,6 +1,5 @@
-import { useFocusEffect } from '@react-navigation/native';
 import { CircleAlert } from 'lucide-react-native';
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { newIdempotencyKey, withRetries } from '../../api/client';
 import { coreApi } from '../../api/core';
@@ -8,6 +7,7 @@ import type { PendingInvitation } from '../../api/types';
 import { Button } from '../../components/Button';
 import { Card } from '../../components/Card';
 import { showDialog } from '../../components/DialogHost';
+import { useInvitations } from '../../context/InvitationsContext';
 import { navigationRef } from '../../navigation/navigationRef';
 import { acceptProblem } from '../../sci/invitations';
 import { safeLogLine } from '../../sci/problems';
@@ -15,28 +15,15 @@ import { ThemeColors } from '../../theme/colors';
 import { useTheme } from '../../theme/ThemeContext';
 import { semibold } from '../../theme/typography';
 
-// Invitations waiting for the signed-in member (matched to their verified
-// phone or email), shown on Home. Nothing shows when there are none or Ol-ga
-// can't be reached.
+// Invitations waiting for the signed-in member, shown at the top of Chat >
+// Commits. Nothing shows when there are none or Ol-ga can't be reached.
 export function PendingInvitations() {
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
-  const [pending, setPending] = useState<PendingInvitation[]>([]);
+  const { pending, remove, refresh } = useInvitations();
   const [busy, setBusy] = useState<string | null>(null);
   // One key per invitation being accepted, kept until it works.
   const keys = useRef<Record<string, string>>({});
-
-  useFocusEffect(
-    useCallback(() => {
-      coreApi
-        .listPendingInvitations()
-        .then((list) => setPending(Array.isArray(list) ? list : []))
-        .catch((e) => {
-          const line = safeLogLine('Load pending invitations', e);
-          if (line) console.warn(line);
-        });
-    }, []),
-  );
 
   const accept = async (invite: PendingInvitation) => {
     if (busy) return;
@@ -46,7 +33,7 @@ export function PendingInvitations() {
     try {
       const accepted = await withRetries((timeoutMs) => coreApi.acceptPendingInvitation(id, { idempotencyKey: key, timeoutMs }));
       delete keys.current[id];
-      setPending((prev) => prev.filter((p) => p.invitation_id !== id));
+      remove(id);
       if (navigationRef.isReady()) {
         navigationRef.navigate('ChatTab', { screen: 'Conversation', params: { conversationId: accepted.conversation_id }, initial: false });
       }
@@ -54,7 +41,8 @@ export function PendingInvitations() {
       const problem = acceptProblem(e);
       const line = safeLogLine('Accept pending invitation', e);
       if (line) console.warn(line);
-      if (problem.final) setPending((prev) => prev.filter((p) => p.invitation_id !== id));
+      if (problem.final) remove(id);
+      else refresh();
       showDialog("Couldn't accept", problem.message, undefined, { icon: CircleAlert, tone: 'danger' });
     } finally {
       setBusy(null);
