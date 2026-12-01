@@ -6,6 +6,7 @@ import { StyleSheet } from 'react-native';
 import LinearGradient from 'react-native-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { NearbyBanner } from '../components/NearbyBanner';
+import { InvitationsProvider, useInvitations } from '../context/InvitationsContext';
 import { useLive } from '../context/LiveContext';
 import { useNearby } from '../context/NearbyContext';
 import { ChatStack } from './ChatStack';
@@ -21,11 +22,21 @@ import { MainTabParamList } from './types';
 
 const Tab = createBottomTabNavigator<MainTabParamList>();
 
+// Invitations are fetched once here, so the Chat tab can show a dot and Chat > Commits the list.
 export function MainTabs() {
+  return (
+    <InvitationsProvider>
+      <MainTabsContent />
+    </InvitationsProvider>
+  );
+}
+
+function MainTabsContent() {
   const { colors } = useTheme();
   const { bottom } = useSafeAreaInsets();
   const { isLive } = useLive();
   const { available } = useNearby();
+  const { pending: invitations } = useInvitations();
 
   // Signed in: an event link (now or held from before sign-in) opens that event's page.
   useEffect(() => {
@@ -49,7 +60,7 @@ export function MainTabs() {
     HomeTab: { icon: House, label: 'Home' },
     GoLiveTab: { icon: Radio, label: 'Go Live', strong: isLive || available },
     EventsTab: { icon: Ticket, label: 'Events' },
-    ChatTab: { icon: MessageCircle, label: 'Chat' },
+    ChatTab: { icon: MessageCircle, label: 'Chat', dot: invitations.length > 0 },
   };
 
   return (

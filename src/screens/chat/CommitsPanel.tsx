@@ -15,8 +15,10 @@ import { ReportMemberLink, ReportMemberSheet } from '../../components/ReportMemb
 import { showDialog } from '../../components/DialogHost';
 import { Screen } from '../../components/Screen';
 import { Silhouette } from '../../components/Silhouette';
+import { useInvitations } from '../../context/InvitationsContext';
 import { useLive } from '../../context/LiveContext';
 import { ChatStackParamList } from '../../navigation/types';
+import { PendingInvitations } from '../sci/PendingInvitations';
 import { ThemeColors } from '../../theme/colors';
 import { useTheme } from '../../theme/ThemeContext';
 import { fonts, semibold } from '../../theme/typography';
@@ -49,6 +51,7 @@ export function CommitsPanel() {
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const { filters } = useLive();
+  const { pending: invitations, refresh: refreshInvitations } = useInvitations();
   const [incoming, setIncoming] = useState<IncomingCommit[] | null>(null);
   const [outgoing, setOutgoing] = useState<OutgoingCommit[]>([]);
   const [meetings, setMeetings] = useState<Meeting[]>([]);
@@ -62,6 +65,7 @@ export function CommitsPanel() {
   const answerKeys = useRef<Record<string, string>>({});
 
   const load = useCallback(async () => {
+    refreshInvitations();
     try {
       const [inc, out, meet] = await Promise.all([
         coreApi.getIncomingCommits(),
@@ -75,7 +79,7 @@ export function CommitsPanel() {
     } catch (e) {
       setLoadError(commitErrorMessage(e, "Couldn't load your Commits"));
     }
-  }, []);
+  }, [refreshInvitations]);
 
   useFocusEffect(
     useCallback(() => {
@@ -174,6 +178,13 @@ export function CommitsPanel() {
           </Text>
         </Pressable>
       </View>
+
+      {invitations.length > 0 && (
+        <>
+          <Text style={styles.sectionTitle}>Invitations · {invitations.length}</Text>
+          <PendingInvitations />
+        </>
+      )}
 
       <Text style={styles.sectionTitle}>Commits for you{incoming ? ` · ${incoming.length}` : ''}</Text>
       {incoming === null && !loadError && <ActivityIndicator color={colors.brand} />}

@@ -13,7 +13,7 @@ const PILL_INSET = 4;
 const BORDER = 1;
 const ICON_SIZE = 21;
 
-export type GlassTab = { icon: LucideIcon; label: string; strong?: boolean };
+export type GlassTab = { icon: LucideIcon; label: string; strong?: boolean; dot?: boolean };
 
 type Props = BottomTabBarProps & { tabs: Record<string, GlassTab>; hidden?: boolean };
 
@@ -146,6 +146,7 @@ function TabButton({
           <Animated.View style={[styles.layer, { opacity: on }]}>
             <Icon size={ICON_SIZE} color={colors.accent} strokeWidth={2.2} />
           </Animated.View>
+          {tab.dot && <View style={styles.dot} accessibilityLabel={`${tab.label}: something is waiting`} />}
         </View>
         <View>
           <Animated.Text style={[styles.label, { color: idle, opacity: off }]} numberOfLines={1}>
@@ -205,5 +206,7 @@ const makeStyles = (colors: ThemeColors) =>
     tab: { flex: 1, height: '100%', alignItems: 'center', justifyContent: 'center' },
     tabInner: { alignItems: 'center', gap: 2 },
     label: { fontSize: 10, fontWeight: semibold },
+    // Something is waiting on this tab.
+    dot: { position: 'absolute', top: -2, right: -4, width: 9, height: 9, borderRadius: 4.5, backgroundColor: colors.brand, borderWidth: 1.5, borderColor: colors.bg },
     layer: { position: 'absolute', top: 0, left: 0, right: 0, alignItems: 'center' },
   });
