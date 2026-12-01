@@ -2,7 +2,7 @@ import { BottomTabScreenProps } from '@react-navigation/bottom-tabs';
 import { CompositeScreenProps } from '@react-navigation/native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useFocusEffect } from '@react-navigation/native';
-import { Check, ChevronRight, Mic, SlidersHorizontal, Sparkles, Ticket, TrendingUp, UsersRound } from 'lucide-react-native';
+import { Check, ChevronRight, Mic, SlidersHorizontal, Sparkles, Ticket, TrendingUp } from 'lucide-react-native';
 import { ElementRef, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Animated, AppState, Platform, Pressable, RefreshControl, ScrollView, StatusBar, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import LinearGradient from 'react-native-linear-gradient';
@@ -11,7 +11,6 @@ import type { Meeting, SciSummary } from '../../api/types';
 import { Avatar } from '../../components/Avatar';
 import { CapitalOrb } from '../../components/CapitalOrb';
 import { countOrNull, formatCount, isRecalculating } from '../../sci/score';
-import { ComingSoonModal } from '../../components/ComingSoonModal';
 import { GoLiveMark } from '../../components/GoLiveMark';
 import { TEAM_TOOLS } from '../../config/env';
 import { FLOATING_TAB_SPACE, usePullToRefresh, useTopInset } from '../../components/Screen';
@@ -155,13 +154,10 @@ export function HomeScreen({ navigation }: Props) {
   const { prefs } = usePrefs();
   // Shared, admin-managed list (soonest first): always the latest data.
   const { events, refresh: refreshEvents, refreshIfStale } = useEvents();
-  // null until the first load finishes.
-  const [relationships, setRelationships] = useState<number | null>(null);
-  // Team builds: the Social Capital Index from Ol-ga (null until loaded).
+  // The Social Capital Index from Ol-ga (null until loaded).
   const [sci, setSci] = useState<SciSummary | null>(null);
   const [meetings, setMeetings] = useState<Meeting[]>([]);
   const [filter, setFilter] = useState<Filter>('all');
-  const [indexSoon, setIndexSoon] = useState(false);
   // Measured positions: how far down the page the Ask bar rests (the
   // greeting's height), where the tabs rest, and the wordmark's width (to
   // shrink it towards its left edge).
@@ -178,22 +174,18 @@ export function HomeScreen({ navigation }: Props) {
   const photo = PHOTOS[period];
   const { requests: nearbyRequests, setMode: setGoLiveMode } = useNearby();
 
-  // Team builds show the Social Capital Index from Ol-ga (sci_count: accepted,
-  // Connected people scoring 30 or more); everyone else sees confirmed
-  // relationships. A count the server doesn't send is shown as "–", never
-  // allowed to crash the screen.
-  const shownCount = TEAM_TOOLS ? countOrNull(sci?.sci_count) : relationships;
+  // The Social Capital Index from Ol-ga (sci_count: accepted, Connected people
+  // scoring 30 or more). A count the server doesn't send is shown as "–",
+  // never allowed to crash the screen.
+  const shownCount = countOrNull(sci?.sci_count);
 
   const loadNetwork = useCallback(async () => {
-    const [connections, page] = await Promise.all([coreApi.getConnections().catch(() => null), coreApi.getMeetings().catch(() => null)]);
-    if (connections) setRelationships(connections.filter(c => c.status === 'ACTIVE').length);
+    const page = await coreApi.getMeetings().catch(() => null);
     if (page) setMeetings(page.items);
-    if (TEAM_TOOLS) {
-      coreApi
-        .getSciSummary()
-        .then(setSci)
-        .catch(() => undefined);
-    }
+    coreApi
+      .getSciSummary()
+      .then(setSci)
+      .catch(() => undefined);
   }, []);
 
   useFocusEffect(
@@ -205,7 +197,6 @@ export function HomeScreen({ navigation }: Props) {
 
   // Coming back to the app: the Social Capital Index is looked at again first.
   useEffect(() => {
-    if (!TEAM_TOOLS) return;
     const sub = AppState.addEventListener('change', (state) => {
       if (state === 'active') {
         coreApi
@@ -517,9 +508,7 @@ export function HomeScreen({ navigation }: Props) {
 
           <Pressable
             style={({ pressed }) => [styles.capital, pressed && styles.pressed]}
-            // The Social Capital Index is still being built: team builds open it,
-            // everyone else still sees "coming soon".
-            onPress={() => (TEAM_TOOLS ? navigation.navigate('Business') : setIndexSoon(true))}
+            onPress={() => navigation.navigate('Business')}
             accessibilityRole="button"
             accessibilityLabel="Your Social Capital Index"
           >
@@ -534,8 +523,8 @@ export function HomeScreen({ navigation }: Props) {
                 <View style={styles.countRow}>
                   <Text style={styles.count}>{shownCount === null ? '–' : formatCount(shownCount)}</Text>
                 </View>
-                <Text style={styles.countLabel}>{TEAM_TOOLS ? 'People in your Social Capital Index' : 'Confirmed professional relationships'}</Text>
-                {TEAM_TOOLS && sci && isRecalculating(sci) && <Text style={styles.bands}>Updating your scores…</Text>}
+                <Text style={styles.countLabel}>People in your Social Capital Index</Text>
+                {sci && isRecalculating(sci) && <Text style={styles.bands}>Updating your scores…</Text>}
                 {changesThisMonth > 0 && (
                   <View style={styles.delta}>
                     {/* Growth: an up-trend mark before the count. */}
@@ -709,13 +698,6 @@ export function HomeScreen({ navigation }: Props) {
         </Animated.View>
       </View>
 
-      <ComingSoonModal
-        visible={indexSoon}
-        onClose={() => setIndexSoon(false)}
-        icon={UsersRound}
-        title="Your Social Capital Index"
-        message="Your full index is coming soon. For now, this card shows your confirmed relationships."
-      />
     </View>
   );
 }
