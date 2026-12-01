@@ -17,8 +17,9 @@ export const APP_ENV: AppEnv = environment.name;
 export const TEAM_TOOLS = APP_ENV === 'dev' || APP_ENV === 'local';
 
 // Ol-ga's public legal pages (Google Play wants them reachable in the app).
-// The same in every environment.
-export const PRIVACY_URL = 'https://www.ol-ga.com/privacy/';
+// The same in every environment. The privacy notice is the app's own (the one
+// listed in Play Console); www.ol-ga.com/privacy/ covers the website only.
+export const PRIVACY_URL = 'https://olga-technologies-sdn-bhd.github.io/Olga.Core/privacy-policy.html';
 export const TERMS_URL = 'https://www.ol-ga.com/terms/';
 
 // Fail closed: a build with a missing or malformed value must not start, and
