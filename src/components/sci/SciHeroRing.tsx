@@ -19,13 +19,25 @@ type Props = {
   onCheckAgain?: () => void;
   businessName?: string | null;
   onBusiness: () => void;
+  asOf?: string | null; // summary.as_of
 };
 
 // The top of the SCI page is Home's Social Capital card, grown up: the same
 // white card, the orb beside the count, the same green "this month" chip.
 // Below it, the goal as the prototype's plain progress bar with a notch per
 // milestone. The count and the bar settle once on open; nothing else moves.
-export function SciHeroRing({ count, monthChange, potential, goal, recalculating, stillUpdating, onCheckAgain, businessName, onBusiness }: Props) {
+// "just now", "5 min ago", "3 h ago", "2 Dec".
+function ago(iso: string | null | undefined, now = Date.now()): string {
+  const t = new Date(iso ?? '').getTime();
+  if (Number.isNaN(t)) return '';
+  const min = Math.round((now - t) / 60000);
+  if (min < 1) return 'just now';
+  if (min < 60) return `${min} min ago`;
+  if (min < 24 * 60) return `${Math.round(min / 60)} h ago`;
+  return new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+}
+
+export function SciHeroRing({ count, monthChange, potential, goal, recalculating, stillUpdating, onCheckAgain, businessName, onBusiness, asOf }: Props) {
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const reduceMotion = useReduceMotion();
@@ -128,11 +140,14 @@ export function SciHeroRing({ count, monthChange, potential, goal, recalculating
         </View>
       )}
 
-      {!!potential && (
+      {(!!potential || !!ago(asOf)) && (
         <View style={styles.foot}>
-          <Text style={styles.footText}>
-            <Text style={styles.footStrong}>+{formatCount(potential)}</Text> more would count once they join or connect
-          </Text>
+          {!!potential && (
+            <Text style={styles.footText}>
+              <Text style={styles.footStrong}>+{formatCount(potential)}</Text> more would count once they join or connect
+            </Text>
+          )}
+          {!!ago(asOf) && !recalculating && <Text style={styles.updated}>Updated {ago(asOf)}</Text>}
         </View>
       )}
     </View>
@@ -176,5 +191,6 @@ const makeStyles = (colors: ThemeColors) =>
     notchOn: { opacity: 0.6 },
     foot: { marginTop: 12, paddingTop: 12, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line },
     footText: { fontSize: 13, color: colors.muted },
+    updated: { fontSize: 11, color: colors.muted, marginTop: 6 },
     footStrong: { color: colors.positive, fontWeight: semibold },
   });

@@ -187,6 +187,7 @@ export function SciScreen({ navigation, route }: Props) {
             }}
             businessName={business?.name ?? route.params?.name}
             onBusiness={openBusiness}
+            asOf={summary?.as_of}
           />
         </Animated.View>
 

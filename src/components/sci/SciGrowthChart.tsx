@@ -9,6 +9,7 @@ import { ThemeColors } from '../../theme/colors';
 import { useTheme } from '../../theme/ThemeContext';
 import { fonts, semibold } from '../../theme/typography';
 import { monotonePath } from './chartPath';
+import { haptics } from '../../utils/haptics';
 import { useReduceMotion } from './useReduceMotion';
 
 const RANGES: { key: SciHistoryRange; label: string }[] = [
@@ -49,7 +50,14 @@ export function SciGrowthChart({ refreshKey }: Props) {
   const [points, setPoints] = useState<Point[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [w, setW] = useState(0);
-  const [scrub, setScrub] = useState<number | null>(null);
+  const [scrub, setScrubRaw] = useState<number | null>(null);
+  // A light tick each time the finger reaches a new point.
+  const lastTick = useRef<number | null>(null);
+  const setScrub = useCallback((i: number | null) => {
+    if (i !== null && i !== lastTick.current) haptics.tick();
+    lastTick.current = i;
+    setScrubRaw(i);
+  }, []);
 
   const load = useCallback(async (r: SciHistoryRange) => {
     try {
@@ -119,7 +127,7 @@ export function SciGrowthChart({ refreshKey }: Props) {
         onPanResponderRelease: () => setScrub(null),
         onPanResponderTerminate: () => setScrub(null),
       }),
-    []
+    [setScrub]
   );
 
   const first = pts[0];
@@ -155,7 +163,10 @@ export function SciGrowthChart({ refreshKey }: Props) {
             return (
               <Pressable
                 key={r.key}
-                onPress={() => setRange(r.key)}
+                onPress={() => {
+                  if (!on) haptics.tap();
+                  setRange(r.key);
+                }}
                 hitSlop={6}
                 style={[styles.range, on && styles.rangeOn]}
                 accessibilityRole="tab"

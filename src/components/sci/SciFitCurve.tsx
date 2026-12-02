@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Easing, LayoutChangeEvent, PanResponder, StyleSheet, Text, View } from 'react-native';
 import Svg, { ClipPath, Defs, G, Line, LinearGradient, Path, Rect, Stop, Circle } from 'react-native-svg';
 import type { SciContact } from '../../api/types';
@@ -8,6 +8,7 @@ import { ThemeColors } from '../../theme/colors';
 import { useTheme } from '../../theme/ThemeContext';
 import { fonts, semibold } from '../../theme/typography';
 import { monotonePath } from './chartPath';
+import { haptics } from '../../utils/haptics';
 import { useReduceMotion } from './useReduceMotion';
 
 type Props = { contacts: SciContact[] };
@@ -39,7 +40,14 @@ export function SciFitCurve({ contacts }: Props) {
   const palette = useMemo(() => sciColors(colors), [colors]);
   const reduceMotion = useReduceMotion();
   const [w, setW] = useState(0);
-  const [scrub, setScrub] = useState<number | null>(null);
+  const [scrub, setScrubRaw] = useState<number | null>(null);
+  // A light tick each time the finger reaches a new point.
+  const lastTick = useRef<number | null>(null);
+  const setScrub = useCallback((i: number | null) => {
+    if (i !== null && i !== lastTick.current) haptics.tick();
+    lastTick.current = i;
+    setScrubRaw(i);
+  }, []);
   const bins = useMemo(() => fitBins(contacts), [contacts]);
   // The line's shape is lightly smoothed (1-2-1 over neighbours) so it reads
   // as a trend, not steps; every number shown is the exact count.
@@ -88,7 +96,7 @@ export function SciFitCurve({ contacts }: Props) {
         onPanResponderTerminate: () => setScrub(null),
       }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [w]
+    [w, setScrub]
   );
 
   const bandOf = (i: number) => (i >= 3 ? 'Network' : i >= 1 ? 'Waitlist' : 'Repository');

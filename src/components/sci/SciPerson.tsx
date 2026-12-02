@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import type { SciContact } from '../../api/types';
 import { bandLabel, displayScore, humanize, lifecycleLabel } from '../../sci/score';
+import { sciColors } from '../../sci/palette';
 import { initialsOf } from '../../sci/visual';
 import { ThemeColors } from '../../theme/colors';
 import { useTheme } from '../../theme/ThemeContext';
@@ -68,6 +69,53 @@ export function SciPeopleList({ people, muted, onPress }: { people: SciContact[]
   );
 }
 
+// What the band means, in a sentence (bands are the server's).
+const BAND_MEANING: Record<string, string> = {
+  NETWORK: 'A strong fit for your business. They count in your index once you are connected.',
+  WAITLIST: 'A possible fit. They could move up as you both say more about what you offer and want.',
+  REPOSITORY: 'Not much overlap with your business right now.',
+};
+
+// The next step, from where the relationship stands.
+const NEXT_STEP: Record<string, string> = {
+  ESTIMATED: 'Not on Ol-ga yet. Invite them to firm up the score.',
+  INVITED: 'Invited. Waiting for them to join Ol-ga.',
+  JOINED: 'On Ol-ga. Send a connection request from an event or Go Live.',
+  REQUEST_PENDING: 'Connection request sent. Waiting for them to accept.',
+  CONNECTED: 'Connected.',
+};
+
+// A 0-100 scale with the three bands and a marker at the person's score.
+function FitScale({ score, colors }: { score: number | null; colors: ThemeColors }) {
+  const p = sciColors(colors);
+  const styles = scaleStyles;
+  return (
+    <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      <View style={styles.track}>
+        <View style={[styles.seg, { flex: 10, backgroundColor: p.repository }]} />
+        <View style={[styles.seg, { flex: 20, backgroundColor: p.waitlist }]} />
+        <View style={[styles.seg, { flex: 70, backgroundColor: p.network }]} />
+        {score !== null && <View style={[styles.marker, { left: `${Math.max(0, Math.min(100, score))}%`, borderColor: colors.surface, backgroundColor: colors.text }]} />}
+      </View>
+      <View style={styles.labels}>
+        <Text style={[styles.label, { color: colors.muted, flex: 10 }]}>0</Text>
+        <Text style={[styles.label, { color: colors.muted, flex: 20 }]}>10</Text>
+        <Text style={[styles.label, { color: colors.muted, flex: 60 }]}>30</Text>
+        <Text style={[styles.label, styles.end, { color: colors.muted, flex: 10 }]}>100</Text>
+      </View>
+    </View>
+  );
+}
+
+const scaleStyles = StyleSheet.create({
+  track: { flexDirection: 'row', height: 8, gap: 2, marginTop: 4 },
+  seg: { height: '100%', borderRadius: 4, opacity: 0.85 },
+  marker: { position: 'absolute', top: -5, width: 18, height: 18, marginLeft: -9, borderRadius: 9, borderWidth: 3 },
+  labels: { flexDirection: 'row', marginTop: 6 },
+  label: { fontSize: 11, fontVariant: ['tabular-nums'] },
+  end: { textAlign: 'right' },
+});
+
 // The person's score, band and where things stand, in a bottom sheet.
 export function SciPersonSheet({ person, onClose, onInvite }: { person: SciContact | null; onClose: () => void; onInvite: () => void }) {
   const { colors } = useTheme();
@@ -86,9 +134,20 @@ export function SciPersonSheet({ person, onClose, onInvite }: { person: SciConta
               <Text style={styles.sub}>{[b, lifecycleLabel(c.lifecycle_state)].filter(Boolean).join(' · ')}</Text>
             </View>
           </View>
+          <FitScale score={score} colors={colors} />
           {c.counts_in_sci && <Pill label="Counts in your index" tone="positive" />}
-          {c.is_estimated && <Text style={styles.body}>An estimate from what you know about them. It firms up once they join Ol-ga.</Text>}
-          {!!updatedOn(c.score_calculated_at) && <Text style={styles.sub}>Updated {updatedOn(c.score_calculated_at)}</Text>}
+          {!!BAND_MEANING[c.band] && <Text style={styles.body}>{BAND_MEANING[c.band]}</Text>}
+          {!!NEXT_STEP[c.lifecycle_state] && !c.counts_in_sci && (
+            <View style={styles.next}>
+              <Text style={styles.nextLabel}>Next</Text>
+              <Text style={styles.nextText}>{NEXT_STEP[c.lifecycle_state]}</Text>
+            </View>
+          )}
+          {!!updatedOn(c.score_calculated_at) && (
+            <Text style={styles.sub}>
+              {c.is_estimated ? 'Estimated' : 'Scored'} {updatedOn(c.score_calculated_at)}
+            </Text>
+          )}
           {c.lifecycle_state === 'ESTIMATED' && <Button label="Invite to Ol-ga" onPress={onInvite} />}
         </View>
       )}
@@ -108,5 +167,8 @@ const makeStyles = (colors: ThemeColors) =>
     body: { fontSize: 13, lineHeight: 19, color: colors.text },
     sheet: { gap: 12, paddingBottom: 8 },
     sheetTop: { flexDirection: 'row', alignItems: 'center', gap: 16 },
+    next: { flexDirection: 'row', gap: 10, padding: 12, borderRadius: 12, backgroundColor: colors.surface2 },
+    nextLabel: { fontSize: 12, fontWeight: semibold, color: colors.muted, textTransform: 'uppercase', letterSpacing: 0.8, paddingTop: 1 },
+    nextText: { flex: 1, fontSize: 13, lineHeight: 19, color: colors.text },
     fit: { fontSize: 24, fontWeight: semibold, color: colors.text, letterSpacing: -0.4 },
   });
