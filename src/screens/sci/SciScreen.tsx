@@ -18,7 +18,6 @@ import { SciGrowthChart } from '../../components/sci/SciGrowthChart';
 import { SciPeopleList, SciPersonSheet } from '../../components/sci/SciPerson';
 import { useReduceMotion } from '../../components/sci/useReduceMotion';
 import { HomeStackParamList } from '../../navigation/types';
-import { sciColors } from '../../sci/palette';
 import { connectionProblem, GENERIC_PROBLEM, safeLogLine } from '../../sci/problems';
 import {
   countOrNull,
@@ -53,7 +52,6 @@ const PREVIEW = 5;
 export function SciScreen({ navigation, route }: Props) {
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
-  const palette = useMemo(() => sciColors(colors), [colors]);
   const reduceMotion = useReduceMotion();
   const [focusKey, setFocusKey] = useState(0);
   const { business } = useBusiness(focusKey);
