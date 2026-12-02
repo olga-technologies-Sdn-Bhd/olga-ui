@@ -50,7 +50,7 @@ export function SciPersonRow({ c, muted, onPress }: { c: SciContact; muted?: boo
           {when ? ` · ${when}` : ''}
         </Text>
       </View>
-      <SciScoreDial score={score} band={c.band} estimated={c.is_estimated} size={40} />
+      <SciScoreDial score={score} band={c.band} estimated={c.is_estimated} size={36} />
     </PressScale>
   );
 }
@@ -140,7 +140,7 @@ export function SciPersonSheet({
       {c && (
         <View style={styles.sheet}>
           <View style={styles.sheetTop}>
-            <SciScoreDial score={score} band={c.band} estimated={c.is_estimated} size={76} />
+            <SciScoreDial score={score} band={c.band} estimated={c.is_estimated} size={64} />
             <View style={styles.text}>
               <Text style={styles.fit}>{score === null ? 'No score yet' : `${score}% fit`}</Text>
               <Text style={styles.sub}>{[b, lifecycleLabel(c.lifecycle_state)].filter(Boolean).join(' · ')}</Text>
@@ -174,17 +174,17 @@ export function SciPersonSheet({
 
 const makeStyles = (colors: ThemeColors) =>
   StyleSheet.create({
-    row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10, minHeight: 60 },
+    row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 8, minHeight: 54 },
     text: { flex: 1, gap: 2 },
-    name: { fontSize: 15, fontWeight: semibold, color: colors.text },
+    name: { fontSize: 14, fontWeight: semibold, color: colors.text },
     muted: { color: colors.muted },
-    sub: { fontSize: 12, color: colors.muted },
+    sub: { fontSize: 11, color: colors.muted },
     rule: { height: StyleSheet.hairlineWidth, backgroundColor: colors.line },
-    body: { fontSize: 13, lineHeight: 19, color: colors.text },
+    body: { fontSize: 12, lineHeight: 18, color: colors.text },
     sheet: { gap: 12, paddingBottom: 8 },
     sheetTop: { flexDirection: 'row', alignItems: 'center', gap: 16 },
     next: { flexDirection: 'row', gap: 10, padding: 12, borderRadius: 12, backgroundColor: colors.surface2 },
-    nextLabel: { fontSize: 12, fontWeight: semibold, color: colors.muted, textTransform: 'uppercase', letterSpacing: 0.8, paddingTop: 1 },
-    nextText: { flex: 1, fontSize: 13, lineHeight: 19, color: colors.text },
-    fit: { fontSize: 24, fontWeight: semibold, color: colors.text, letterSpacing: -0.4 },
+    nextLabel: { fontSize: 11, fontWeight: semibold, color: colors.muted, textTransform: 'uppercase', letterSpacing: 0.8, paddingTop: 1 },
+    nextText: { flex: 1, fontSize: 12, lineHeight: 18, color: colors.text },
+    fit: { fontSize: 20, fontWeight: semibold, color: colors.text, letterSpacing: -0.3 },
   });

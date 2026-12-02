@@ -6,7 +6,6 @@ import type { GoalView } from '../../sci/visual';
 import { radius, ThemeColors } from '../../theme/colors';
 import { useTheme } from '../../theme/ThemeContext';
 import { fonts, semibold } from '../../theme/typography';
-import { CapitalOrb } from '../CapitalOrb';
 import { useReduceMotion } from './useReduceMotion';
 
 type Props = {
@@ -23,7 +22,7 @@ type Props = {
 };
 
 // The top of the SCI page is Home's Social Capital card, grown up: the same
-// white card, the orb beside the count, the same green "this month" chip.
+// white card, the count, the same green "this month" chip.
 // Below it, the goal as the prototype's plain progress bar with a notch per
 // milestone. The count and the bar settle once on open; nothing else moves.
 // "just now", "5 min ago", "3 h ago", "2 Dec".
@@ -93,7 +92,6 @@ export function SciHeroRing({ count, monthChange, potential, goal, recalculating
       </View>
 
       <View style={styles.row} accessible accessibilityRole="summary" accessibilityLabel={a11y}>
-        <CapitalOrb size={76} />
         <View style={styles.countCol}>
           <Text style={styles.count} numberOfLines={1} adjustsFontSizeToFit>
             {shownCount === null ? '–' : formatCount(shownCount)}
@@ -166,31 +164,30 @@ const makeStyles = (colors: ThemeColors) =>
       overflow: 'hidden',
     },
     top: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
-    title: { flex: 1, fontFamily: fonts.bodyBold, fontSize: 15, fontWeight: semibold, color: colors.text },
+    title: { flex: 1, fontFamily: fonts.bodyBold, fontSize: 14, fontWeight: semibold, color: colors.text },
     business: { flexDirection: 'row', alignItems: 'center', gap: 2, maxWidth: '45%', paddingVertical: 5, paddingLeft: 10, paddingRight: 6, borderRadius: 999, backgroundColor: colors.surface2 },
     businessText: { fontSize: 12, color: colors.text, flexShrink: 1 },
     pressed: { opacity: 0.6 },
-    // As on Home: the orb's halo bleeds into the card edge.
-    row: { flexDirection: 'row', alignItems: 'center', gap: 6, marginLeft: -16, marginTop: 4 },
+    row: { flexDirection: 'row', alignItems: 'center', marginTop: 10 },
     countCol: { flex: 1, gap: 2 },
-    count: { fontFamily: fonts.headingBold, fontSize: 44, lineHeight: 48, fontWeight: semibold, letterSpacing: -1.5, color: colors.text, fontVariant: ['tabular-nums'] },
-    countLabel: { fontSize: 13, color: colors.muted },
+    count: { fontFamily: fonts.headingBold, fontSize: 34, lineHeight: 38, fontWeight: semibold, letterSpacing: -1, color: colors.text, fontVariant: ['tabular-nums'] },
+    countLabel: { fontSize: 12, color: colors.muted },
     note: { fontSize: 11.5, color: colors.muted, marginTop: 4 },
-    link: { fontSize: 13, fontWeight: semibold, color: colors.accent, marginTop: 4 },
+    link: { fontSize: 12, fontWeight: semibold, color: colors.accent, marginTop: 4 },
     delta: { flexDirection: 'row', alignItems: 'center', gap: 5, alignSelf: 'flex-start', marginTop: 6, backgroundColor: colors.positiveSoft, borderRadius: 999, paddingVertical: 4, paddingHorizontal: 8 },
     deltaText: { fontFamily: fonts.bodyBold, fontSize: 11.5, fontWeight: semibold, color: colors.positive },
     goal: { marginTop: 12, gap: 8 },
     goalHead: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' },
-    goalText: { fontSize: 13, color: colors.muted },
+    goalText: { fontSize: 12, color: colors.muted },
     strong: { color: colors.text, fontWeight: semibold },
-    goalPct: { fontSize: 13, fontWeight: semibold, color: colors.text, fontVariant: ['tabular-nums'] },
+    goalPct: { fontSize: 12, fontWeight: semibold, color: colors.text, fontVariant: ['tabular-nums'] },
     // The prototype's progress bar, with a notch for each milestone.
     track: { height: 7, backgroundColor: colors.progressTrack, borderRadius: 99, overflow: 'hidden' },
     fill: { height: '100%', borderRadius: 99, backgroundColor: colors.brand },
     notch: { position: 'absolute', top: 0, bottom: 0, width: 2, marginLeft: -1, backgroundColor: colors.surface, opacity: 0.9 },
     notchOn: { opacity: 0.6 },
     foot: { marginTop: 12, paddingTop: 12, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line },
-    footText: { fontSize: 13, color: colors.muted },
+    footText: { fontSize: 12, color: colors.muted },
     updated: { fontSize: 11, color: colors.muted, marginTop: 6 },
     footStrong: { color: colors.positive, fontWeight: semibold },
   });

@@ -1,4 +1,4 @@
-import { Check } from 'lucide-react-native';
+import { Check, ChevronRight } from 'lucide-react-native';
 import { useEffect, useMemo, useRef } from 'react';
 import { Animated, Easing, StyleSheet, Text, View } from 'react-native';
 import { SciColors, sciColors } from '../../sci/palette';
@@ -15,7 +15,8 @@ type Props = {
   parts: BandPart[];
   selected: BandKey | null;
   onSelect: (band: BandKey | null) => void;
-  hideTrack?: boolean; // when a chart above already shows the split
+  hideTrack?: boolean; // rows only, no bar
+  asLinks?: boolean; // each row opens its band (a chevron) instead of selecting it
 };
 
 type Band = { key: BandKey; title: string; range: string; tone: 'network' | 'waitlist' | 'repository'; parts: BandPart['key'][] };
@@ -37,7 +38,7 @@ const fills = (p: SciColors): Record<BandPart['key'], string> => ({
 
 // The whole network as one slim bar, then one row per band. A row is a
 // filter for the people list; tapping it again clears it.
-export function SciBandBar({ parts, selected, onSelect, hideTrack }: Props) {
+export function SciBandBar({ parts, selected, onSelect, hideTrack, asLinks }: Props) {
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const palette = useMemo(() => sciColors(colors), [colors]);
@@ -97,14 +98,14 @@ export function SciBandBar({ parts, selected, onSelect, hideTrack }: Props) {
               <PressScale
                 onPress={() => {
                   haptics.tick();
-                  onSelect(on ? null : b.key);
+                  onSelect(asLinks ? b.key : on ? null : b.key);
                 }}
                 scaleTo={0.98}
                 style={[styles.row, on && styles.rowOn]}
                 accessibilityRole="button"
                 accessibilityState={{ selected: on }}
                 accessibilityLabel={`${b.title}, ${b.range}: ${n === null ? 'not available' : `${formatCount(n)} ${n === 1 ? 'person' : 'people'}`}`}
-                accessibilityHint={on ? 'Shows every band on the graph again' : 'Highlights this band on the graph'}
+                accessibilityHint={asLinks ? 'Shows the people in this band' : on ? 'Clears the selection' : 'Selects this band'}
               >
                 <View style={[styles.swatch, { backgroundColor: palette[b.tone] }]} />
                 <View style={styles.rowText}>
@@ -117,7 +118,11 @@ export function SciBandBar({ parts, selected, onSelect, hideTrack }: Props) {
                   <Text style={styles.count}>{countText(n, formatCount)}</Text>
                   {share !== null && <Text style={styles.share}>{share}%</Text>}
                 </View>
-                <View style={[styles.check, on && { backgroundColor: palette[b.tone], borderColor: palette[b.tone] }]}>{on && <Check size={12} color="#FFFFFF" strokeWidth={3} />}</View>
+                {asLinks ? (
+                  <ChevronRight size={18} color={colors.muted} />
+                ) : (
+                  <View style={[styles.check, on && { backgroundColor: palette[b.tone], borderColor: palette[b.tone] }]}>{on && <Check size={12} color="#FFFFFF" strokeWidth={3} />}</View>
+                )}
               </PressScale>
             </View>
           );
@@ -136,14 +141,14 @@ const makeStyles = (colors: ThemeColors) =>
     rows: { marginTop: 10 },
     rowsTight: { marginTop: 4 },
     rule: { height: StyleSheet.hairlineWidth, backgroundColor: colors.line, marginLeft: 22 },
-    row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 11, paddingHorizontal: 4, borderRadius: 14, minHeight: 52 },
+    row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 9, paddingHorizontal: 4, borderRadius: 14, minHeight: 48 },
     rowOn: { backgroundColor: colors.surface2 },
     swatch: { width: 10, height: 10, borderRadius: 3 },
     rowText: { flex: 1, gap: 1 },
-    title: { fontSize: 15, fontWeight: semibold, color: colors.text },
-    sub: { fontSize: 12, color: colors.muted },
+    title: { fontSize: 14, fontWeight: semibold, color: colors.text },
+    sub: { fontSize: 11, color: colors.muted },
     right: { alignItems: 'flex-end' },
-    count: { fontSize: 17, fontWeight: semibold, color: colors.text, fontVariant: ['tabular-nums'] },
+    count: { fontSize: 15, fontWeight: semibold, color: colors.text, fontVariant: ['tabular-nums'] },
     share: { fontSize: 11, color: colors.muted, fontVariant: ['tabular-nums'] },
     check: { width: 20, height: 20, borderRadius: 10, borderWidth: 1.5, borderColor: colors.line, alignItems: 'center', justifyContent: 'center' },
   });

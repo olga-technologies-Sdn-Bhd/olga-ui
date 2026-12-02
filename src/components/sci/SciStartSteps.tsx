@@ -81,8 +81,8 @@ export function SciStartSteps({ hasBusiness, hasPeople, scored, onBusiness, onIn
 const makeStyles = (colors: ThemeColors) =>
   StyleSheet.create({
     head: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', marginBottom: 14 },
-    title: { fontSize: 17, fontWeight: semibold, color: colors.text, letterSpacing: -0.2 },
-    count: { fontSize: 13, color: colors.muted, fontVariant: ['tabular-nums'] },
+    title: { fontSize: 15, fontWeight: semibold, color: colors.text, letterSpacing: -0.1 },
+    count: { fontSize: 12, color: colors.muted, fontVariant: ['tabular-nums'] },
     step: { flexDirection: 'row', gap: 12 },
     rail: { alignItems: 'center', width: 26 },
     dot: { width: 26, height: 26, borderRadius: 13, borderWidth: 1.5, borderColor: colors.line, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surface },
@@ -93,10 +93,10 @@ const makeStyles = (colors: ThemeColors) =>
     line: { flex: 1, width: 1.5, backgroundColor: colors.line, marginVertical: 4 },
     lineDone: { backgroundColor: colors.liveFill },
     text: { flex: 1, paddingBottom: 18, gap: 4, paddingTop: 3 },
-    stepTitle: { fontSize: 15, fontWeight: semibold, color: colors.text },
+    stepTitle: { fontSize: 14, fontWeight: semibold, color: colors.text },
     doneTitle: { color: colors.muted },
     waiting: { color: colors.muted },
-    body: { fontSize: 13, lineHeight: 19, color: colors.muted },
+    body: { fontSize: 12, lineHeight: 18, color: colors.muted },
     action: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: 4, marginTop: 8, height: 38, paddingLeft: 16, paddingRight: 12, borderRadius: 19, backgroundColor: colors.brand },
-    actionText: { fontSize: 14, fontWeight: semibold, color: colors.onBrand },
+    actionText: { fontSize: 13, fontWeight: semibold, color: colors.onBrand },
   });
