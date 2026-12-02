@@ -17,6 +17,7 @@ import { SciFitCurve } from '../../components/sci/SciFitCurve';
 import { SciGrowthChart } from '../../components/sci/SciGrowthChart';
 import { PressScale } from '../../components/sci/PressScale';
 import { SciPeopleList, SciPersonSheet } from '../../components/sci/SciPerson';
+import { SciStartSteps } from '../../components/sci/SciStartSteps';
 import { useReduceMotion } from '../../components/sci/useReduceMotion';
 import { HomeStackParamList } from '../../navigation/types';
 import { connectionProblem, GENERIC_PROBLEM, safeLogLine } from '../../sci/problems';
@@ -180,6 +181,8 @@ export function SciScreen({ navigation, route }: Props) {
 
   // The hero drifts up a little slower than the page and softens as it goes,
   // so the page feels layered rather than flat. Native driver, no JS per frame.
+  // The big title hands over to the small one in the bar as it scrolls away.
+  const titleFade = scrollY && !reduceMotion ? { opacity: scrollY.interpolate({ inputRange: [0, 50], outputRange: [1, 0], extrapolate: 'clamp' }) } : null;
   const heroMotion =
     scrollY && !reduceMotion
       ? {
@@ -194,10 +197,10 @@ export function SciScreen({ navigation, route }: Props) {
       renderHeader={(y) => <TopBar scrollY={y} onReady={setScrollY} onBack={() => navigation.goBack()} total={total} styles={styles} colors={colors} />}
     >
       <RevealProvider scrollY={scrollY}>
-        <View style={styles.titleBlock}>
+        <Animated.View style={[styles.titleBlock, titleFade]}>
           <Text style={styles.heading}>Your network</Text>
           <Text style={styles.lead}>A private view of how your real-world relationships are evolving.</Text>
-        </View>
+        </Animated.View>
 
         <Animated.View style={heroMotion}>
           <SciHeroRing
@@ -220,18 +223,13 @@ export function SciScreen({ navigation, route }: Props) {
         {empty && (
           <Reveal>
             <Card>
-              <View style={styles.emptyBox}>
-                <Text style={styles.emptyTitle}>Your network starts here</Text>
-                <Text style={styles.emptyBody}>
-                  Invite people you already know. Ol-ga shows how well each one fits your business, and your index grows as they join.
-                </Text>
-                <Button label="Invite people" onPress={invite} style={styles.stretch} />
-                {!business && (
-                  <Pressable onPress={openBusiness} hitSlop={8} accessibilityRole="button" style={styles.textLink}>
-                    <Text style={styles.link}>Add your business first</Text>
-                  </Pressable>
-                )}
-              </View>
+              <SciStartSteps
+                hasBusiness={!!business}
+                hasPeople={items.length > 0}
+                scored={!recalculating && (sciCount ?? 0) > 0}
+                onBusiness={openBusiness}
+                onInvite={invite}
+              />
             </Card>
           </Reveal>
         )}
@@ -506,7 +504,8 @@ function TopBar({
   colors: ThemeColors;
 }) {
   useEffect(() => onReady(scrollY), [scrollY, onReady]);
-  const fade = scrollY.interpolate({ inputRange: [40, 90], outputRange: [0, 1], extrapolate: 'clamp' });
+  // Starts as the big title finishes fading, so the two never overlap.
+  const fade = scrollY.interpolate({ inputRange: [60, 100], outputRange: [0, 1], extrapolate: 'clamp' });
   return (
     <View style={styles.topBar}>
       <Animated.View style={[styles.topGround, { opacity: fade }]} pointerEvents="none" />
@@ -575,8 +574,4 @@ const makeStyles = (colors: ThemeColors) =>
     skelShort: { width: '34%' },
     skelDial: { width: 40, height: 40, borderRadius: 20, borderWidth: 4, borderColor: colors.surface2 },
     action: { marginTop: 10, alignSelf: 'flex-start' },
-    emptyBox: { alignItems: 'center', gap: 8, paddingVertical: 6 },
-    emptyTitle: { fontSize: 18, fontWeight: semibold, color: colors.text, marginTop: 2 },
-    emptyBody: { fontSize: 14, lineHeight: 20, color: colors.muted, textAlign: 'center', marginBottom: 6 },
-    stretch: { alignSelf: 'stretch' },
   });

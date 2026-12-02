@@ -1,6 +1,6 @@
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { LayoutAnimation, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { coreApi } from '../../api/core';
 import type { SciContact, SciSummary } from '../../api/types';
 import { BackHeader } from '../../components/BackHeader';
@@ -14,6 +14,8 @@ import { connectionProblem, GENERIC_PROBLEM, safeLogLine } from '../../sci/probl
 import { appendPage, countOrNull, displayScore, formatCount, isHistory, refreshFirstPage } from '../../sci/score';
 import type { BandKey } from '../../sci/visual';
 import { useQuickInvite } from '../../sci/useQuickInvite';
+import { useReduceMotion } from '../../components/sci/useReduceMotion';
+import { haptics } from '../../utils/haptics';
 import { radius, ThemeColors } from '../../theme/colors';
 import { useTheme } from '../../theme/ThemeContext';
 import { fonts, semibold } from '../../theme/typography';
@@ -37,7 +39,17 @@ export function SciPeopleScreen({ navigation, route }: Props) {
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const palette = useMemo(() => sciColors(colors), [colors]);
   const bandColor: Record<BandKey, string> = { NETWORK: palette.network, WAITLIST: palette.waitlist, REPOSITORY: palette.repository };
-  const [band, setBand] = useState<BandKey | null>(route.params?.band ?? null);
+  const [band, setBandRaw] = useState<BandKey | null>(route.params?.band ?? null);
+  const reduceMotion = useReduceMotion();
+  // Rows slide and fade into their new places when the filter or sort changes.
+  const smooth = () => {
+    if (!reduceMotion) LayoutAnimation.configureNext(LayoutAnimation.create(220, 'easeInEaseOut', 'opacity'));
+  };
+  const setBand = (b: BandKey | null) => {
+    if (b !== band) haptics.tick();
+    smooth();
+    setBandRaw(b);
+  };
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState<Sort>('fit');
   const [items, setItems] = useState<SciContact[]>([]);
@@ -169,7 +181,10 @@ export function SciPeopleScreen({ navigation, route }: Props) {
           {formatCount(shown.length)} {shown.length === 1 ? 'person' : 'people'}
         </Text>
         <Pressable
-          onPress={() => setSort(sort === 'fit' ? 'name' : 'fit')}
+          onPress={() => {
+            smooth();
+            setSort(sort === 'fit' ? 'name' : 'fit');
+          }}
           hitSlop={10}
           accessibilityRole="button"
           accessibilityLabel={`Sorted by ${sort === 'fit' ? 'best fit' : 'name'}. Change sort`}

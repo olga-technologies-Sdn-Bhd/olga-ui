@@ -140,7 +140,7 @@ export function SciHeroRing({ count, monthChange, potential, goal, recalculating
         </View>
       )}
 
-      {(!!potential || !!ago(asOf)) && (
+      {(!!potential || (!!ago(asOf) && !recalculating)) && (
         <View style={styles.foot}>
           {!!potential && (
             <Text style={styles.footText}>
