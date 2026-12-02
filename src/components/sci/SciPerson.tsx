@@ -119,7 +119,17 @@ const scaleStyles = StyleSheet.create({
 });
 
 // The person's score, band and where things stand, in a bottom sheet.
-export function SciPersonSheet({ person, onClose, onInvite }: { person: SciContact | null; onClose: () => void; onInvite: () => void }) {
+export function SciPersonSheet({
+  person,
+  onClose,
+  onInvite,
+  inviteState,
+}: {
+  person: SciContact | null;
+  onClose: () => void;
+  onInvite: () => void;
+  inviteState?: 'sending' | 'sent';
+}) {
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const c = person;
@@ -150,7 +160,12 @@ export function SciPersonSheet({ person, onClose, onInvite }: { person: SciConta
               {c.is_estimated ? 'Estimated' : 'Scored'} {updatedOn(c.score_calculated_at)}
             </Text>
           )}
-          {c.lifecycle_state === 'ESTIMATED' && <Button label="Invite to Ol-ga" onPress={onInvite} />}
+          {c.lifecycle_state === 'ESTIMATED' &&
+            (inviteState === 'sent' ? (
+              <Pill label="Invitation sent" tone="positive" />
+            ) : (
+              <Button label="Invite to Ol-ga" onPress={onInvite} loading={inviteState === 'sending'} />
+            ))}
         </View>
       )}
     </BottomSheet>

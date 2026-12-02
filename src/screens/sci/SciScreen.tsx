@@ -1,8 +1,8 @@
 import { useFocusEffect } from '@react-navigation/native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { ArrowLeft, Briefcase, ChevronRight, UserPlus } from 'lucide-react-native';
+import { ArrowLeft, Briefcase, Check, ChevronRight, UserPlus } from 'lucide-react-native';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Animated, Pressable, StyleSheet, Text, View } from 'react-native';
 import { coreApi } from '../../api/core';
 import type { SciContact, SciReachOut, SciSummary } from '../../api/types';
 import { Avatar } from '../../components/Avatar';
@@ -32,6 +32,7 @@ import {
 } from '../../sci/score';
 import { useBackoffPoll } from '../../sci/useBackoffPoll';
 import { useBusiness } from '../../sci/useBusiness';
+import { QuickInviteState, useQuickInvite } from '../../sci/useQuickInvite';
 import { BandKey, bandParts, goalView, initialsOf } from '../../sci/visual';
 import { ThemeColors } from '../../theme/colors';
 import { useTheme } from '../../theme/ThemeContext';
@@ -58,6 +59,7 @@ export function SciScreen({ navigation, route }: Props) {
   const reduceMotion = useReduceMotion();
   const [focusKey, setFocusKey] = useState(0);
   const { business } = useBusiness(focusKey);
+  const { inviteState, invite: quickInvite, canShareAgain, shareAgain } = useQuickInvite(business?.venture_id ?? route.params?.ventureId);
   const ventureId = business?.venture_id ?? route.params?.ventureId ?? '';
   const [summary, setSummary] = useState<SciSummary | null>(null);
   const [items, setItems] = useState<SciContact[]>([]);
@@ -143,6 +145,15 @@ export function SciScreen({ navigation, route }: Props) {
   const invite = () => {
     setPerson(null);
     navigation.navigate('Invite', { ventureId: ventureId || undefined });
+  };
+  // One tap from a row or the person sheet: invite and share the link, then
+  // read the lists again so they show the person as Invited.
+  const inviteOne = async (linkId: string) => {
+    await quickInvite(linkId);
+    loadAll();
+  };
+  const inviteFromSheet = () => {
+    if (person) inviteOne(person.link_id);
   };
   const openBusiness = () => navigation.navigate('Business');
   // A band's total, from the summary (Network = in the index + one step away).
@@ -300,7 +311,15 @@ export function SciScreen({ navigation, route }: Props) {
                               </Text>
                             )}
                           </View>
-                          {c && <ChevronRight size={18} color={colors.muted} />}
+                          <ReachAction
+                            c={c}
+                            state={inviteState[r.link_id]}
+                            onInvite={() => inviteOne(r.link_id)}
+                            onShareAgain={canShareAgain(r.link_id) ? () => shareAgain(r.link_id) : undefined}
+                            name={label}
+                            styles={styles}
+                            colors={colors}
+                          />
                         </PressScale>
                       </View>
                     );
@@ -405,12 +424,70 @@ export function SciScreen({ navigation, route }: Props) {
         )}
       </RevealProvider>
 
-      <SciPersonSheet person={person} onClose={() => setPerson(null)} onInvite={invite} />
+      <SciPersonSheet person={person} onClose={() => setPerson(null)} onInvite={inviteFromSheet} inviteState={person ? inviteState[person.link_id] : undefined} />
     </Screen>
   );
 }
 
 type Styles = ReturnType<typeof makeStyles>;
+
+// What a "Reach out first" row offers, from where the relationship stands:
+// Invite for someone not on Ol-ga yet, otherwise a quiet status.
+function ReachAction({
+  c,
+  state,
+  onInvite,
+  onShareAgain,
+  name,
+  styles,
+  colors,
+}: {
+  c: SciContact | undefined;
+  state: QuickInviteState | undefined;
+  onInvite: () => void;
+  onShareAgain?: () => void;
+  name: string;
+  styles: Styles;
+  colors: ThemeColors;
+}) {
+  const life = c?.lifecycle_state;
+  if ((state === 'sent' || life === 'INVITED') && onShareAgain) {
+    return (
+      <PressScale onPress={onShareAgain} hitSlop={8} style={styles.reachStatus} accessibilityRole="button" accessibilityLabel={`${name} is invited. Share the link again`}>
+        <Check size={14} color={colors.positive} strokeWidth={2.6} />
+        <Text style={styles.reachStatusText}>Invited · </Text>
+        <Text style={styles.shareAgain}>Share</Text>
+      </PressScale>
+    );
+  }
+  if (state === 'sent' || life === 'INVITED') {
+    return (
+      <View style={styles.reachStatus} accessibilityLabel={`${name} is invited`}>
+        <Check size={14} color={colors.positive} strokeWidth={2.6} />
+        <Text style={styles.reachStatusText}>Invited</Text>
+      </View>
+    );
+  }
+  if (life === 'ESTIMATED' || state === 'sending') {
+    return (
+      <PressScale
+        onPress={onInvite}
+        disabled={state === 'sending'}
+        style={[styles.inviteBtn, state === 'sending' && styles.inviteBusy]}
+        hitSlop={6}
+        accessibilityRole="button"
+        accessibilityLabel={`Invite ${name} to Ol-ga`}
+        accessibilityState={{ busy: state === 'sending' }}
+      >
+        {state === 'sending' ? <ActivityIndicator size="small" color={colors.onBrand} /> : <Text style={styles.inviteText}>Invite</Text>}
+      </PressScale>
+    );
+  }
+  if (life === 'JOINED' || life === 'REQUEST_PENDING') {
+    return <Text style={styles.reachStatusText}>{life === 'JOINED' ? 'On Ol-ga' : 'Pending'}</Text>;
+  }
+  return c ? <ChevronRight size={18} color={colors.muted} /> : null;
+}
 
 // Pinned over the page: the back button always, and a small title that fades
 // in once the big one has scrolled away (as iOS does), on a ground that
@@ -476,6 +553,12 @@ const makeStyles = (colors: ThemeColors) =>
     stepNum: { color: colors.positive },
     reach: { marginTop: 12 },
     reachRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10, minHeight: 48 },
+    inviteBtn: { minWidth: 76, height: 34, paddingHorizontal: 16, borderRadius: 17, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center' },
+    inviteBusy: { opacity: 0.8 },
+    inviteText: { fontSize: 13, fontWeight: semibold, color: colors.onBrand },
+    reachStatus: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+    reachStatusText: { fontSize: 13, color: colors.muted },
+    shareAgain: { fontSize: 13, fontWeight: semibold, color: colors.accent },
     reachName: { fontSize: 15, fontWeight: semibold, color: colors.text },
     cta: { marginTop: 14 },
     pressed: { opacity: 0.6 },

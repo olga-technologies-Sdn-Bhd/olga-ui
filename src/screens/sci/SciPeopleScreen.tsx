@@ -13,6 +13,7 @@ import { sciColors } from '../../sci/palette';
 import { connectionProblem, GENERIC_PROBLEM, safeLogLine } from '../../sci/problems';
 import { appendPage, countOrNull, displayScore, formatCount, isHistory, refreshFirstPage } from '../../sci/score';
 import type { BandKey } from '../../sci/visual';
+import { useQuickInvite } from '../../sci/useQuickInvite';
 import { radius, ThemeColors } from '../../theme/colors';
 import { useTheme } from '../../theme/ThemeContext';
 import { fonts, semibold } from '../../theme/typography';
@@ -46,6 +47,7 @@ export function SciPeopleScreen({ navigation, route }: Props) {
   const [problem, setProblem] = useState<string | null>(null);
   const [person, setPerson] = useState<SciContact | null>(null);
   const [summary, setSummary] = useState<SciSummary | null>(null);
+  const { inviteState, invite: quickInvite } = useQuickInvite(route.params?.ventureId);
   const itemsRef = useRef<SciContact[]>([]);
   const pagedOn = useRef(false);
 
@@ -216,7 +218,16 @@ export function SciPeopleScreen({ navigation, route }: Props) {
 
       <Button label="Invite more people" variant="secondary" onPress={invite} />
 
-      <SciPersonSheet person={person} onClose={() => setPerson(null)} onInvite={invite} />
+      <SciPersonSheet
+        person={person}
+        onClose={() => setPerson(null)}
+        onInvite={async () => {
+          if (!person) return;
+          await quickInvite(person.link_id);
+          load();
+        }}
+        inviteState={person ? inviteState[person.link_id] : undefined}
+      />
     </Screen>
   );
 }
