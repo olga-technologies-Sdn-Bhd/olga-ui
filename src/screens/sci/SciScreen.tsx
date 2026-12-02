@@ -14,7 +14,7 @@ import { Screen } from '../../components/Screen';
 import { Reveal, RevealProvider } from '../../components/sci/Reveal';
 import { SciBandBar } from '../../components/sci/SciBandBar';
 import { SciHeroRing } from '../../components/sci/SciHeroRing';
-import { SciOrbit } from '../../components/sci/SciOrbit';
+import { SciFitCurve } from '../../components/sci/SciFitCurve';
 import { SciScoreDial } from '../../components/sci/SciScoreDial';
 import { useReduceMotion } from '../../components/sci/useReduceMotion';
 import { HomeStackParamList } from '../../navigation/types';
@@ -35,7 +35,7 @@ import {
 } from '../../sci/score';
 import { useBackoffPoll } from '../../sci/useBackoffPoll';
 import { useBusiness } from '../../sci/useBusiness';
-import { BandKey, bandParts, goalView, initialsOf, ORBIT_CAP, orbitPeople } from '../../sci/visual';
+import { BandKey, bandParts, goalView, initialsOf } from '../../sci/visual';
 import { ThemeColors } from '../../theme/colors';
 import { useTheme } from '../../theme/ThemeContext';
 import { fonts, semibold } from '../../theme/typography';
@@ -61,8 +61,8 @@ function updatedOn(iso: string | null | undefined): string {
 }
 
 // The member's Social Capital Index, picture first: the index in a ring that
-// fills towards their goal, the bands, the people one step away, and the
-// network as an orbit around them; then the people themselves. Every number
+// fills towards their goal, a curve of how well everyone fits with the
+// bands under it, the people one step away, then the people themselves. Every number
 // is the server's. Scoring runs in the background, so the last numbers stay
 // on screen while they are recalculated.
 export function SciScreen({ navigation, route }: Props) {
@@ -195,7 +195,6 @@ export function SciScreen({ navigation, route }: Props) {
   const history = items.filter(isHistory);
   const filtered = band ? active.filter((c) => c.band === band) : active;
   const listed = showAll ? filtered : filtered.slice(0, LIST_FIRST);
-  const orbit = orbitPeople(items);
   const empty = looked && items.length === 0 && !problem;
 
   // The hero drifts up a little slower than the page and softens as it goes,
@@ -290,9 +289,14 @@ export function SciScreen({ navigation, route }: Props) {
         {!empty && summary && (
           <Reveal>
             <Card>
-              <SectionHead title="Where everyone sits" hint={`${formatCount(total)} ${total === 1 ? 'person' : 'people'} you know, by how well they fit`} styles={styles} />
+              <SectionHead title="Where everyone sits" hint="How well the people you know fit your business" styles={styles} />
+              {active.length > 0 && (
+                <View style={styles.gap}>
+                  <SciFitCurve contacts={items} />
+                </View>
+              )}
               <View style={styles.gap}>
-                <SciBandBar parts={bandParts(summary)} selected={band} onSelect={pickBand} />
+                <SciBandBar parts={bandParts(summary)} selected={band} onSelect={pickBand} hideTrack={active.length > 0} />
               </View>
             </Card>
           </Reveal>
@@ -360,16 +364,6 @@ export function SciScreen({ navigation, route }: Props) {
           </Reveal>
         )}
 
-        {orbit.length > 0 && (
-          <Reveal>
-            <Card>
-              <SectionHead title="Your network map" hint="You're at the centre. The closer someone sits, the better they fit." styles={styles} />
-              <View style={styles.gap}>
-                <SciOrbit people={orbit} hidden={Math.max(0, active.length - ORBIT_CAP)} selectedId={person?.link_id} onSelect={setPerson} />
-              </View>
-            </Card>
-          </Reveal>
-        )}
 
         {/* Room for "Your growth over time" once Core serves SCI history. */}
 

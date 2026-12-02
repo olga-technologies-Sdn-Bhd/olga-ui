@@ -13,6 +13,7 @@ type Props = {
   parts: BandPart[];
   selected: BandKey | null;
   onSelect: (band: BandKey | null) => void;
+  hideTrack?: boolean; // when a chart above already shows the split
 };
 
 type Band = { key: BandKey; title: string; range: string; tone: 'network' | 'waitlist' | 'repository'; parts: BandPart['key'][] };
@@ -34,7 +35,7 @@ const fills = (p: SciColors): Record<BandPart['key'], string> => ({
 
 // The whole network as one slim bar, then one row per band. A row is a
 // filter for the people list; tapping it again clears it.
-export function SciBandBar({ parts, selected, onSelect }: Props) {
+export function SciBandBar({ parts, selected, onSelect, hideTrack }: Props) {
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const palette = useMemo(() => sciColors(colors), [colors]);
@@ -63,7 +64,7 @@ export function SciBandBar({ parts, selected, onSelect }: Props) {
 
   return (
     <View>
-      <View style={styles.track} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      {!hideTrack && <View style={styles.track} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
         {total > 0 && (
           <Animated.View style={[styles.segments, { transform: [{ scaleX: grow }] }]}>
             {parts.map((p) =>
@@ -80,9 +81,9 @@ export function SciBandBar({ parts, selected, onSelect }: Props) {
             )}
           </Animated.View>
         )}
-      </View>
+      </View>}
 
-      <View style={styles.rows}>
+      <View style={[styles.rows, hideTrack && styles.rowsTight]}>
         {BANDS.map((b, i) => {
           const n = bandCount(b);
           const on = selected === b.key;
@@ -127,6 +128,7 @@ const makeStyles = (colors: ThemeColors) =>
     segment: { height: '100%', borderRadius: 5 },
     dimmed: { opacity: 0.22 },
     rows: { marginTop: 10 },
+    rowsTight: { marginTop: 4 },
     rule: { height: StyleSheet.hairlineWidth, backgroundColor: colors.line, marginLeft: 22 },
     row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 11, paddingHorizontal: 4, borderRadius: 14, minHeight: 52 },
     rowOn: { backgroundColor: colors.surface2 },

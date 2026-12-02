@@ -1,51 +1,10 @@
-import type { SciContact, SciGoal } from '../api/types';
-import { countOrNull, displayScore, isHistory } from './score';
+import type { SciGoal } from '../api/types';
+import { countOrNull } from './score';
 
 // Pure helpers for the SCI graphics. They only place and colour what the
 // server sent; no score, band or count is worked out here.
 
 export type BandKey = 'NETWORK' | 'WAITLIST' | 'REPOSITORY';
-
-// Where a person sits on the network map, by the server's lifecycle state.
-export type OrbitKind = 'connected' | 'joined' | 'invited' | 'estimated';
-
-export function orbitKind(c: Pick<SciContact, 'lifecycle_state'>): OrbitKind {
-  switch (c.lifecycle_state) {
-    case 'CONNECTED':
-      return 'connected';
-    case 'JOINED':
-    case 'REQUEST_PENDING':
-      return 'joined';
-    case 'INVITED':
-      return 'invited';
-    default:
-      return 'estimated';
-  }
-}
-
-// A steady angle per person (from the link ID), so a refresh never moves a dot.
-export function stableAngle(id: string): number {
-  let h = 7;
-  for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) % 1000003;
-  // The golden ratio spreads nearby hashes (IDs that differ by one letter)
-  // far apart round the circle.
-  const turn = (h * 0.6180339887498949) % 1;
-  return turn * Math.PI * 2;
-}
-
-// How far from the centre a score sits: 0 at 100, 1 at 0 (or no score).
-export const orbitDistance = (score: number | null): number =>
-  score === null ? 1 : 1 - Math.max(0, Math.min(100, score)) / 100;
-
-export const ORBIT_CAP = 40;
-
-// The people drawn on the map: active ones, best scores first, at most 40.
-export function orbitPeople(contacts: SciContact[], cap = ORBIT_CAP): SciContact[] {
-  return contacts
-    .filter((c) => !isHistory(c))
-    .sort((a, b) => (displayScore(b.score) ?? -1) - (displayScore(a.score) ?? -1))
-    .slice(0, cap);
-}
 
 // "Priya Sharma" -> "PS", "arun" -> "A", "" -> "?".
 export function initialsOf(label: string | null | undefined): string {
