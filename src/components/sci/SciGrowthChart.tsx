@@ -140,6 +140,8 @@ export function SciGrowthChart({ refreshKey }: Props) {
   );
 
   const first = pts[0];
+  // The range's highest day (the latest one if several tie), marked quietly.
+  const peak = pts.reduce<Point | undefined>((best, p) => (!best || p.sci >= best.sci ? p : best), undefined);
   const last = pts[pts.length - 1];
   const focus = scrub !== null ? pts[scrub] : last;
   const change = enough && first && last ? last.sci - first.sci : null;
@@ -157,7 +159,10 @@ export function SciGrowthChart({ refreshKey }: Props) {
           {enough && focus ? (
             <Text style={styles.sub} numberOfLines={1}>
               <Text style={styles.value}>{formatCount(focus.sci)}</Text>
-              {scrub !== null ? `  on ${dayLabel(focus.date)}` : ''}
+              {scrub !== null ? `  ${dayLabel(focus.date)}` : ''}
+              {scrub !== null && first && focus.sci !== first.sci ? (
+                <Text style={focus.sci > first.sci ? styles.up : styles.flat}>{`  ${focus.sci > first.sci ? '+' : ''}${formatCount(focus.sci - first.sci)}`}</Text>
+              ) : null}
               {scrub === null && change !== null ? (
                 <Text style={change > 0 ? styles.up : styles.flat}>{`  ${change > 0 ? '+' : ''}${formatCount(change)} in ${rangeLabel}`}</Text>
               ) : null}
@@ -221,6 +226,9 @@ export function SciGrowthChart({ refreshKey }: Props) {
                   <Line x1={0} y1={base} x2={w} y2={base} stroke={colors.line} strokeWidth={1} />
                   <Path d={sciArea} fill="url(#growFill)" />
                   <Path d={sciLine} fill="none" stroke={palette.network} strokeWidth={2.5} strokeLinejoin="round" strokeLinecap="round" />
+                  {scrub === null && peak && peak !== last && (
+                    <Circle cx={xAt(peak.date)} cy={yAt(peak.sci)} r={3} fill={colors.surface} stroke={palette.network} strokeWidth={1.5} />
+                  )}
                   {scrub === null && last && <Circle cx={xAt(last.date)} cy={yAt(last.sci)} r={4.5} fill={palette.network} stroke={colors.surface} strokeWidth={2} />}
                   {scrub !== null && focus && (
                     <>

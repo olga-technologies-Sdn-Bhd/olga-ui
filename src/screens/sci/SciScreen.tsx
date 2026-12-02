@@ -17,6 +17,7 @@ import { SciFitCurve } from '../../components/sci/SciFitCurve';
 import { SciGrowthChart } from '../../components/sci/SciGrowthChart';
 import { PressScale } from '../../components/sci/PressScale';
 import { SciPeopleList, SciPersonSheet } from '../../components/sci/SciPerson';
+import { SciPageSkeleton } from '../../components/sci/SciPageSkeleton';
 import { SciStartSteps } from '../../components/sci/SciStartSteps';
 import { useReduceMotion } from '../../components/sci/useReduceMotion';
 import { HomeStackParamList } from '../../navigation/types';
@@ -202,6 +203,9 @@ export function SciScreen({ navigation, route }: Props) {
           <Text style={styles.lead}>A private view of how your real-world relationships are evolving.</Text>
         </Animated.View>
 
+        {!summary && !looked && <SciPageSkeleton />}
+
+        {(summary || looked) && (
         <Animated.View style={heroMotion}>
           <SciHeroRing
             count={summary ? sciCount : null}
@@ -219,6 +223,7 @@ export function SciScreen({ navigation, route }: Props) {
             asOf={summary?.as_of}
           />
         </Animated.View>
+        )}
 
         {empty && (
           <Reveal>
