@@ -840,6 +840,12 @@ export type SciPage = {
   next_cursor?: string | null; // pass back unchanged; null/absent = last page
 };
 
+// GET /v1/sci/history?range=30d|90d|1y. One point per UTC day the server
+// took a snapshot (hourly, kept daily); days without one are simply missing.
+export type SciHistoryRange = '30d' | '90d' | '1y';
+export type SciHistoryPoint = { date: string; sci_count: number; potential_count: number };
+export type SciHistory = { range: string; from: string; points: SciHistoryPoint[] };
+
 // GET /v1/sci/reach-out: shown in the order sent, never re-sorted.
 export type SciReachOut = {
   recommendation_id: string;

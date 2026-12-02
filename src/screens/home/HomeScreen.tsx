@@ -508,7 +508,7 @@ export function HomeScreen({ navigation }: Props) {
 
           <Pressable
             style={({ pressed }) => [styles.capital, pressed && styles.pressed]}
-            onPress={() => navigation.navigate('Business')}
+            onPress={() => navigation.navigate('Sci')}
             accessibilityRole="button"
             accessibilityLabel="Your Social Capital Index"
           >

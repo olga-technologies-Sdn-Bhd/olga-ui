@@ -16,6 +16,8 @@ import type {
   ResendInvitationResponse,
   SciSummary,
   SciReachOutPage,
+  SciHistory,
+  SciHistoryRange,
   CreateOutcomeRequest,
   DiscoveryPreference,
   InAppNotificationPage,
@@ -180,6 +182,9 @@ export const coreApi = {
 
   getSciContacts: (params?: { limit?: number; cursor?: string | null }, options?: RequestOptions) =>
     client.get<SciPage>(pagedPath('/v1/sci/contacts', params), options),
+
+  getSciHistory: (range: SciHistoryRange = '30d', options?: RequestOptions) =>
+    client.get<SciHistory>(`/v1/sci/history?range=${range}`, options),
 
   getSciReachOut: (params?: { limit?: number; cursor?: string | null }, options?: RequestOptions) =>
     client.get<SciReachOutPage>(pagedPath('/v1/sci/reach-out', params), options),

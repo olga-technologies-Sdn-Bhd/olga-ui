@@ -114,7 +114,8 @@ export function BusinessScreen({ navigation }: Props) {
           <Button
             label="Your network"
             variant="secondary"
-            onPress={() => navigation.navigate('Sci', { ventureId: business.venture_id, name: business.name })}
+            // Back to the SCI page if it opened this one, else open it.
+            onPress={() => navigation.popTo('Sci', { ventureId: business.venture_id, name: business.name })}
           />
         </>
       ) : (
