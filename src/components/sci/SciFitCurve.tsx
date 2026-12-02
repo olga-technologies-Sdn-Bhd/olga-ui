@@ -7,6 +7,7 @@ import { displayScore, isHistory } from '../../sci/score';
 import { ThemeColors } from '../../theme/colors';
 import { useTheme } from '../../theme/ThemeContext';
 import { fonts, semibold } from '../../theme/typography';
+import { monotonePath } from './chartPath';
 import { useReduceMotion } from './useReduceMotion';
 
 type Props = { contacts: SciContact[] };
@@ -26,31 +27,6 @@ export function fitBins(contacts: SciContact[]): number[] {
     bins[Math.min(BINS - 1, Math.floor(Math.max(0, s) / 10))] += 1;
   }
   return bins;
-}
-
-// A smooth line through the points that never overshoots (monotone cubic),
-// so the curve never dips below zero or invents a peak.
-function monotonePath(pts: { x: number; y: number }[]): string {
-  const n = pts.length;
-  if (n < 2) return '';
-  const dx = (i: number) => pts[i + 1].x - pts[i].x;
-  const slope = (i: number) => (pts[i + 1].y - pts[i].y) / dx(i);
-  const m: number[] = [];
-  for (let i = 0; i < n; i++) {
-    if (i === 0) m.push(slope(0));
-    else if (i === n - 1) m.push(slope(n - 2));
-    else {
-      const a = slope(i - 1);
-      const b = slope(i);
-      m.push(a * b <= 0 ? 0 : (2 * a * b) / (a + b));
-    }
-  }
-  let d = `M${pts[0].x},${pts[0].y}`;
-  for (let i = 0; i < n - 1; i++) {
-    const h = dx(i) / 3;
-    d += ` C${pts[i].x + h},${pts[i].y + m[i] * h} ${pts[i + 1].x - h},${pts[i + 1].y - m[i + 1] * h} ${pts[i + 1].x},${pts[i + 1].y}`;
-  }
-  return d;
 }
 
 // Where the member's people sit by fit, as one smooth area: the more people
@@ -148,7 +124,7 @@ export function SciFitCurve({ contacts }: Props) {
       </View>
       {w > 0 && (
         <View style={{ height: HEIGHT, marginTop: -PAD_TOP + 6 }} {...responder.panHandlers}>
-          <Animated.View style={{ width: reveal.interpolate({ inputRange: [0, 1], outputRange: [0, w] }), height: HEIGHT, overflow: 'hidden' }}>
+          <Animated.View style={[{ width: reveal.interpolate({ inputRange: [0, 1], outputRange: [0, w] }), height: HEIGHT }, styles.clip]}>
             <Svg width={w} height={HEIGHT}>
               <Defs>
                 {regions.map((r) => (
@@ -198,6 +174,7 @@ export function SciFitCurve({ contacts }: Props) {
 
 const makeStyles = (colors: ThemeColors) =>
   StyleSheet.create({
+    clip: { overflow: 'hidden' },
     readout: { flexDirection: 'row', alignItems: 'baseline', gap: 6, height: PAD_TOP - 6 },
     big: { fontFamily: fonts.headingBold, fontSize: 22, fontWeight: semibold, color: colors.text, fontVariant: ['tabular-nums'] },
     small: { fontSize: 13, color: colors.muted, flexShrink: 1 },

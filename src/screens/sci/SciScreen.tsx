@@ -2,11 +2,10 @@ import { useFocusEffect } from '@react-navigation/native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { ArrowLeft, Briefcase, ChevronRight, UserPlus } from 'lucide-react-native';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
 import { coreApi } from '../../api/core';
 import type { SciContact, SciReachOut, SciSummary } from '../../api/types';
 import { Avatar } from '../../components/Avatar';
-import { BottomSheet } from '../../components/BottomSheet';
 import { Button } from '../../components/Button';
 import { Card } from '../../components/Card';
 import { Pill } from '../../components/Pill';
@@ -15,21 +14,19 @@ import { Reveal, RevealProvider } from '../../components/sci/Reveal';
 import { SciBandBar } from '../../components/sci/SciBandBar';
 import { SciHeroRing } from '../../components/sci/SciHeroRing';
 import { SciFitCurve } from '../../components/sci/SciFitCurve';
-import { SciScoreDial } from '../../components/sci/SciScoreDial';
+import { SciGrowthChart } from '../../components/sci/SciGrowthChart';
+import { SciPeopleList, SciPersonSheet } from '../../components/sci/SciPerson';
 import { useReduceMotion } from '../../components/sci/useReduceMotion';
 import { HomeStackParamList } from '../../navigation/types';
 import { sciColors } from '../../sci/palette';
 import { connectionProblem, GENERIC_PROBLEM, safeLogLine } from '../../sci/problems';
 import {
-  appendPage,
-  bandLabel,
   countOrNull,
   displayScore,
   formatCount,
   humanize,
   isHistory,
   isRecalculating,
-  lifecycleLabel,
   reachOutName,
   refreshFirstPage,
 } from '../../sci/score';
@@ -44,51 +41,32 @@ type Props = NativeStackScreenProps<HomeStackParamList, 'Sci'>;
 
 // "Reach out" starts with three people; "See more" follows the server's cursor.
 const REACH_OUT_FIRST = 3;
-// The people list opens short; "Show all" reveals the rest already loaded.
-const LIST_FIRST = 8;
-
-const FILTERS: { key: BandKey | null; label: string }[] = [
-  { key: null, label: 'All' },
-  { key: 'NETWORK', label: 'Network' },
-  { key: 'WAITLIST', label: 'Waitlist' },
-  { key: 'REPOSITORY', label: 'Repository' },
-];
-
-
-function updatedOn(iso: string | null | undefined): string {
-  const d = new Date(iso ?? '');
-  return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
-}
+// The page shows the best few; everyone else is on the People page.
+const PREVIEW = 5;
 
 // The member's Social Capital Index, picture first: the index in a ring that
 // fills towards their goal, a curve of how well everyone fits with the
-// bands under it, the people one step away, then the people themselves. Every number
+// bands under it, the people one step away, the index over time, and the
+// best fits (everyone is on the People page). Every number
 // is the server's. Scoring runs in the background, so the last numbers stay
 // on screen while they are recalculated.
 export function SciScreen({ navigation, route }: Props) {
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const palette = useMemo(() => sciColors(colors), [colors]);
-  const BAND_COLOR: Record<BandKey, string> = { NETWORK: palette.network, WAITLIST: palette.waitlist, REPOSITORY: palette.repository };
   const reduceMotion = useReduceMotion();
   const [focusKey, setFocusKey] = useState(0);
   const { business } = useBusiness(focusKey);
   const ventureId = business?.venture_id ?? route.params?.ventureId ?? '';
   const [summary, setSummary] = useState<SciSummary | null>(null);
   const [items, setItems] = useState<SciContact[]>([]);
-  const [cursor, setCursor] = useState<string | null>(null);
   const [reach, setReach] = useState<SciReachOut[]>([]);
   const [reachCursor, setReachCursor] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [looked, setLooked] = useState(false);
-  const [loadingMore, setLoadingMore] = useState(false);
-  const [band, setBand] = useState<BandKey | null>(null);
-  const [showAll, setShowAll] = useState(false);
   const [person, setPerson] = useState<SciContact | null>(null);
   const [scrollY, setScrollY] = useState<Animated.Value | null>(null);
   const itemsRef = useRef<SciContact[]>([]);
-  // Once a later page is loaded, a refresh no longer moves the cursor back.
-  const pagedOn = useRef(false);
 
   const show = (next: SciContact[]) => {
     itemsRef.current = next;
@@ -113,7 +91,6 @@ export function SciScreen({ navigation, route }: Props) {
     if (c.status === 'fulfilled') {
       const page = c.value;
       show(refreshFirstPage(itemsRef.current, Array.isArray(page.items) ? page.items : []));
-      if (!pagedOn.current) setCursor(page.next_cursor ?? null);
       setProblem(null);
     } else {
       report('Load SCI contacts', c.reason);
@@ -149,22 +126,6 @@ export function SciScreen({ navigation, route }: Props) {
     { enabled: recalculating }
   );
 
-  const moreContacts = async () => {
-    if (!cursor || loadingMore) return;
-    setLoadingMore(true);
-    try {
-      const page = await coreApi.getSciContacts({ cursor });
-      pagedOn.current = true;
-      show(appendPage(itemsRef.current, page.items));
-      setCursor(page.next_cursor ?? null);
-    } catch (e) {
-      report('Load more contacts', e);
-      setProblem(connectionProblem(e) ?? GENERIC_PROBLEM);
-    } finally {
-      setLoadingMore(false);
-    }
-  };
-
   const moreReachOut = async () => {
     if (!reachCursor) return;
     try {
@@ -181,10 +142,7 @@ export function SciScreen({ navigation, route }: Props) {
     navigation.navigate('Invite', { ventureId: ventureId || undefined });
   };
   const openBusiness = () => navigation.navigate('Business');
-  const pickBand = (b: BandKey | null) => {
-    setBand(b);
-    setShowAll(false);
-  };
+  const openPeople = (band?: BandKey) => navigation.navigate('SciPeople', { band, ventureId: ventureId || undefined });
 
   const sciCount = countOrNull(summary?.sci_count);
   const potential = countOrNull(summary?.potential_count);
@@ -192,9 +150,8 @@ export function SciScreen({ navigation, route }: Props) {
   const goal = goalView(summary?.goal, sciCount);
   const change = countOrNull(summary?.month_change);
   const active = items.filter((c) => !isHistory(c));
-  const history = items.filter(isHistory);
-  const filtered = band ? active.filter((c) => c.band === band) : active;
-  const listed = showAll ? filtered : filtered.slice(0, LIST_FIRST);
+  // The five best fits, by the server's score.
+  const top = [...active].sort((a, b) => (displayScore(b.score) ?? -1) - (displayScore(a.score) ?? -1)).slice(0, PREVIEW);
   const empty = looked && items.length === 0 && !problem;
 
   // The hero drifts up a little slower than the page and softens as it goes,
@@ -206,38 +163,6 @@ export function SciScreen({ navigation, route }: Props) {
           opacity: scrollY.interpolate({ inputRange: [120, 420], outputRange: [1, 0.82], extrapolate: 'clamp' }),
         }
       : null;
-
-  const row = (c: SciContact, muted = false) => {
-    const score = displayScore(c.score);
-    const b = bandLabel(c.band);
-    const when = updatedOn(c.score_calculated_at);
-    const life = lifecycleLabel(c.lifecycle_state);
-    const detail = [life, c.is_estimated && life !== 'Estimated' ? 'Estimated' : null, muted && c.freeze_reason ? humanize(c.freeze_reason) : null]
-      .filter(Boolean)
-      .join(' · ');
-    return (
-      <Pressable
-        key={c.link_id}
-        onPress={() => setPerson(c)}
-        style={({ pressed }) => [styles.row, pressed && styles.pressed]}
-        accessibilityRole="button"
-        accessibilityLabel={`${c.label}. ${detail}. ${score === null ? 'No score yet' : `Score ${score}`}${b ? `, ${b}` : ''}.`}
-        accessibilityHint="Opens their details"
-      >
-        <Avatar initials={initialsOf(c.label)} size="md" memberId={c.contact_member_id ?? undefined} />
-        <View style={styles.rowText}>
-          <Text style={[styles.name, muted && styles.muted]} numberOfLines={1}>
-            {c.label}
-          </Text>
-          <Text style={styles.sub} numberOfLines={1}>
-            {detail}
-            {when ? ` · ${when}` : ''}
-          </Text>
-        </View>
-        <SciScoreDial score={score} band={c.band} estimated={c.is_estimated} size={40} />
-      </Pressable>
-    );
-  };
 
   return (
     <Screen
@@ -296,7 +221,7 @@ export function SciScreen({ navigation, route }: Props) {
                 </View>
               )}
               <View style={styles.gap}>
-                <SciBandBar parts={bandParts(summary)} selected={band} onSelect={pickBand} hideTrack={active.length > 0} />
+                <SciBandBar parts={bandParts(summary)} selected={null} onSelect={(b) => b && openPeople(b)} hideTrack={active.length > 0} />
               </View>
             </Card>
           </Reveal>
@@ -365,7 +290,13 @@ export function SciScreen({ navigation, route }: Props) {
         )}
 
 
-        {/* Room for "Your growth over time" once Core serves SCI history. */}
+        {!empty && summary && (
+          <Reveal>
+            <Card>
+              <SciGrowthChart refreshKey={focusKey} />
+            </Card>
+          </Reveal>
+        )}
 
         {!empty && items.length === 0 && (
           <Reveal>
@@ -397,59 +328,20 @@ export function SciScreen({ navigation, route }: Props) {
 
         {items.length > 0 && (
           <Reveal>
-            <View style={styles.listHead}>
-              <Text style={styles.section}>People</Text>
-              <Text style={styles.sectionCount}>{formatCount(filtered.length)}</Text>
-            </View>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.filterBleed} contentContainerStyle={styles.filters}>
-              {FILTERS.map((f) => {
-                const on = band === f.key;
-                return (
-                  <Pressable
-                    key={f.label}
-                    onPress={() => pickBand(f.key)}
-                    style={[styles.filter, on && styles.filterOn]}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: on }}
-                  >
-                    {f.key && <View style={[styles.filterDot, { backgroundColor: BAND_COLOR[f.key] }]} />}
-                    <Text style={[styles.filterText, on && styles.filterTextOn]}>{f.label}</Text>
-                  </Pressable>
-                );
-              })}
-            </ScrollView>
             <Card>
-              {listed.length === 0 ? (
-                <Text style={styles.body}>No one in this band yet.</Text>
-              ) : (
-                listed.map((c, i) => (
-                  <View key={c.link_id}>
-                    {i > 0 && <View style={styles.rule} />}
-                    {row(c)}
-                  </View>
-                ))
-              )}
-            </Card>
-          </Reveal>
-        )}
-        {items.length > 0 && !showAll && filtered.length > LIST_FIRST && (
-          <Button label={`Show all ${formatCount(filtered.length)}`} variant="secondary" onPress={() => setShowAll(true)} />
-        )}
-        {items.length > 0 && (showAll || filtered.length <= LIST_FIRST) && cursor && (
-          <Button label="Show more" variant="secondary" loading={loadingMore} onPress={moreContacts} />
-        )}
-        {items.length > 0 && problem && <Text style={styles.sub}>{problem}</Text>}
-
-        {history.length > 0 && (
-          <Reveal>
-            <Text style={[styles.section, styles.historyHead]}>History</Text>
-            <Card>
-              {history.map((c, i) => (
-                <View key={c.link_id}>
-                  {i > 0 && <View style={styles.rule} />}
-                  {row(c, true)}
-                </View>
-              ))}
+              <View style={styles.peopleHead}>
+                <SectionHead title="Best fits" hint="The people who fit your business best" styles={styles} />
+              </View>
+              <SciPeopleList people={top} onPress={setPerson} />
+              <Pressable
+                onPress={() => openPeople()}
+                style={({ pressed }) => [styles.seeAll, pressed && styles.pressed]}
+                accessibilityRole="button"
+                accessibilityLabel={`See all ${formatCount(active.length)} people`}
+              >
+                <Text style={styles.seeAllText}>See all {formatCount(active.length)} people</Text>
+                <ChevronRight size={18} color={colors.accent} />
+              </Pressable>
             </Card>
           </Reveal>
         )}
@@ -485,9 +377,7 @@ export function SciScreen({ navigation, route }: Props) {
         )}
       </RevealProvider>
 
-      <BottomSheet visible={!!person} onClose={() => setPerson(null)} title={person?.label}>
-        {person && <PersonDetail c={person} styles={styles} onInvite={invite} />}
-      </BottomSheet>
+      <SciPersonSheet person={person} onClose={() => setPerson(null)} onInvite={invite} />
     </Screen>
   );
 }
@@ -537,31 +427,9 @@ function SectionHead({ title, hint, styles }: { title: string; hint?: string; st
   );
 }
 
-function PersonDetail({ c, styles, onInvite }: { c: SciContact; styles: Styles; onInvite: () => void }) {
-  const score = displayScore(c.score);
-  const b = bandLabel(c.band);
-  const canInvite = c.lifecycle_state === 'ESTIMATED';
-  return (
-    <View style={styles.sheet}>
-      <View style={styles.sheetTop}>
-        <SciScoreDial score={score} band={c.band} estimated={c.is_estimated} size={76} />
-        <View style={styles.rowText}>
-          <Text style={styles.sheetFit}>{score === null ? 'No score yet' : `${score}% fit`}</Text>
-          <Text style={styles.sub}>{[b, lifecycleLabel(c.lifecycle_state)].filter(Boolean).join(' · ')}</Text>
-        </View>
-      </View>
-      {c.counts_in_sci && <Pill label="Counts in your index" tone="positive" />}
-      {c.is_estimated && <Text style={styles.body}>An estimate from what you know about them. It firms up once they join Ol-ga.</Text>}
-      {!!updatedOn(c.score_calculated_at) && <Text style={styles.sub}>Updated {updatedOn(c.score_calculated_at)}</Text>}
-      {canInvite && <Button label="Invite to Ol-ga" onPress={onInvite} />}
-    </View>
-  );
-}
-
 const makeStyles = (colors: ThemeColors) =>
   StyleSheet.create({
     sub: { fontSize: 12, color: colors.muted },
-    muted: { color: colors.muted },
     topBar: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingBottom: 10, minHeight: 44 },
     topGround: { position: 'absolute', left: 0, right: 0, bottom: 0, top: -120, backgroundColor: colors.bg, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },
     back: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center', marginLeft: -6 },
@@ -573,8 +441,6 @@ const makeStyles = (colors: ThemeColors) =>
     link: { fontSize: 14, fontWeight: semibold, color: colors.accent },
     textLink: { alignSelf: 'center', paddingVertical: 8 },
     section: { fontSize: 12, fontWeight: semibold, color: colors.muted, textTransform: 'uppercase', letterSpacing: 1 },
-    sectionCount: { fontSize: 12, color: colors.muted, fontVariant: ['tabular-nums'] },
-    historyHead: { marginTop: 8, marginBottom: 8 },
     cardTitle: { fontSize: 17, fontWeight: semibold, color: colors.text, letterSpacing: -0.2 },
     cardSub: { fontSize: 13, lineHeight: 18, color: colors.muted, marginTop: 3 },
     gap: { marginTop: 16 },
@@ -584,19 +450,12 @@ const makeStyles = (colors: ThemeColors) =>
     reachRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10, minHeight: 48 },
     reachName: { fontSize: 15, fontWeight: semibold, color: colors.text },
     cta: { marginTop: 14 },
-    listHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 8, marginBottom: 10 },
-    filterBleed: { marginHorizontal: -20 },
-    filters: { gap: 8, paddingBottom: 12, paddingHorizontal: 20 },
-    filter: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, height: 36, borderRadius: 18, backgroundColor: colors.surface2, borderWidth: 1, borderColor: 'transparent' },
-    filterOn: { backgroundColor: colors.surface, borderColor: colors.text },
-    filterDot: { width: 7, height: 7, borderRadius: 4 },
-    filterText: { fontSize: 13, color: colors.muted },
-    filterTextOn: { color: colors.text, fontWeight: semibold },
-    row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10, minHeight: 60 },
     pressed: { opacity: 0.6 },
     rowText: { flex: 1, gap: 2 },
-    name: { fontSize: 15, fontWeight: semibold, color: colors.text },
     rule: { height: StyleSheet.hairlineWidth, backgroundColor: colors.line },
+    peopleHead: { marginBottom: 4 },
+    seeAll: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, marginTop: 6, paddingTop: 12, minHeight: 44, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line },
+    seeAllText: { fontSize: 14, fontWeight: semibold, color: colors.accent },
     linkRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10, minHeight: 56 },
     linkIcon: { width: 38, height: 38, borderRadius: 12, backgroundColor: colors.surface2, alignItems: 'center', justifyContent: 'center' },
     body: { fontSize: 13, lineHeight: 19, color: colors.text },
@@ -610,7 +469,4 @@ const makeStyles = (colors: ThemeColors) =>
     emptyTitle: { fontSize: 18, fontWeight: semibold, color: colors.text, marginTop: 2 },
     emptyBody: { fontSize: 14, lineHeight: 20, color: colors.muted, textAlign: 'center', marginBottom: 6 },
     stretch: { alignSelf: 'stretch' },
-    sheet: { gap: 12, paddingBottom: 8 },
-    sheetTop: { flexDirection: 'row', alignItems: 'center', gap: 16 },
-    sheetFit: { fontSize: 24, fontWeight: semibold, color: colors.text, letterSpacing: -0.4 },
   });

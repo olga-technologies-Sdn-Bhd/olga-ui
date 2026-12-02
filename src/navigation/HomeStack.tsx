@@ -11,6 +11,7 @@ import { AcceptInvitationScreen } from '../screens/sci/AcceptInvitationScreen';
 import { BusinessScreen } from '../screens/sci/BusinessScreen';
 import { InviteScreen } from '../screens/sci/InviteScreen';
 import { OfferWantScreen } from '../screens/sci/OfferWantScreen';
+import { SciPeopleScreen } from '../screens/sci/SciPeopleScreen';
 import { SciScreen } from '../screens/sci/SciScreen';
 import { HomeStackParamList } from './types';
 import { STACK_OPTIONS } from './stackOptions';
@@ -30,6 +31,7 @@ export function HomeStack() {
       <Stack.Screen name="Business" component={BusinessScreen} />
       <Stack.Screen name="OfferWant" component={OfferWantScreen} />
       <Stack.Screen name="Sci" component={SciScreen} />
+      <Stack.Screen name="SciPeople" component={SciPeopleScreen} />
       <Stack.Screen name="Invite" component={InviteScreen} />
       <Stack.Screen name="AcceptInvitation" component={AcceptInvitationScreen} />
       {/* Olga rises from the bottom, like a sheet you close with X. */}

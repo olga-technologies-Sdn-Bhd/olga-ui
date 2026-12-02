@@ -21,6 +21,8 @@ export type HomeStackParamList = {
   OfferWant: { ventureId: string };
   // The business's Social Capital Index: the people scored for it.
   Sci: { ventureId?: string; name?: string } | undefined;
+  // Everyone in the SCI, with search and band filters; band preselects one.
+  SciPeople: { band?: 'NETWORK' | 'WAITLIST' | 'REPOSITORY'; ventureId?: string } | undefined;
   // Pick people from the phone's contacts and send them invitation links.
   Invite: { ventureId?: string };
   // Someone opened an invitation link; the token is held in memory, not here.
