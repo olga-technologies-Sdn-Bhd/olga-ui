@@ -13,8 +13,6 @@ import { Screen } from '../../components/Screen';
 import { Reveal, RevealProvider } from '../../components/sci/Reveal';
 import { SciBandBar } from '../../components/sci/SciBandBar';
 import { SciHeroRing } from '../../components/sci/SciHeroRing';
-import { SciFitCurve } from '../../components/sci/SciFitCurve';
-import { SciGrowthChart } from '../../components/sci/SciGrowthChart';
 import { PressScale } from '../../components/sci/PressScale';
 import { SciPeopleList, SciPersonSheet } from '../../components/sci/SciPerson';
 import { SciPageSkeleton } from '../../components/sci/SciPageSkeleton';
@@ -44,14 +42,11 @@ type Props = NativeStackScreenProps<HomeStackParamList, 'Sci'>;
 
 // "Reach out" starts with three people; "See more" follows the server's cursor.
 const REACH_OUT_FIRST = 3;
-const BAND_NAME: Record<BandKey, string> = { NETWORK: 'Network', WAITLIST: 'Waitlist', REPOSITORY: 'Repository' };
-
 // The page shows the best few; everyone else is on the People page.
 const PREVIEW = 5;
 
 // The member's Social Capital Index, picture first: the index in a ring that
-// fills towards their goal, a curve of how well everyone fits with the
-// bands under it, the people one step away, the index over time, and the
+// fills towards their goal, the bands, the people one step away, and the
 // best fits (everyone is on the People page). Every number
 // is the server's. Scoring runs in the background, so the last numbers stay
 // on screen while they are recalculated.
@@ -70,8 +65,6 @@ export function SciScreen({ navigation, route }: Props) {
   const [problem, setProblem] = useState<string | null>(null);
   const [looked, setLooked] = useState(false);
   const [person, setPerson] = useState<SciContact | null>(null);
-  // The band picked under the fit graph (highlights it on the graph).
-  const [focusBand, setFocusBand] = useState<BandKey | null>(null);
   const [scrollY, setScrollY] = useState<Animated.Value | null>(null);
   const itemsRef = useRef<SciContact[]>([]);
 
@@ -158,16 +151,6 @@ export function SciScreen({ navigation, route }: Props) {
     if (person) inviteOne(person.link_id);
   };
   const openBusiness = () => navigation.navigate('Business');
-  // A band's total, from the summary (Network = in the index + one step away).
-  const bandTotal = (b: BandKey): number | null => {
-    if (!summary) return null;
-    if (b === 'NETWORK') {
-      const a = countOrNull(summary.sci_count);
-      const p = countOrNull(summary.potential_count);
-      return a === null && p === null ? null : (a ?? 0) + (p ?? 0);
-    }
-    return countOrNull(b === 'WAITLIST' ? summary.waitlist_count : summary.repository_count);
-  };
   const openPeople = (band?: BandKey) => navigation.navigate('SciPeople', { band, ventureId: ventureId || undefined });
 
   const sciCount = countOrNull(summary?.sci_count);
@@ -180,17 +163,8 @@ export function SciScreen({ navigation, route }: Props) {
   const top = [...active].sort((a, b) => (displayScore(b.score) ?? -1) - (displayScore(a.score) ?? -1)).slice(0, PREVIEW);
   const empty = looked && items.length === 0 && !problem;
 
-  // The hero drifts up a little slower than the page and softens as it goes,
-  // so the page feels layered rather than flat. Native driver, no JS per frame.
   // The big title hands over to the small one in the bar as it scrolls away.
   const titleFade = scrollY && !reduceMotion ? { opacity: scrollY.interpolate({ inputRange: [0, 50], outputRange: [1, 0], extrapolate: 'clamp' }) } : null;
-  const heroMotion =
-    scrollY && !reduceMotion
-      ? {
-          transform: [{ translateY: scrollY.interpolate({ inputRange: [-200, 0, 400], outputRange: [0, 0, 56], extrapolate: 'clamp' }) }],
-          opacity: scrollY.interpolate({ inputRange: [120, 420], outputRange: [1, 0.82], extrapolate: 'clamp' }),
-        }
-      : null;
 
   return (
     <Screen
@@ -206,7 +180,7 @@ export function SciScreen({ navigation, route }: Props) {
         {!summary && !looked && <SciPageSkeleton />}
 
         {(summary || looked) && (
-        <Animated.View style={heroMotion}>
+        <View>
           <SciHeroRing
             count={summary ? sciCount : null}
             monthChange={change}
@@ -222,7 +196,7 @@ export function SciScreen({ navigation, route }: Props) {
             onBusiness={openBusiness}
             asOf={summary?.as_of}
           />
-        </Animated.View>
+        </View>
         )}
 
         {empty && (
@@ -242,36 +216,10 @@ export function SciScreen({ navigation, route }: Props) {
         {!empty && summary && (
           <Reveal>
             <Card>
-              <SciGrowthChart refreshKey={focusKey} />
-            </Card>
-          </Reveal>
-        )}
-
-        {!empty && summary && (
-          <Reveal>
-            <Card>
               <SectionHead title="Where everyone sits" hint="How well the people you know fit your business" styles={styles} />
-              {active.length > 0 && (
-                <View style={styles.gap}>
-                  <SciFitCurve contacts={items} focus={focusBand} focusCount={focusBand ? bandTotal(focusBand) : null} />
-                </View>
-              )}
               <View style={styles.gap}>
-                <SciBandBar parts={bandParts(summary)} selected={focusBand} onSelect={setFocusBand} hideTrack={active.length > 0} />
+                <SciBandBar parts={bandParts(summary)} selected={null} onSelect={(b) => b && openPeople(b)} hideTrack asLinks />
               </View>
-              {focusBand && (
-                <PressScale
-                  onPress={() => openPeople(focusBand)}
-                  style={styles.seeAll}
-                  accessibilityRole="button"
-                  accessibilityLabel={`See the ${formatCount(bandTotal(focusBand) ?? 0)} ${BAND_NAME[focusBand]} people`}
-                >
-                  <Text style={styles.seeAllText}>
-                    See {formatCount(bandTotal(focusBand) ?? 0)} {BAND_NAME[focusBand]} {bandTotal(focusBand) === 1 ? 'person' : 'people'}
-                  </Text>
-                  <ChevronRight size={18} color={colors.accent} />
-                </PressScale>
-              )}
             </Card>
           </Reveal>
         )}
