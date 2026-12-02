@@ -390,10 +390,15 @@ export type MeetingSpot = { spot_id: string; label: string };
 // "THEIR_CHOICE" or a spot label.
 export type CommitPlan = { where: string; when: CommitWhen; event_id: string };
 
+// Commit lists also carry general requests (no event): context_id, event and
+// plan are null and note holds the sender's note (Core #66). For a Commit,
+// context_id is the event ID and note is null.
 export type IncomingCommit = {
   request_id: string;
-  event: { event_id: string; name: string };
-  plan: CommitPlan;
+  context_id?: string | null;
+  event: { event_id: string; name: string } | null;
+  plan: CommitPlan | null;
+  note?: string | null;
   // Never a name, photo, contact or member ID before Accept.
   sender: { headline?: string; role_category?: string; score?: number };
   expires_at: string;
@@ -405,8 +410,10 @@ export type OutgoingCommitStatus = 'PENDING' | 'ACCEPTED' | 'EXPIRED';
 
 export type OutgoingCommit = {
   request_id: string;
-  event: { event_id: string; name: string };
-  plan: CommitPlan;
+  context_id?: string | null;
+  event: { event_id: string; name: string } | null;
+  plan: CommitPlan | null;
+  note?: string | null;
   recipient: { headline?: string; role_category?: string; display_name?: string }; // name only once ACCEPTED
   status: OutgoingCommitStatus;
   expires_at: string;

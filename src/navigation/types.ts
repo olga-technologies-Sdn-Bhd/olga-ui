@@ -54,6 +54,8 @@ export type EventsStackParamList = {
   // admins can edit or cancel events at any time.
   EventDetail: { eventId: string };
   WhosGoing: { eventId: string };
+  // Scan the venue's QR to check in to this event.
+  CheckInScan: { eventId: string };
 };
 
 // The Chat tab: two tabs, Commits (for you, sent, meetings) and Chats

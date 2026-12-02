@@ -1,6 +1,7 @@
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { EventDetailScreen } from '../screens/events/EventDetailScreen';
 import { EventsScreen } from '../screens/events/EventsScreen';
+import { CheckInScanScreen } from '../screens/events/CheckInScanScreen';
 import { WhosGoingScreen } from '../screens/events/WhosGoingScreen';
 import { EventsStackParamList } from './types';
 import { STACK_OPTIONS } from './stackOptions';
@@ -13,6 +14,7 @@ export function EventsStack() {
       <Stack.Screen name="Events" component={EventsScreen} />
       <Stack.Screen name="EventDetail" component={EventDetailScreen} />
       <Stack.Screen name="WhosGoing" component={WhosGoingScreen} />
+      <Stack.Screen name="CheckInScan" component={CheckInScanScreen} options={{ animation: 'slide_from_bottom' }} />
     </Stack.Navigator>
   );
 }

@@ -44,6 +44,14 @@ function formatTime(iso: string) {
   return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
 }
 
+// What a sent request was about: an invitation link the person accepted, a
+// general request (no event), or a Commit with its plan.
+function sentContext(o: OutgoingCommit): string {
+  if (o.context_id === 'SCI_INVITATION') return 'Accepted your invitation';
+  if (!o.plan) return 'General request';
+  return planLine(o.plan);
+}
+
 // Chat > Commits: "Commits for you" above, answered with Accept or Decline;
 // meetings below, only after Accept.
 export function CommitsPanel() {
@@ -104,15 +112,20 @@ export function CommitsPanel() {
       const result = await coreApi.acceptCommit(commit.request_id, { idempotencyKey: keyFor(commit.request_id, 'ACCEPT') });
       haptics.success();
       setIncoming((list) => (list ?? []).filter((c) => c.request_id !== commit.request_id));
-      navigation.navigate('Meetup', {
-        memberId: result.member_id,
-        name: result.display_name,
-        headline: commit.sender.headline,
-        where: commit.plan.where,
-        when: commit.plan.when,
-        eventName: commit.event.name,
-        picker: 'you', // "Their choice" means the receiver picks
-      });
+      if (commit.plan) {
+        navigation.navigate('Meetup', {
+          memberId: result.member_id,
+          name: result.display_name,
+          headline: commit.sender.headline,
+          where: commit.plan.where,
+          when: commit.plan.when,
+          eventName: commit.event?.name,
+          picker: 'you', // "Their choice" means the receiver picks
+        });
+      } else {
+        // A general request has no meeting plan: straight to the new chat.
+        navigation.navigate('Conversation', { conversationId: result.conversation_id, memberId: result.member_id });
+      }
       load();
     } catch (e) {
       setRowErrors((r) => ({ ...r, [commit.request_id]: commitErrorMessage(e, "Couldn't accept") }));
@@ -192,7 +205,7 @@ export function CommitsPanel() {
       {notice && <Text style={styles.sub}>{notice}</Text>}
       {incoming?.length === 0 && (
         <Card>
-          <Text style={styles.sub}>When someone in your room commits to meeting you, it shows here.</Text>
+          <Text style={styles.sub}>When someone commits to meeting you at an event, or asks to connect, it shows here.</Text>
         </Card>
       )}
 
@@ -206,13 +219,29 @@ export function CommitsPanel() {
             </View>
             {typeof c.sender.score === 'number' && <Pill label={`${Math.round(c.sender.score * 100)}%`} tone="positive" />}
           </View>
-          <View style={styles.tags}>
-            <Pill label={whereLabel(c.plan.where)} tone="active" />
-            <Pill label={WHEN_LABELS[c.plan.when] ?? c.plan.when} tone="active" />
-          </View>
-          <Text style={styles.small}>
-            {c.event.name} · Expires when the room closes ({expiresIn(c.expires_at).toLowerCase()})
-          </Text>
+          {c.plan ? (
+            <>
+              <View style={styles.tags}>
+                <Pill label={whereLabel(c.plan.where)} tone="active" />
+                <Pill label={WHEN_LABELS[c.plan.when] ?? c.plan.when} tone="active" />
+              </View>
+              <Text style={styles.small}>
+                {c.event?.name ?? 'Event'} · Expires when the room closes ({expiresIn(c.expires_at).toLowerCase()})
+              </Text>
+            </>
+          ) : (
+            <>
+              <View style={styles.tags}>
+                <Pill label="General" tone="soft" />
+              </View>
+              {!!c.note?.trim() && (
+                <Text style={styles.note} numberOfLines={4}>
+                  “{c.note.trim()}”
+                </Text>
+              )}
+              <Text style={styles.small}>Connection request · {expiresIn(c.expires_at)}</Text>
+            </>
+          )}
           <View style={styles.actions}>
             <Button label="Accept" variant="charcoal" small style={styles.flex} loading={busy === c.request_id} disabled={busy !== null} onPress={() => accept(c)} />
             <Button label="Decline" variant="secondary" small style={styles.flex} disabled={busy !== null} onPress={() => decline(c)} />
@@ -224,7 +253,7 @@ export function CommitsPanel() {
             </View>
           )}
           {rowErrors[c.request_id] && <Text style={styles.error}>{rowErrors[c.request_id]}</Text>}
-          <Text style={styles.small}>Accept reveals both names at the same moment. Decline is silent: they're never told.</Text>
+          <Text style={styles.small}>Accept reveals both names at the same moment{c.plan ? '' : ' and opens a chat'}. Decline is silent: they're never told.</Text>
         </Card>
       ))}
 
@@ -274,19 +303,21 @@ export function CommitsPanel() {
                   title={named ? o.recipient.display_name! : o.recipient.headline || 'Attendee'}
                   subtitle={named ? o.recipient.headline : o.recipient.role_category ? roleLabel(o.recipient.role_category) : null}
                   threeLines
-                  detail={<Text style={styles.planMuted}>{planLine(o.plan)}</Text>}
+                  detail={<Text style={styles.planMuted}>{sentContext(o)}</Text>}
                   trailing={<Pill label={STATUS_LABELS[o.status]} tone={accepted ? 'positive' : 'default'} />}
                   onPress={
-                    accepted
+                    accepted && o.plan && o.context_id !== 'SCI_INVITATION'
                       ? () =>
                           navigation.navigate('Meetup', {
                             name: o.recipient.display_name,
                             headline: o.recipient.headline,
-                            where: o.plan.where,
-                            when: o.plan.when,
-                            eventName: o.event.name,
+                            where: o.plan!.where,
+                            when: o.plan!.when,
+                            eventName: o.event?.name,
                             picker: 'them',
                           })
+                      : accepted && o.conversation_id
+                      ? () => navigation.navigate('Conversation', { conversationId: o.conversation_id })
                       : undefined
                   }
                 />
@@ -313,6 +344,7 @@ const makeStyles = (colors: ThemeColors) =>
     panel: { paddingTop: 12 },
     h3: { fontFamily: fonts.headingBold, fontSize: 14, fontWeight: semibold, color: colors.text },
     sub: { fontSize: 12, lineHeight: 17, color: colors.muted, marginTop: 2 },
+    note: { fontSize: 13, lineHeight: 19, color: colors.text, marginTop: 10 },
     small: { fontSize: 11, lineHeight: 16, color: colors.muted, marginTop: 8 },
     link: { color: colors.text, fontWeight: semibold, textDecorationLine: 'underline' },
     filterLine: { alignSelf: 'flex-start', marginTop: 2 },
