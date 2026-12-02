@@ -26,7 +26,6 @@ export function SciPageSkeleton() {
       <View style={styles.card}>
         <View style={[styles.line, { width: '55%', height: 14 }]} />
         <View style={styles.row}>
-          <View style={styles.orb} />
           <View style={styles.col}>
             <View style={[styles.line, { width: 56, height: 40 }]} />
             <View style={[styles.line, { width: '70%' }]} />
@@ -49,7 +48,6 @@ const makeStyles = (colors: ThemeColors) =>
     card: { backgroundColor: colors.surface, borderRadius: radius.xl, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line, padding: 16 },
     row: { flexDirection: 'row', alignItems: 'center', gap: 16, marginTop: 16 },
     col: { flex: 1, gap: 8 },
-    orb: { width: 76, height: 76, borderRadius: 38, backgroundColor: colors.surface2 },
     line: { height: 10, borderRadius: 5, backgroundColor: colors.surface2 },
     pill: { width: 120, height: 24, borderRadius: 12, backgroundColor: colors.surface2 },
     chart: { height: 120, borderRadius: 12, backgroundColor: colors.surface2, marginTop: 16, opacity: 0.6 },

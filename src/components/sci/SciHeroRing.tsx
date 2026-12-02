@@ -6,7 +6,6 @@ import type { GoalView } from '../../sci/visual';
 import { radius, ThemeColors } from '../../theme/colors';
 import { useTheme } from '../../theme/ThemeContext';
 import { fonts, semibold } from '../../theme/typography';
-import { CapitalOrb } from '../CapitalOrb';
 import { useReduceMotion } from './useReduceMotion';
 
 type Props = {
@@ -23,7 +22,7 @@ type Props = {
 };
 
 // The top of the SCI page is Home's Social Capital card, grown up: the same
-// white card, the orb beside the count, the same green "this month" chip.
+// white card, the count, the same green "this month" chip.
 // Below it, the goal as the prototype's plain progress bar with a notch per
 // milestone. The count and the bar settle once on open; nothing else moves.
 // "just now", "5 min ago", "3 h ago", "2 Dec".
@@ -93,7 +92,6 @@ export function SciHeroRing({ count, monthChange, potential, goal, recalculating
       </View>
 
       <View style={styles.row} accessible accessibilityRole="summary" accessibilityLabel={a11y}>
-        <CapitalOrb size={76} />
         <View style={styles.countCol}>
           <Text style={styles.count} numberOfLines={1} adjustsFontSizeToFit>
             {shownCount === null ? '–' : formatCount(shownCount)}
@@ -170,8 +168,7 @@ const makeStyles = (colors: ThemeColors) =>
     business: { flexDirection: 'row', alignItems: 'center', gap: 2, maxWidth: '45%', paddingVertical: 5, paddingLeft: 10, paddingRight: 6, borderRadius: 999, backgroundColor: colors.surface2 },
     businessText: { fontSize: 12, color: colors.text, flexShrink: 1 },
     pressed: { opacity: 0.6 },
-    // As on Home: the orb's halo bleeds into the card edge.
-    row: { flexDirection: 'row', alignItems: 'center', gap: 6, marginLeft: -16, marginTop: 4 },
+    row: { flexDirection: 'row', alignItems: 'center', marginTop: 10 },
     countCol: { flex: 1, gap: 2 },
     count: { fontFamily: fonts.headingBold, fontSize: 44, lineHeight: 48, fontWeight: semibold, letterSpacing: -1.5, color: colors.text, fontVariant: ['tabular-nums'] },
     countLabel: { fontSize: 13, color: colors.muted },
