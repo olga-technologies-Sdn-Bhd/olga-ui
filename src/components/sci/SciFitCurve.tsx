@@ -11,7 +11,18 @@ import { monotonePath } from './chartPath';
 import { haptics } from '../../utils/haptics';
 import { useReduceMotion } from './useReduceMotion';
 
-type Props = { contacts: SciContact[] };
+type Band = 'NETWORK' | 'WAITLIST' | 'REPOSITORY';
+// focus: the band picked in the rows under the graph; the curve brings it
+// forward and quiets the rest. focusCount: that band's total, for the read-out.
+type Props = { contacts: SciContact[]; focus?: Band | null; focusCount?: number | null };
+
+const AnimatedG = Animated.createAnimatedComponent(G);
+const AnimatedRect = Animated.createAnimatedComponent(Rect);
+const BAND_INFO: Record<Band, { title: string; range: string }> = {
+  REPOSITORY: { title: 'Repository', range: 'under 10' },
+  WAITLIST: { title: 'Waitlist', range: '10–29' },
+  NETWORK: { title: 'Network', range: '30+' },
+};
 
 const BINS = 10; // 0-9, 10-19, ... 90-100
 const HEIGHT = 150;
@@ -34,7 +45,7 @@ export function fitBins(contacts: SciContact[]): number[] {
 // at a score, the higher the curve. The three bands are shaded in their own
 // colour (Repository under 10, Waitlist 10-29, Network 30+). Drag across it
 // to read any point.
-export function SciFitCurve({ contacts }: Props) {
+export function SciFitCurve({ contacts, focus = null, focusCount = null }: Props) {
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const palette = useMemo(() => sciColors(colors), [colors]);
@@ -110,17 +121,42 @@ export function SciFitCurve({ contacts }: Props) {
           .filter(Boolean)
           .join(', ')}. Most people score ${peak * 10} to ${peak * 10 + 9}.`;
 
+  const regions: { key: Band; from: number; to: number; color: string }[] = [
+    { key: 'REPOSITORY', from: 0, to: 10, color: palette.repository },
+    { key: 'WAITLIST', from: 10, to: 30, color: palette.waitlist },
+    { key: 'NETWORK', from: 30, to: 100, color: palette.network },
+  ];
+
+  // Picking a band below eases the other two back and lifts a soft
+  // spotlight behind the chosen one; picking none brings all three back.
+  const emphasis = useRef(regions.map(() => new Animated.Value(1))).current;
+  const spot = useRef(new Animated.Value(0)).current;
+  const [spotAt, setSpotAt] = useState<Band | null>(null);
+  useEffect(() => {
+    if (focus) setSpotAt(focus);
+    const ease = Easing.bezier(0.22, 1, 0.36, 1);
+    const anims = [
+      ...regions.map((r, i) =>
+        Animated.timing(emphasis[i], { toValue: !focus || r.key === focus ? 1 : 0.16, duration: reduceMotion ? 0 : 420, easing: ease, useNativeDriver: false })
+      ),
+      Animated.timing(spot, { toValue: focus ? 1 : 0, duration: reduceMotion ? 0 : 420, easing: ease, useNativeDriver: false }),
+    ];
+    const run = Animated.parallel(anims);
+    run.start();
+    return () => run.stop();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focus, reduceMotion]);
+  const spotRegion = regions.find((r) => r.key === spotAt);
+
   const shown = scrub ?? null;
+  const focusN = focus ? focusCount ?? bins.reduce((sum, n, i) => (bandOf(i) === BAND_INFO[focus].title ? sum + n : sum), 0) : null;
   const readout =
-    shown === null
+    shown === null && focus
+      ? { big: `${focusN}`, small: `${focusN === 1 ? 'person' : 'people'} · ${BAND_INFO[focus].title}, score ${BAND_INFO[focus].range}` }
+      : shown === null
       ? { big: `${total}`, small: total === 1 ? 'person scored' : 'people scored' }
       : { big: `${bins[shown]}`, small: `${bins[shown] === 1 ? 'person' : 'people'} at ${shown * 10}–${shown === BINS - 1 ? 100 : shown * 10 + 9} · ${bandOf(shown)}` };
 
-  const regions = [
-    { from: 0, to: 10, color: palette.repository },
-    { from: 10, to: 30, color: palette.waitlist },
-    { from: 30, to: 100, color: palette.network },
-  ];
 
   return (
     <View onLayout={(e: LayoutChangeEvent) => setW(Math.round(e.nativeEvent.layout.width))} accessible accessibilityRole="image" accessibilityLabel={a11y}>
@@ -152,11 +188,22 @@ export function SciFitCurve({ contacts }: Props) {
               {[10, 30].map((s) => (
                 <Line key={s} x1={xAt(s)} y1={PAD_TOP - 4} x2={xAt(s)} y2={base} stroke={colors.line} strokeWidth={1} strokeDasharray="2 4" />
               ))}
-              {regions.map((r) => (
-                <G key={r.from} clipPath={`url(#clip${r.from})`}>
+              {spotRegion && (
+                <AnimatedRect
+                  x={xAt(spotRegion.from)}
+                  y={PAD_TOP - 4}
+                  width={xAt(spotRegion.to) - xAt(spotRegion.from)}
+                  height={base - PAD_TOP + 4}
+                  rx={8}
+                  fill={spotRegion.color}
+                  opacity={spot.interpolate({ inputRange: [0, 1], outputRange: [0, 0.1] })}
+                />
+              )}
+              {regions.map((r, i) => (
+                <AnimatedG key={r.from} clipPath={`url(#clip${r.from})`} opacity={emphasis[i]}>
                   <Path d={area} fill={`url(#fit${r.from})`} />
-                  <Path d={line} fill="none" stroke={r.color} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
-                </G>
+                  <Path d={line} fill="none" stroke={r.color} strokeWidth={focus === r.key ? 3 : 2} strokeLinejoin="round" strokeLinecap="round" />
+                </AnimatedG>
               ))}
               {shown !== null && (
                 <>
@@ -175,7 +222,7 @@ export function SciFitCurve({ contacts }: Props) {
           </View>
         </View>
       )}
-      <Text style={styles.hint}>Fit score · drag to explore</Text>
+      <Text style={styles.hint}>Fit score · drag to explore{focus ? '' : ' · tap a band below'}</Text>
     </View>
   );
 }

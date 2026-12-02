@@ -1,12 +1,14 @@
 import { Check } from 'lucide-react-native';
 import { useEffect, useMemo, useRef } from 'react';
-import { Animated, Easing, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Animated, Easing, StyleSheet, Text, View } from 'react-native';
 import { SciColors, sciColors } from '../../sci/palette';
 import { formatCount } from '../../sci/score';
 import { BandKey, BandPart, countText } from '../../sci/visual';
 import { ThemeColors } from '../../theme/colors';
 import { useTheme } from '../../theme/ThemeContext';
 import { semibold } from '../../theme/typography';
+import { haptics } from '../../utils/haptics';
+import { PressScale } from './PressScale';
 import { useReduceMotion } from './useReduceMotion';
 
 type Props = {
@@ -92,13 +94,17 @@ export function SciBandBar({ parts, selected, onSelect, hideTrack }: Props) {
           return (
             <View key={b.key}>
               {i > 0 && <View style={styles.rule} />}
-              <Pressable
-                onPress={() => onSelect(on ? null : b.key)}
-                style={({ pressed }) => [styles.row, on && styles.rowOn, pressed && styles.pressed]}
+              <PressScale
+                onPress={() => {
+                  haptics.tick();
+                  onSelect(on ? null : b.key);
+                }}
+                scaleTo={0.98}
+                style={[styles.row, on && styles.rowOn]}
                 accessibilityRole="button"
                 accessibilityState={{ selected: on }}
                 accessibilityLabel={`${b.title}, ${b.range}: ${n === null ? 'not available' : `${formatCount(n)} ${n === 1 ? 'person' : 'people'}`}`}
-                accessibilityHint={on ? 'Shows everyone again' : 'Shows only these people in the list'}
+                accessibilityHint={on ? 'Shows every band on the graph again' : 'Highlights this band on the graph'}
               >
                 <View style={[styles.swatch, { backgroundColor: palette[b.tone] }]} />
                 <View style={styles.rowText}>
@@ -112,7 +118,7 @@ export function SciBandBar({ parts, selected, onSelect, hideTrack }: Props) {
                   {share !== null && <Text style={styles.share}>{share}%</Text>}
                 </View>
                 <View style={[styles.check, on && { backgroundColor: palette[b.tone], borderColor: palette[b.tone] }]}>{on && <Check size={12} color="#FFFFFF" strokeWidth={3} />}</View>
-              </Pressable>
+              </PressScale>
             </View>
           );
         })}
@@ -132,7 +138,6 @@ const makeStyles = (colors: ThemeColors) =>
     rule: { height: StyleSheet.hairlineWidth, backgroundColor: colors.line, marginLeft: 22 },
     row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 11, paddingHorizontal: 4, borderRadius: 14, minHeight: 52 },
     rowOn: { backgroundColor: colors.surface2 },
-    pressed: { opacity: 0.6 },
     swatch: { width: 10, height: 10, borderRadius: 3 },
     rowText: { flex: 1, gap: 1 },
     title: { fontSize: 15, fontWeight: semibold, color: colors.text },

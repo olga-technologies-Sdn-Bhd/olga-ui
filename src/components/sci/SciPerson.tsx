@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import type { SciContact } from '../../api/types';
 import { bandLabel, displayScore, humanize, lifecycleLabel } from '../../sci/score';
 import { sciColors } from '../../sci/palette';
@@ -11,6 +11,7 @@ import { Avatar } from '../Avatar';
 import { BottomSheet } from '../BottomSheet';
 import { Button } from '../Button';
 import { Pill } from '../Pill';
+import { PressScale } from './PressScale';
 import { SciScoreDial } from './SciScoreDial';
 
 export function updatedOn(iso: string | null | undefined): string {
@@ -31,9 +32,10 @@ export function SciPersonRow({ c, muted, onPress }: { c: SciContact; muted?: boo
     .filter(Boolean)
     .join(' · ');
   return (
-    <Pressable
+    <PressScale
       onPress={() => onPress(c)}
-      style={({ pressed }) => [styles.row, pressed && styles.pressed]}
+      scaleTo={0.98}
+      style={styles.row}
       accessibilityRole="button"
       accessibilityLabel={`${c.label}. ${detail}. ${score === null ? 'No score yet' : `Score ${score}`}${b ? `, ${b}` : ''}.`}
       accessibilityHint="Opens their details"
@@ -49,7 +51,7 @@ export function SciPersonRow({ c, muted, onPress }: { c: SciContact; muted?: boo
         </Text>
       </View>
       <SciScoreDial score={score} band={c.band} estimated={c.is_estimated} size={40} />
-    </Pressable>
+    </PressScale>
   );
 }
 
@@ -158,7 +160,6 @@ export function SciPersonSheet({ person, onClose, onInvite }: { person: SciConta
 const makeStyles = (colors: ThemeColors) =>
   StyleSheet.create({
     row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10, minHeight: 60 },
-    pressed: { opacity: 0.6 },
     text: { flex: 1, gap: 2 },
     name: { fontSize: 15, fontWeight: semibold, color: colors.text },
     muted: { color: colors.muted },

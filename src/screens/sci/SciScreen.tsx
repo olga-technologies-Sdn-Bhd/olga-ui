@@ -15,6 +15,7 @@ import { SciBandBar } from '../../components/sci/SciBandBar';
 import { SciHeroRing } from '../../components/sci/SciHeroRing';
 import { SciFitCurve } from '../../components/sci/SciFitCurve';
 import { SciGrowthChart } from '../../components/sci/SciGrowthChart';
+import { PressScale } from '../../components/sci/PressScale';
 import { SciPeopleList, SciPersonSheet } from '../../components/sci/SciPerson';
 import { useReduceMotion } from '../../components/sci/useReduceMotion';
 import { HomeStackParamList } from '../../navigation/types';
@@ -40,6 +41,8 @@ type Props = NativeStackScreenProps<HomeStackParamList, 'Sci'>;
 
 // "Reach out" starts with three people; "See more" follows the server's cursor.
 const REACH_OUT_FIRST = 3;
+const BAND_NAME: Record<BandKey, string> = { NETWORK: 'Network', WAITLIST: 'Waitlist', REPOSITORY: 'Repository' };
+
 // The page shows the best few; everyone else is on the People page.
 const PREVIEW = 5;
 
@@ -63,6 +66,8 @@ export function SciScreen({ navigation, route }: Props) {
   const [problem, setProblem] = useState<string | null>(null);
   const [looked, setLooked] = useState(false);
   const [person, setPerson] = useState<SciContact | null>(null);
+  // The band picked under the fit graph (highlights it on the graph).
+  const [focusBand, setFocusBand] = useState<BandKey | null>(null);
   const [scrollY, setScrollY] = useState<Animated.Value | null>(null);
   const itemsRef = useRef<SciContact[]>([]);
 
@@ -140,6 +145,16 @@ export function SciScreen({ navigation, route }: Props) {
     navigation.navigate('Invite', { ventureId: ventureId || undefined });
   };
   const openBusiness = () => navigation.navigate('Business');
+  // A band's total, from the summary (Network = in the index + one step away).
+  const bandTotal = (b: BandKey): number | null => {
+    if (!summary) return null;
+    if (b === 'NETWORK') {
+      const a = countOrNull(summary.sci_count);
+      const p = countOrNull(summary.potential_count);
+      return a === null && p === null ? null : (a ?? 0) + (p ?? 0);
+    }
+    return countOrNull(b === 'WAITLIST' ? summary.waitlist_count : summary.repository_count);
+  };
   const openPeople = (band?: BandKey) => navigation.navigate('SciPeople', { band, ventureId: ventureId || undefined });
 
   const sciCount = countOrNull(summary?.sci_count);
@@ -216,12 +231,25 @@ export function SciScreen({ navigation, route }: Props) {
               <SectionHead title="Where everyone sits" hint="How well the people you know fit your business" styles={styles} />
               {active.length > 0 && (
                 <View style={styles.gap}>
-                  <SciFitCurve contacts={items} />
+                  <SciFitCurve contacts={items} focus={focusBand} focusCount={focusBand ? bandTotal(focusBand) : null} />
                 </View>
               )}
               <View style={styles.gap}>
-                <SciBandBar parts={bandParts(summary)} selected={null} onSelect={(b) => b && openPeople(b)} hideTrack={active.length > 0} />
+                <SciBandBar parts={bandParts(summary)} selected={focusBand} onSelect={setFocusBand} hideTrack={active.length > 0} />
               </View>
+              {focusBand && (
+                <PressScale
+                  onPress={() => openPeople(focusBand)}
+                  style={styles.seeAll}
+                  accessibilityRole="button"
+                  accessibilityLabel={`See the ${formatCount(bandTotal(focusBand) ?? 0)} ${BAND_NAME[focusBand]} people`}
+                >
+                  <Text style={styles.seeAllText}>
+                    See {formatCount(bandTotal(focusBand) ?? 0)} {BAND_NAME[focusBand]} {bandTotal(focusBand) === 1 ? 'person' : 'people'}
+                  </Text>
+                  <ChevronRight size={18} color={colors.accent} />
+                </PressScale>
+              )}
             </Card>
           </Reveal>
         )}
@@ -253,10 +281,11 @@ export function SciScreen({ navigation, route }: Props) {
                     return (
                       <View key={r.recommendation_id}>
                         {i > 0 && <View style={styles.rule} />}
-                        <Pressable
+                        <PressScale
                           onPress={() => c && setPerson(c)}
                           disabled={!c}
-                          style={({ pressed }) => [styles.reachRow, pressed && styles.pressed]}
+                          scaleTo={0.98}
+                          style={styles.reachRow}
                           accessibilityRole={c ? 'button' : undefined}
                           accessibilityLabel={`${label}${r.reason_code ? `. ${humanize(r.reason_code)}` : ''}`}
                         >
@@ -272,7 +301,7 @@ export function SciScreen({ navigation, route }: Props) {
                             )}
                           </View>
                           {c && <ChevronRight size={18} color={colors.muted} />}
-                        </Pressable>
+                        </PressScale>
                       </View>
                     );
                   })}
@@ -332,15 +361,15 @@ export function SciScreen({ navigation, route }: Props) {
                 <SectionHead title="Best fits" hint="The people who fit your business best" styles={styles} />
               </View>
               <SciPeopleList people={top} onPress={setPerson} />
-              <Pressable
+              <PressScale
                 onPress={() => openPeople()}
-                style={({ pressed }) => [styles.seeAll, pressed && styles.pressed]}
+                style={styles.seeAll}
                 accessibilityRole="button"
                 accessibilityLabel={`See all ${formatCount(active.length)} people`}
               >
                 <Text style={styles.seeAllText}>See all {formatCount(active.length)} people</Text>
                 <ChevronRight size={18} color={colors.accent} />
-              </Pressable>
+              </PressScale>
             </Card>
           </Reveal>
         )}
@@ -348,7 +377,7 @@ export function SciScreen({ navigation, route }: Props) {
         {items.length > 0 && (
           <Reveal>
             <Card>
-              <Pressable onPress={openBusiness} style={({ pressed }) => [styles.linkRow, pressed && styles.pressed]} accessibilityRole="button">
+              <PressScale onPress={openBusiness} scaleTo={0.98} style={styles.linkRow} accessibilityRole="button">
                 <View style={styles.linkIcon}>
                   <Briefcase size={18} color={colors.text} strokeWidth={1.8} />
                 </View>
@@ -359,9 +388,9 @@ export function SciScreen({ navigation, route }: Props) {
                   </Text>
                 </View>
                 <ChevronRight size={18} color={colors.muted} />
-              </Pressable>
+              </PressScale>
               <View style={styles.rule} />
-              <Pressable onPress={invite} style={({ pressed }) => [styles.linkRow, pressed && styles.pressed]} accessibilityRole="button">
+              <PressScale onPress={invite} scaleTo={0.98} style={styles.linkRow} accessibilityRole="button">
                 <View style={styles.linkIcon}>
                   <UserPlus size={18} color={colors.text} strokeWidth={1.8} />
                 </View>
@@ -370,7 +399,7 @@ export function SciScreen({ navigation, route }: Props) {
                   <Text style={styles.sub}>From your phone's contacts</Text>
                 </View>
                 <ChevronRight size={18} color={colors.muted} />
-              </Pressable>
+              </PressScale>
             </Card>
           </Reveal>
         )}

@@ -18,6 +18,8 @@ const RANGES: { key: SciHistoryRange; label: string }[] = [
   { key: '1y', label: '1Y' },
 ];
 const HEIGHT = 150;
+const TAB_W = 42; // each range tab
+const TAB_GAP = 2;
 const PAD_TOP = 10;
 const PAD_BOTTOM = 20;
 
@@ -58,6 +60,13 @@ export function SciGrowthChart({ refreshKey }: Props) {
     lastTick.current = i;
     setScrubRaw(i);
   }, []);
+
+  const thumb = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    const to = RANGES.findIndex((r) => r.key === range) * (TAB_W + TAB_GAP);
+    if (reduceMotion) thumb.setValue(to);
+    else Animated.spring(thumb, { toValue: to, useNativeDriver: true, speed: 18, bounciness: 4 }).start();
+  }, [range, thumb, reduceMotion]);
 
   const load = useCallback(async (r: SciHistoryRange) => {
     try {
@@ -158,6 +167,8 @@ export function SciGrowthChart({ refreshKey }: Props) {
           )}
         </View>
         <View style={styles.ranges} accessibilityRole="tablist">
+          {/* The selected tab's background slides between tabs. */}
+          <Animated.View style={[styles.rangeThumb, { transform: [{ translateX: thumb }] }]} pointerEvents="none" />
           {RANGES.map((r) => {
             const on = r.key === range;
             return (
@@ -168,7 +179,7 @@ export function SciGrowthChart({ refreshKey }: Props) {
                   setRange(r.key);
                 }}
                 hitSlop={6}
-                style={[styles.range, on && styles.rangeOn]}
+                style={styles.range}
                 accessibilityRole="tab"
                 accessibilityState={{ selected: on }}
                 accessibilityLabel={r.key === '30d' ? 'Last month' : r.key === '90d' ? 'Last 3 months' : 'Last year'}
@@ -255,9 +266,9 @@ const makeStyles = (colors: ThemeColors) =>
     value: { fontFamily: fonts.headingBold, fontSize: 15, fontWeight: semibold, color: colors.text, fontVariant: ['tabular-nums'] },
     up: { color: colors.positive, fontWeight: semibold },
     flat: { color: colors.muted },
-    ranges: { flexDirection: 'row', backgroundColor: colors.surface2, borderRadius: 10, padding: 3, gap: 2 },
-    range: { paddingHorizontal: 10, paddingVertical: 5, borderRadius: 8, minWidth: 36, alignItems: 'center' },
-    rangeOn: { backgroundColor: colors.surface },
+    ranges: { flexDirection: 'row', backgroundColor: colors.surface2, borderRadius: 10, padding: 3, gap: TAB_GAP },
+    range: { width: TAB_W, paddingVertical: 5, borderRadius: 8, alignItems: 'center' },
+    rangeThumb: { position: 'absolute', top: 3, left: 3, width: TAB_W, bottom: 3, borderRadius: 8, backgroundColor: colors.surface },
     rangeText: { fontSize: 12, color: colors.muted, fontVariant: ['tabular-nums'] },
     rangeTextOn: { color: colors.text, fontWeight: semibold },
     plot: { marginTop: 14 },
