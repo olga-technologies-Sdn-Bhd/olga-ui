@@ -148,6 +148,20 @@ export function SciFitCurve({ contacts, focus = null, focusCount = null }: Props
   }, [focus, reduceMotion]);
   const spotRegion = regions.find((r) => r.key === spotAt);
 
+  // The read-out settles in when the picked band changes (a quick fade and
+  // a 4-point rise); dragging updates it instantly.
+  const readFade = useRef(new Animated.Value(1)).current;
+  const firstFocus = useRef(true);
+  useEffect(() => {
+    if (firstFocus.current) {
+      firstFocus.current = false;
+      return;
+    }
+    if (reduceMotion) return;
+    readFade.setValue(0);
+    Animated.timing(readFade, { toValue: 1, duration: 260, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
+  }, [focus, readFade, reduceMotion]);
+
   const shown = scrub ?? null;
   const focusN = focus ? focusCount ?? bins.reduce((sum, n, i) => (bandOf(i) === BAND_INFO[focus].title ? sum + n : sum), 0) : null;
   const readout =
@@ -159,13 +173,13 @@ export function SciFitCurve({ contacts, focus = null, focusCount = null }: Props
 
 
   return (
-    <View onLayout={(e: LayoutChangeEvent) => setW(Math.round(e.nativeEvent.layout.width))} accessible accessibilityRole="image" accessibilityLabel={a11y}>
-      <View style={styles.readout} pointerEvents="none">
+    <View onLayout={(e: LayoutChangeEvent) => setW(Math.round(e.nativeEvent.layout.width))} accessible accessibilityRole="image" accessibilityLabel={a11y} accessibilityHint="Drag across to read each score range. Pick a band below to highlight it.">
+      <Animated.View style={[styles.readout, { opacity: readFade, transform: [{ translateY: readFade.interpolate({ inputRange: [0, 1], outputRange: [4, 0] }) }] }]} pointerEvents="none">
         <Text style={styles.big}>{readout.big}</Text>
         <Text style={styles.small} numberOfLines={1}>
           {readout.small}
         </Text>
-      </View>
+      </Animated.View>
       {w > 0 && (
         <View style={{ height: HEIGHT, marginTop: -PAD_TOP + 6 }} {...responder.panHandlers}>
           <Animated.View style={[{ width: reveal.interpolate({ inputRange: [0, 1], outputRange: [0, w] }), height: HEIGHT }, styles.clip]}>
@@ -222,7 +236,7 @@ export function SciFitCurve({ contacts, focus = null, focusCount = null }: Props
           </View>
         </View>
       )}
-      <Text style={styles.hint}>Fit score · drag to explore{focus ? '' : ' · tap a band below'}</Text>
+      <Text style={styles.hint}>Fit score</Text>
     </View>
   );
 }

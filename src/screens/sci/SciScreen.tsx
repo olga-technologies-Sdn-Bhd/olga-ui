@@ -239,6 +239,14 @@ export function SciScreen({ navigation, route }: Props) {
         {!empty && summary && (
           <Reveal>
             <Card>
+              <SciGrowthChart refreshKey={focusKey} />
+            </Card>
+          </Reveal>
+        )}
+
+        {!empty && summary && (
+          <Reveal>
+            <Card>
               <SectionHead title="Where everyone sits" hint="How well the people you know fit your business" styles={styles} />
               {active.length > 0 && (
                 <View style={styles.gap}>
@@ -270,19 +278,16 @@ export function SciScreen({ navigation, route }: Props) {
             <Card>
               <View style={styles.stepHead}>
                 <View style={styles.rowText}>
-                  <Text style={styles.cardTitle}>
-                    {potential ? (
-                      <>
-                        <Text style={styles.stepNum}>+{formatCount(potential)}</Text> one step away
-                      </>
-                    ) : (
-                      'Reach out first'
-                    )}
-                  </Text>
+                  <Text style={styles.cardTitle}>{potential ? 'One step away' : 'Reach out first'}</Text>
                   <Text style={styles.cardSub}>
                     {potential ? 'They fit your business and count the moment they join or connect.' : 'The people most worth a message right now.'}
                   </Text>
                 </View>
+                {!!potential && (
+                  <View style={styles.countBadge} accessibilityLabel={`${formatCount(potential)} people`}>
+                    <Text style={styles.countBadgeText}>{formatCount(potential)}</Text>
+                  </View>
+                )}
               </View>
               {reach.length > 0 && (
                 <View style={styles.reach}>
@@ -331,19 +336,12 @@ export function SciScreen({ navigation, route }: Props) {
                   )}
                 </View>
               )}
-              <Button label="Invite people" onPress={invite} style={styles.cta} />
+              <Button label="Invite more people" variant="secondary" onPress={invite} style={styles.cta} />
             </Card>
           </Reveal>
         )}
 
 
-        {!empty && summary && (
-          <Reveal>
-            <Card>
-              <SciGrowthChart refreshKey={focusKey} />
-            </Card>
-          </Reveal>
-        )}
 
         {!empty && items.length === 0 && (
           <Reveal>
@@ -550,7 +548,8 @@ const makeStyles = (colors: ThemeColors) =>
     cardSub: { fontSize: 13, lineHeight: 18, color: colors.muted, marginTop: 3 },
     gap: { marginTop: 16 },
     stepHead: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
-    stepNum: { color: colors.positive },
+    countBadge: { minWidth: 36, height: 28, paddingHorizontal: 10, borderRadius: 14, backgroundColor: colors.positiveSoft, alignItems: 'center', justifyContent: 'center' },
+    countBadgeText: { fontSize: 14, fontWeight: semibold, color: colors.positive, fontVariant: ['tabular-nums'] },
     reach: { marginTop: 12 },
     reachRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10, minHeight: 48 },
     inviteBtn: { minWidth: 76, height: 34, paddingHorizontal: 16, borderRadius: 17, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center' },

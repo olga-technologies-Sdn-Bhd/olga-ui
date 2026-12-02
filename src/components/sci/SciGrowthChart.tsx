@@ -17,7 +17,7 @@ const RANGES: { key: SciHistoryRange; label: string }[] = [
   { key: '90d', label: '3M' },
   { key: '1y', label: '1Y' },
 ];
-const HEIGHT = 150;
+const HEIGHT = 128;
 const TAB_W = 42; // each range tab
 const TAB_GAP = 2;
 const PAD_TOP = 10;
@@ -89,7 +89,7 @@ export function SciGrowthChart({ refreshKey }: Props) {
   // room), so a change from 6 to 7 reads as a rise, not a flat line.
   const lo = pts.length ? Math.min(...pts.map((p) => p.sci)) : 0;
   const hi = pts.length ? Math.max(...pts.map((p) => p.sci)) : 1;
-  const pad = Math.max(1, (hi - lo) * 0.15);
+  const pad = Math.max(0.6, (hi - lo) * 0.12);
   const yMin = Math.max(0, lo - pad);
   const yMax = hi + pad;
   const plotH = HEIGHT - PAD_TOP - PAD_BOTTOM;
