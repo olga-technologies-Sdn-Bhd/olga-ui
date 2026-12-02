@@ -10,6 +10,7 @@ import { Button } from '../../components/Button';
 import { DateBlock } from '../../components/DateBlock';
 import { Screen } from '../../components/Screen';
 import { isRegistered, useEvents } from '../../context/EventsContext';
+import { CHECK_IN_OPENS_BEFORE_MS, checkInWindow } from '../../events/checkInCode';
 import { useLive } from '../../context/LiveContext';
 import { usePrefs } from '../../context/PrefsContext';
 import { EventsStackParamList } from '../../navigation/types';
@@ -95,9 +96,18 @@ export function EventDetailScreen({ route, navigation }: Props) {
   const registered = isRegistered(event);
   const open = isEventLive(event);
   const checkedIn = event.registration_status === 'CHECKED_IN';
-  // Check-in (badge desk staff, not the app) doesn't block Go Live, but
+  // Check-in (the venue QR, or staff at the desk) doesn't block Go Live, but
   // where the event requires it, matching skips members not checked in.
   const awaitingCheckIn = Boolean(event.check_in_required && !checkedIn);
+  // Members scan the venue's QR to check in (from 2 h before the start).
+  const checkInState = checkInWindow(event.starts_at, event.ends_at);
+  const opensAt = new Date(new Date(event.starts_at).getTime() - CHECK_IN_OPENS_BEFORE_MS).toLocaleString('en-GB', {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
 
   async function handleRegister() {
     setRegistering(true);
@@ -235,13 +245,23 @@ export function EventDetailScreen({ route, navigation }: Props) {
               <Text style={styles.sub}>
                 {open
                   ? "You stay private until you Go Live in the room."
-                  : "You stay private until you Go Live. It opens on the day, once you check in at the badge desk."}
+                  : "You stay private until you Go Live. It opens on the day, once you check in at the venue."}
               </Text>
               {awaitingCheckIn && (
-                <Text style={styles.sub}>Check in at the badge desk to appear to relevant people.</Text>
+                <Text style={styles.sub}>Check in at the venue to appear to relevant people.</Text>
               )}
             </View>
           </View>
+          {!checkedIn && checkInState === 'open' && (
+            <Button
+              label="Check in"
+              variant={open && event.live_mode_enabled ? 'secondary' : 'primary'}
+              onPress={() => navigation.navigate('CheckInScan', { eventId })}
+            />
+          )}
+          {!checkedIn && checkInState === 'before' && (
+            <Text style={styles.hint}>Check-in opens {opensAt}, 2 hours before the start. Scan the code at the venue.</Text>
+          )}
           {open && event.live_mode_enabled && <Button label="Go Live" variant="charcoal" onPress={handleGoLive} />}
         </>
       ) : (

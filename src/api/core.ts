@@ -321,6 +321,10 @@ export const coreApi = {
   registerForEvent: async (eventId: string, options?: RequestOptions) => {
     return client.post<EventRegistration>(`/v1/events/${eventId}/register`, undefined, options);
   },
+  // Self check-in with the venue's QR token (Core #68): from 2 h before the
+  // start until the end. A repeat scan returns the same check-in.
+  checkInToEvent: (eventId: string, token: string, options?: RequestOptions) =>
+    client.post<EventRegistration>(`/v1/events/${encodeURIComponent(eventId)}/check-in`, { token }, options),
   // Starts Live Mode, or extends the same session when already live.
   startLiveMode: async (eventId: string, body: LiveModeRequest, options?: RequestOptions): Promise<LiveModeSession> => {
     return client.post<LiveModeSession>(`/v1/events/${eventId}/live-mode`, body, options);

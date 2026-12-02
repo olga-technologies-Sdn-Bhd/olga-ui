@@ -69,9 +69,9 @@ function MainTabsContent() {
         // Screens cross-fade on a tab switch (native), as the pill glides.
         screenOptions={{ headerShown: false, animation: 'fade' }}
         tabBar={props => {
-          // A conversation and the Olga agent are full screen (their composer sits where the bar would).
+          // A conversation, the Olga agent and the check-in camera are full screen.
           const focused = getFocusedRouteNameFromRoute(props.state.routes[props.state.index]);
-          if (focused === 'Conversation' || focused === 'OlgaAgent') return null;
+          if (focused === 'Conversation' || focused === 'OlgaAgent' || focused === 'CheckInScan') return null;
           return (
             <>
               {/* Content fades out under the floating bar instead of being cut off. */}
