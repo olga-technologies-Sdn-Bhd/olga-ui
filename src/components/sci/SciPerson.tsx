@@ -73,15 +73,15 @@ export function SciPeopleList({ people, muted, onPress }: { people: SciContact[]
 
 // What the band means, in a sentence (bands are the server's).
 const BAND_MEANING: Record<string, string> = {
-  NETWORK: 'A strong fit for your business. They count in your index once you are connected.',
-  WAITLIST: 'A possible fit. They could move up as you both say more about what you offer and want.',
-  REPOSITORY: 'Not much overlap with your business right now.',
+  NETWORK: 'A match score of 30% or higher. This person counts toward your SCI once you’re connected.',
+  WAITLIST: 'A match score of 10–29%. The score can change when either person updates what they offer or need.',
+  REPOSITORY: 'A match score below 10%, or no score yet.',
 };
 
 // The next step, from where the relationship stands.
 const NEXT_STEP: Record<string, string> = {
-  ESTIMATED: 'Not on Ol-ga yet. Invite them to firm up the score.',
-  INVITED: 'Invited. Waiting for them to join Ol-ga.',
+  ESTIMATED: 'Ol-ga estimated this score from the contact details available to you.',
+  INVITED: 'This contact has an invitation. They haven’t joined through it yet.',
   JOINED: 'On Ol-ga. Send a connection request from an event or Go Live.',
   REQUEST_PENDING: 'Connection request sent. Waiting for them to accept.',
   CONNECTED: 'Connected.',

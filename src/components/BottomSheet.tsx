@@ -1,6 +1,6 @@
 import { Check } from 'lucide-react-native';
 import { Children, Fragment, isValidElement, useMemo } from 'react';
-import { KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { radius, ThemeColors } from '../theme/colors';
 import { useTheme } from '../theme/ThemeContext';
@@ -30,7 +30,9 @@ export function BottomSheet({ visible, onClose, title, subtitle, children }: Pro
             <View style={styles.handle} />
             {title && <Text style={styles.title}>{title}</Text>}
             {subtitle && <Text style={styles.subtitle}>{subtitle}</Text>}
-            <View style={styles.body}>{children}</View>
+            <ScrollView style={styles.bodyScroll} contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
+              {children}
+            </ScrollView>
           </Pressable>
         </Pressable>
       </KeyboardAvoidingView>
@@ -120,6 +122,7 @@ const makeStyles = (colors: ThemeColors) =>
     flex: { flex: 1 },
     backdrop: { flex: 1, backgroundColor: 'rgba(15,12,20,0.5)', justifyContent: 'flex-end' },
     sheet: {
+      maxHeight: '90%',
       backgroundColor: colors.surface,
       borderTopLeftRadius: radius.xl,
       borderTopRightRadius: radius.xl,
@@ -129,24 +132,26 @@ const makeStyles = (colors: ThemeColors) =>
     handle: { alignSelf: 'center', width: 40, height: 4, borderRadius: 2, backgroundColor: colors.line, marginBottom: 10 },
     title: { fontFamily: fonts.headingExtraBold, fontSize: 19, fontWeight: semibold, color: colors.text },
     subtitle: { fontSize: 13.5, lineHeight: 19, color: colors.muted, marginTop: 3 },
-    body: { marginTop: 12, gap: 8 },
+    bodyScroll: { flexShrink: 1, marginTop: 12 },
+    body: { gap: 8 },
     option: {
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'space-between',
-      height: 42,
+      minHeight: 44,
+      paddingVertical: 8,
       paddingHorizontal: 14,
       backgroundColor: colors.surface,
     },
     // Selected: no fill, just the red tick.
     optionSelected: {},
     optionPressed: { backgroundColor: colors.surface2 },
-    optionText: { fontSize: 14.5, color: colors.text },
+    optionText: { flexShrink: 1, fontSize: 14.5, color: colors.text },
     optionDanger: { color: colors.danger },
     check: { fontSize: 15, fontWeight: semibold, color: colors.danger },
     choices: { borderWidth: 1, borderColor: colors.line, borderRadius: radius.md, overflow: 'hidden' },
-    choice: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', height: 42, paddingHorizontal: 14 },
+    choice: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 44, paddingVertical: 8, paddingHorizontal: 14 },
     groupDivider: { height: StyleSheet.hairlineWidth, backgroundColor: colors.line },
     choiceDivider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line },
-    choiceText: { fontSize: 14.5, color: colors.text },
+    choiceText: { flexShrink: 1, fontSize: 14.5, color: colors.text },
   });

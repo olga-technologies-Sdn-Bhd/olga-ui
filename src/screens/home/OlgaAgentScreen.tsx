@@ -27,7 +27,7 @@ export const OLGA_PROMPTS = [
 
 // Not built yet: Olga answers every message with the same short note.
 const NOT_YET =
-  "I'm still learning to do this. Soon I'll find the right people for it from your network and events. For now, Go Live at an event to meet them.";
+  "This is a preview. To find matches now, use Go Live.";
 
 // The Olga agent (Req1): a chat with Olga about what the member wants to
 // achieve. A preview only: nothing is sent anywhere, and the replies are fixed.
@@ -94,7 +94,7 @@ export function OlgaAgentScreen({ navigation, route }: Props) {
         >
           <ChatBubble
             from="them"
-            text={`Hi ${firstName || 'there'} 👋\nI'm Ol-ga. Tell me what you're looking to achieve, and I'll help you find the right people from your network, events and beyond.`}
+            text={`Hi ${firstName || 'there'}. Ask me about your Ol-ga network, events, or who you’d like to meet. You’re using an early preview.`}
           />
 
           {messages.length === 0 && (

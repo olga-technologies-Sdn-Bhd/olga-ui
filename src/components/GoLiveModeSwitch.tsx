@@ -11,8 +11,8 @@ import { semibold } from '../theme/typography';
 // anywhere, and people close by over Bluetooth, together). The line under the
 // switch says what the chosen one does, so they're never confused.
 const MODES: { value: GoLiveMode; label: string; icon: typeof Ticket; line: string }[] = [
-  { value: 'event', label: 'Event', icon: Ticket, line: 'People in your event’s room, while you’re there.' },
-  { value: 'anywhere', label: 'Everywhere', icon: Globe, line: 'Members anywhere who can help, and people close by.' },
+  { value: 'event', label: 'Event', icon: Ticket, line: 'Match at your event' },
+  { value: 'anywhere', label: 'Anywhere', icon: Globe, line: 'Match beyond events' },
 ];
 
 const SWITCH_HEIGHT = 36;

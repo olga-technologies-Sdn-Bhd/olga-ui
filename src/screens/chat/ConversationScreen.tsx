@@ -131,13 +131,13 @@ function errorCode(e: unknown) {
 function nearbyNote(reach: NearbyReach, firstName: string) {
   switch (reach) {
     case 'ready':
-      return `No internet. Messages go to ${firstName} over Bluetooth, encrypted`;
+      return `You’re offline. Messages to ${firstName} are encrypted and sent over Bluetooth.`;
     case 'nearby-off':
-      return 'No internet. Turn on Nearby in Go Live to send over Bluetooth';
+      return 'You’re offline. Turn on Nearby in Go Live to send messages over Bluetooth.';
     case 'key-changed':
-      return `${firstName} is on a new phone. Trust it to send over Bluetooth`;
+      return `${firstName} is using a new phone. To send over Bluetooth, select Trust new phone.`;
     default:
-      return `No internet. Messages send when ${firstName} is close by or you’re online`;
+      return `You’re offline. Messages will send when ${firstName} is nearby or you’re back online.`;
   }
 }
 
@@ -892,7 +892,7 @@ export function ConversationScreen({ route, navigation }: Props) {
       <Screen>
         <BackHeader onBack={() => navigation.goBack()} />
         <Text style={styles.h3}>This conversation isn't available any more.</Text>
-        <Button label="Back to Chat" variant="secondary" onPress={() => navigation.goBack()} />
+        <Button label="Back to chat" variant="secondary" onPress={() => navigation.goBack()} />
       </Screen>
     );
   }
@@ -902,7 +902,7 @@ export function ConversationScreen({ route, navigation }: Props) {
       <Screen>
         <BackHeader onBack={() => navigation.goBack()} />
         <Text style={styles.h3}>{unavailable}</Text>
-        <Button label="Back to Chat" variant="secondary" onPress={() => navigation.goBack()} />
+        <Button label="Back to chat" variant="secondary" onPress={() => navigation.goBack()} />
       </Screen>
     );
   }

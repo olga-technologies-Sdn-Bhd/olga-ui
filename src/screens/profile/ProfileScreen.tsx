@@ -76,10 +76,10 @@ export function ProfileScreen({ navigation }: Props) {
   }
 
   function confirmLogOut() {
-    showDialog('Log out?', 'You can sign back in any time with the same email.', [
+    showDialog('Sign out?', 'You can sign back in with the same sign-in method.', [
       { text: 'Cancel', style: 'cancel' },
       {
-        text: 'Log out',
+        text: 'Sign out',
         style: 'destructive',
         onPress: async () => {
           setLoggingOut(true);
@@ -265,7 +265,7 @@ export function ProfileScreen({ navigation }: Props) {
         <ThemePicker />
       </Card>
 
-      <Button label="Log out" variant="secondary" loading={loggingOut} onPress={confirmLogOut} style={styles.logout} />
+      <Button label="Sign out" variant="secondary" loading={loggingOut} onPress={confirmLogOut} style={styles.logout} />
       <Pressable
         onPress={() => navigation.navigate('DeleteAccount')}
         accessibilityRole="button"

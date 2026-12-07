@@ -34,7 +34,7 @@ const SHOW_COMMIT_SAFETY = false;
 const REFRESH_MS = 15000;
 
 const STATUS_LABELS: Record<OutgoingCommit['status'], string> = {
-  PENDING: 'Pending',
+  PENDING: 'Request sent',
   ACCEPTED: 'Accepted',
   EXPIRED: 'Expired',
 };
@@ -52,7 +52,7 @@ function sentContext(o: OutgoingCommit): string {
   return planLine(o.plan);
 }
 
-// Chat > Commits: "Commits for you" above, answered with Accept or Decline;
+// Chat > Commits: "Incoming requests" above, answered with Accept or Decline;
 // meetings below, only after Accept.
 export function CommitsPanel() {
   const navigation = useNavigation<NativeStackNavigationProp<ChatStackParamList>>();
@@ -85,7 +85,7 @@ export function CommitsPanel() {
       if (meet) setMeetings(meet.items.filter((m) => m.plan));
       setLoadError(null);
     } catch (e) {
-      setLoadError(commitErrorMessage(e, "Couldn't load your Commits"));
+      setLoadError(commitErrorMessage(e, "Couldn't load your requests"));
     }
   }, [refreshInvitations]);
 
@@ -154,7 +154,7 @@ export function CommitsPanel() {
   function confirmBlock(commit: IncomingCommit) {
     showDialog(
       'Block this person?',
-      "They won't be able to send you Commits or message you, and they won't be told.",
+      "They won't be able to send you requests or message you, and they won't be told.",
       [
         { text: 'Cancel', style: 'cancel' },
         { text: 'Block', style: 'destructive', onPress: () => block(commit) },
@@ -199,13 +199,14 @@ export function CommitsPanel() {
         </>
       )}
 
-      <Text style={styles.sectionTitle}>Commits for you{incoming ? ` · ${incoming.length}` : ''}</Text>
+      <Text style={styles.sectionTitle}>Incoming requests{incoming ? ` · ${incoming.length}` : ''}</Text>
+      <Text style={styles.sub}>Commits are requests to meet. Connection requests also appear here.</Text>
       {incoming === null && !loadError && <ActivityIndicator color={colors.brand} />}
       {loadError && <Text style={styles.error}>{loadError}</Text>}
       {notice && <Text style={styles.sub}>{notice}</Text>}
       {incoming?.length === 0 && (
         <Card>
-          <Text style={styles.sub}>When someone commits to meeting you at an event, or asks to connect, it shows here.</Text>
+          <Text style={styles.sub}>No incoming requests.</Text>
         </Card>
       )}
 
@@ -232,7 +233,7 @@ export function CommitsPanel() {
           ) : (
             <>
               <View style={styles.tags}>
-                <Pill label="General" tone="soft" />
+                <Pill label="Connection request" tone="soft" />
               </View>
               {!!c.note?.trim() && (
                 <Text style={styles.note} numberOfLines={4}>
@@ -259,7 +260,7 @@ export function CommitsPanel() {
 
       {meetings.length > 0 && (
         <>
-          <Text style={styles.sectionTitle}>Meeting</Text>
+          <Text style={styles.sectionTitle}>Meetings</Text>
           <ListGroup>
             {meetings.map((m) => (
               <ListRow

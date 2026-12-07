@@ -39,7 +39,7 @@ export function WhosGoingScreen({ route, navigation }: Props) {
           : code === 'EVENT_NOT_FOUND'
             ? 'This event is no longer available.'
             : e instanceof ApiError && e.status > 0
-              ? `Couldn't load who's going (${e.status})`
+              ? "Couldn't load attendees."
               : "Couldn't connect. Try again."
       );
     }
@@ -80,7 +80,7 @@ export function WhosGoingScreen({ route, navigation }: Props) {
         )}
         <View style={styles.privacy}>
           <Lock size={14} color={colors.muted} />
-          <Text style={styles.privacyText}>Names appear only when you both accept, in the room.</Text>
+          <Text style={styles.privacyText}>You’ll see each other’s names after you both agree to connect.</Text>
         </View>
       </View>
 

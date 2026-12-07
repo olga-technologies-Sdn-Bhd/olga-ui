@@ -77,7 +77,8 @@ export function AnywhereMatchesScreen({ navigation }: Props) {
       <BackHeader onBack={() => navigation.goBack()} right={<Pill label="● ANYWHERE" tone="positive" />} />
       <View>
         <Text style={styles.eyebrow}>Anywhere</Text>
-        <Text style={styles.h2}>Relevant people</Text>
+        <Text style={styles.h2}>Matches</Text>
+        {shown.length > 0 && <Text style={styles.sub}>Names are shared if they accept your connection request.</Text>}
       </View>
 
       {shown.length === 0 && (
@@ -93,7 +94,7 @@ export function AnywhereMatchesScreen({ navigation }: Props) {
             <MatchSummary card={card} />
             <View style={styles.actions}>
               <Button
-                label={s?.state === 'sent' ? 'Request sent' : 'Connect'}
+                label={s?.state === 'sent' ? 'Request sent' : 'Send request'}
                 variant="charcoal"
                 small
                 style={styles.flex}
@@ -108,7 +109,6 @@ export function AnywhereMatchesScreen({ navigation }: Props) {
         );
       })}
 
-      {shown.length > 0 && <Text style={styles.footer}>Names stay hidden until they accept.</Text>}
 
       <ReportMemberSheet
         visible={reporting !== null}
@@ -128,5 +128,4 @@ const makeStyles = (colors: ThemeColors) =>
     sub: { fontSize: 12, lineHeight: 17, color: colors.muted, marginTop: 2 },
     error: { fontSize: 12, color: colors.danger, marginTop: 6 },
     actions: { flexDirection: 'row', gap: 10, marginTop: 12 },
-    footer: { fontSize: 11, color: colors.muted, textAlign: 'center' },
   });

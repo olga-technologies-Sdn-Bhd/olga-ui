@@ -24,19 +24,19 @@ export function SciStartSteps({ hasBusiness, hasPeople, scored, onBusiness, onIn
   const steps: Step[] = [
     {
       title: 'Add your business',
-      body: 'What you offer and want is what everyone is scored against.',
+      body: 'Tell us what you offer and what you’re looking for. Ol-ga uses those details to score your matches.',
       done: hasBusiness,
       action: { label: 'Add business', onPress: onBusiness },
     },
     {
       title: 'Invite people you know',
-      body: 'Pick them from your contacts. Only the people you choose are imported.',
+      body: 'Choose who to invite from your contacts. Ol-ga imports only the people you select.',
       done: hasPeople,
       action: { label: 'Invite people', onPress: onInvite },
     },
     {
       title: 'See how well they fit',
-      body: 'Ol-ga scores each person in the background. Your index grows as they join and connect.',
+      body: 'SCI counts people you’re connected with who match what you’re looking for at 30% or higher.',
       done: scored,
     },
   ];

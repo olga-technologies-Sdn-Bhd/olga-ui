@@ -22,7 +22,7 @@ type Props = NativeStackScreenProps<HomeStackParamList, 'DeleteAccount'>;
 const DELETED = [
   'Your profile and contact details',
   "What you're looking for",
-  'Your Commits and connections',
+  'Your requests and connections',
   'Your messages',
 ];
 
@@ -50,7 +50,7 @@ export function DeleteAccountScreen({ navigation }: Props) {
       setDeleting(false);
       setError(
         e instanceof ApiError && e.status > 0
-          ? `We couldn't send your request (${e.status}). Please try again.`
+          ? "We couldn't confirm your deletion request. Try again."
           : 'No connection. Check your internet and try again.'
       );
     }

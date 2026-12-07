@@ -33,7 +33,7 @@ export function NearbyRequestScreen({ route, navigation }: Props) {
     return (
       <Screen>
         <BackHeader onBack={() => navigation.goBack()} />
-        <Text style={styles.sub}>This Commit is no longer here.</Text>
+        <Text style={styles.sub}>This meeting request is no longer available.</Text>
       </Screen>
     );
   }
@@ -47,7 +47,7 @@ export function NearbyRequestScreen({ route, navigation }: Props) {
         : 'You declined'
     : request.status === 'accepted'
       ? `${request.peerName || 'They'} accepted your Commit`
-      : 'Commit sent';
+      : request.delivered ? 'Commit sent' : 'Sending…';
 
   return (
     <Screen>

@@ -57,7 +57,8 @@ export function NearbyPeopleScreen({ navigation }: Props) {
 
   const statusFor = (memberId: string) => {
     if (requests.some((x) => x.peer.m === memberId && x.status === 'accepted')) return 'Connected';
-    return requests.some((x) => x.direction === 'out' && x.peer.m === memberId && x.status === 'pending') ? 'Commit sent' : null;
+    const pending = requests.find((x) => x.direction === 'out' && x.peer.m === memberId && x.status === 'pending');
+    return pending ? (pending.delivered ? 'Commit sent' : 'Sending…') : null;
   };
 
   return (

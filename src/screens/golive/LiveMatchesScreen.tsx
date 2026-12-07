@@ -75,7 +75,7 @@ export function LiveMatchesScreen({ navigation }: Props) {
               ? 'Matching is off.'
               : "Couldn't find relevant people right now."
         );
-      else setError(e instanceof ApiError && e.status > 0 ? `Couldn't load matches (${e.status})` : "Couldn't connect. Try again.");
+      else setError(e instanceof ApiError && e.status > 0 ? "Couldn't load matches. Try again." : "Couldn't connect. Try again.");
     }
   }, [activeEvent, runMatching, navigation]);
 
@@ -94,7 +94,7 @@ export function LiveMatchesScreen({ navigation }: Props) {
       />
       <View>
         <Text style={styles.eyebrow}>{activeEvent?.name ?? 'Event'}</Text>
-        <Text style={styles.h2}>Relevant people</Text>
+        <Text style={styles.h2}>Matches</Text>
       </View>
 
       {matches === null && !error && <Text style={styles.sub}>Finding people worth meeting…</Text>}

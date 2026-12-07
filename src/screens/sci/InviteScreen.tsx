@@ -221,7 +221,7 @@ export function InviteScreen({ navigation, route }: Props) {
       if (problem.restart) attempt.current = null;
       const line = safeLogLine('Send invitations', e);
       if (line) console.warn(line);
-      showDialog("Couldn't send invitations", problem.message, undefined, { icon: CircleAlert, tone: 'danger' });
+      showDialog("Couldn't create invitation links", problem.message, undefined, { icon: CircleAlert, tone: 'danger' });
     } finally {
       setBusy(false);
     }
@@ -245,7 +245,7 @@ export function InviteScreen({ navigation, route }: Props) {
     } catch (e) {
       const line = safeLogLine('Resend invitation', e);
       if (line) console.warn(line);
-      showDialog("Couldn't send it again", resendProblem(e), undefined, { icon: CircleAlert, tone: 'danger' });
+      showDialog("Couldn't create a new link", resendProblem(e), undefined, { icon: CircleAlert, tone: 'danger' });
     } finally {
       setResending(null);
     }
@@ -297,7 +297,7 @@ export function InviteScreen({ navigation, route }: Props) {
   const confirmRemove = (person: Person) =>
     showDialog(
       `Remove ${person.name || 'this contact'}?`,
-      'This permanently deletes them from Ol-ga, including their invitation and scores. Any chat you already have with them stays.',
+      'This removes the imported contact, their invitation link, and their scores from your network. Your existing chat stays.',
       [
         { text: 'Cancel', style: 'cancel' },
         { text: 'Remove', style: 'destructive', onPress: () => remove(person) },
@@ -328,24 +328,24 @@ export function InviteScreen({ navigation, route }: Props) {
   const sentList =
     invited && invited.length > 0 ? (
       <>
-        <Text style={styles.section}>Sent invitations</Text>
+        <Text style={styles.section}>Invitation links</Text>
         {invited.map((p) => (
           <Card key={p.link_id}>
             <View style={styles.row}>
               <View style={styles.flex}>
-                <Text style={styles.name} numberOfLines={1}>
+                <Text style={styles.name} numberOfLines={2}>
                   {p.label}
                 </Text>
                 <Text style={styles.note}>{p.invitation_status ? INVITE_STATUS_LABEL[p.invitation_status] : 'Not invited'}</Text>
               </View>
               {canResend(p.invitation_status) && (
-                <Button label="Resend" small variant="secondary" loading={resending === p.invitation_id} onPress={() => resend(p)} />
+                <Button label="New link" accessibilityLabel={`Create new link for ${p.label}`} small variant="secondary" loading={resending === p.invitation_id} onPress={() => resend(p)} />
               )}
               {moreButton({ link_id: p.link_id, invitation_id: p.invitation_id, name: p.label, status: p.invitation_status })}
             </View>
           </Card>
         ))}
-        <Text style={styles.note}>Resending makes a new link. The old one stops working.</Text>
+        <Text style={styles.note}>Creating a new link cancels the old one.</Text>
       </>
     ) : null;
 
@@ -375,7 +375,7 @@ export function InviteScreen({ navigation, route }: Props) {
         {header}
         <Card>
           <Text style={styles.title}>Contacts are turned off</Text>
-          <Text style={styles.body}>Ol-ga can't see your contacts. You can allow it in your phone's settings, then come back.</Text>
+          <Text style={styles.body}>Allow Ol-ga to access your contacts in Settings, then return here to choose who to invite.</Text>
         </Card>
         <Button label="Open settings" onPress={() => openPhoneSettings()} />
       </Screen>
@@ -387,23 +387,23 @@ export function InviteScreen({ navigation, route }: Props) {
       <Screen>
         {header}
         <Text style={styles.lead}>
-          {links.length > 0 ? 'Your invitations are ready. Send each link to the person it is for.' : 'No invitations left to send.'}
+          {links.length > 0 ? 'Your links are ready to share.' : 'No links to share.'}
         </Text>
         {links.map((l) => (
           <Card key={l.link_id}>
             <View style={styles.row}>
               <View style={styles.flex}>
-                <Text style={styles.name} numberOfLines={1}>
+                <Text style={styles.name} numberOfLines={2}>
                   {l.name}
                 </Text>
                 {l.status && <Text style={styles.note}>{INVITE_STATUS_LABEL[l.status]}</Text>}
               </View>
-              {l.status !== 'REVOKED' && <Button label="Share" small onPress={() => share(l)} />}
+              {l.status !== 'REVOKED' && <Button label="Share link" accessibilityLabel={`Share link for ${l.name}`} small onPress={() => share(l)} />}
               {moreButton({ link_id: l.link_id, invitation_id: l.invitation_id, name: l.name, status: l.status })}
             </View>
           </Card>
         ))}
-        {links.length > 0 && <Text style={styles.note}>The links are shown only here. If you leave this screen, use Resend to make a new one.</Text>}
+        {links.length > 0 && <Text style={styles.note}>The links are shown only here. If you leave, use New link to replace one.</Text>}
         <Button label="Done" variant="secondary" onPress={() => navigation.goBack()} />
       </Screen>
     );
@@ -449,12 +449,12 @@ export function InviteScreen({ navigation, route }: Props) {
             >
               <View style={[styles.box, on && styles.boxOn]}>{on && <Check size={14} color={colors.surface} strokeWidth={3} />}</View>
               <View style={styles.flex}>
-                <Text style={styles.name} numberOfLines={1}>
+                <Text style={styles.name} numberOfLines={2}>
                   {item.name}
                 </Text>
                 <Text style={styles.note} numberOfLines={1}>
                   {already
-                    ? `Already invited · ${INVITE_STATUS_LABEL[already]}`
+                    ? INVITE_STATUS_LABEL[already]
                     : item.email ?? (item.phone ? `${maskPhone(item.phone)}${item.assumedCode ? ` · ${dialCode} added` : ''}` : '')}
                 </Text>
               </View>
@@ -465,7 +465,7 @@ export function InviteScreen({ navigation, route }: Props) {
       {/* Hidden while typing so the results get the room; back when the keyboard closes. */}
       {!typing && (
         <Button
-          label={selected.size ? `Invite ${selected.size} ${selected.size === 1 ? 'person' : 'people'}` : 'Pick people to invite'}
+          label={selected.size ? `Create links (${selected.size})` : 'Select contacts'}
           loading={busy}
           disabled={selected.size === 0}
           onPress={send}

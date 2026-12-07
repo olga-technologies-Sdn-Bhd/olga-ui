@@ -71,7 +71,7 @@ export function ReportMemberSheet({ visible, onClose, target, who, resource }: P
       const code = e instanceof ApiError ? e.code : '';
       if (code === 'REPORT_ALREADY_OPEN') setStep('already');
       else if (code === 'PROFILE_NOT_FOUND') setError('This member is no longer on Ol-ga.');
-      else if (code === 'COMMIT_NOT_FOUND') setError('This Commit is no longer available.');
+      else if (code === 'COMMIT_NOT_FOUND') setError('This request is no longer available.');
       else if (code === 'MEMBER_REPORT_INVALID') setError('Check the report and try again.');
       else setError("Couldn't send the report. Check your connection and try again.");
     } finally {

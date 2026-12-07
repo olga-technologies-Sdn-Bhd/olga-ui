@@ -152,7 +152,7 @@ export function SciPeopleScreen({ navigation, route }: Props) {
         style={styles.input}
         autoCorrect={false}
         returnKeyType="search"
-        accessibilityLabel="Search your people by name"
+        accessibilityLabel="Search by name"
       />
 
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.bleed} contentContainerStyle={styles.filters}>
@@ -166,7 +166,7 @@ export function SciPeopleScreen({ navigation, route }: Props) {
               style={[styles.filter, on && styles.filterOn]}
               accessibilityRole="button"
               accessibilityState={{ selected: on }}
-              accessibilityLabel={`${f.label}, ${n === null ? 'unknown' : n} ${n === 1 ? 'person' : 'people'}`}
+              accessibilityLabel={`${f.label}, ${n === null ? 'count unavailable' : `${n} ${n === 1 ? 'person' : 'people'}`}`}
             >
               {f.key && <View style={[styles.dot, { backgroundColor: bandColor[f.key] }]} />}
               <Text style={[styles.filterText, on && styles.filterTextOn]}>{f.label}</Text>

@@ -199,7 +199,7 @@ export function AnywhereView({ navigation, onSwitchMode }: Props) {
     } catch (e) {
       if (e instanceof MatchingError) setError(MATCHING_MESSAGES[e.reason]);
       else if (e instanceof ApiError && e.code.startsWith('REQUESTER_')) setError(MATCHING_MESSAGES.TIMED_OUT);
-      else setError(e instanceof ApiError && e.status > 0 ? `Couldn't find matches (${e.status})` : "Couldn't connect. Try again.");
+      else setError(e instanceof ApiError && e.status > 0 ? "Couldn't find matches. Try again." : "Couldn't connect. Try again.");
     } finally {
       setSearching(false);
     }
@@ -214,7 +214,7 @@ export function AnywhereView({ navigation, onSwitchMode }: Props) {
           e instanceof ApiError && e.code === 'CONSENT_POLICY_NOT_ACTIVE'
             ? "Matching isn't available right now. Please try again later."
             : e instanceof ApiError && e.status > 0
-              ? `Couldn't save your consent (${e.status})`
+              ? "Couldn't save your choice. Try again."
               : "Couldn't connect. Try again."
         );
         return;
@@ -247,7 +247,7 @@ export function AnywhereView({ navigation, onSwitchMode }: Props) {
       await stopGeneral();
       haptics.success();
     } catch (e) {
-      setError(e instanceof ApiError && e.status > 0 ? `Couldn't stop sharing (${e.status})` : "Couldn't connect. Try again.");
+      setError(e instanceof ApiError && e.status > 0 ? "Couldn't stop sharing. Try again." : "Couldn't connect. Try again.");
     } finally {
       setStopping(false);
     }
@@ -345,7 +345,7 @@ export function AnywhereView({ navigation, onSwitchMode }: Props) {
       {phase === 'idle' && (
         <>
           <Text style={styles.lead}>Press and hold to Go Live</Text>
-          <Text style={styles.center}>No event needed. Members anywhere who can help, and people close by, appear here. Only they can see you.</Text>
+          <Text style={styles.center}>Use Go Live without an event to find matches anywhere and discover people nearby.</Text>
         </>
       )}
       {phase === 'searching' && <Text style={styles.searching}>Finding the most relevant people…</Text>}
@@ -359,7 +359,7 @@ export function AnywhereView({ navigation, onSwitchMode }: Props) {
         <Pressable
           onPress={openMatches}
           accessibilityRole="button"
-          accessibilityLabel={`Relevant people found. ${shown.length} great ${shown.length === 1 ? 'connection' : 'connections'}. Open the list`}
+          accessibilityLabel={`${shown.length} ${shown.length === 1 ? 'match' : 'matches'} found. View matches.`}
           style={({ pressed }) => [styles.found, pressed && styles.pressed]}
         >
           <View style={styles.row}>
@@ -370,7 +370,7 @@ export function AnywhereView({ navigation, onSwitchMode }: Props) {
             ))}
           </View>
           <View style={styles.flex}>
-            <Text style={styles.h3}>Relevant people found</Text>
+            <Text style={styles.h3}>Matches found</Text>
             <Text style={styles.sub}>
               {Math.max(1, counted)} great {counted <= 1 ? 'connection' : 'connections'}, anywhere
             </Text>
@@ -410,7 +410,7 @@ export function AnywhereView({ navigation, onSwitchMode }: Props) {
       {error && <Text style={styles.error}>{error}</Text>}
       {bluetoothNote && <Text style={styles.error}>{bluetoothNote}</Text>}
       {nearbyOn && offline && (
-        <Text style={styles.center}>No internet. People close by still find you over Bluetooth; Commits are saved to Ol-ga when you're back online.</Text>
+        <Text style={styles.center}>No internet. People close by still find you over Bluetooth; Requests are saved to Ol-ga when you're back online.</Text>
       )}
       {sharing && !searching && generalMatches !== null && <Button label="Search again" variant="secondary" small style={styles.again} onPress={find} />}
       {/* Live close by only (matching declined or failed): share anywhere too. */}
@@ -462,7 +462,7 @@ export function AnywhereView({ navigation, onSwitchMode }: Props) {
             <Text style={styles.h3}>{sharing ? 'Sharing your intent' : 'Visible close by'}</Text>
             <Text style={styles.sub}>{visibleSub}</Text>
           </View>
-          <ToggleSwitch on={!stopping} onToggle={stop} label="Go Live everywhere" />
+          <ToggleSwitch on={!stopping} onToggle={stop} label="Go Live anywhere" />
         </View>
       )}
 

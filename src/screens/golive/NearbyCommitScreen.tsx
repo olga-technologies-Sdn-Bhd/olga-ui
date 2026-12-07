@@ -38,7 +38,7 @@ export function NearbyCommitScreen({ route, navigation }: Props) {
     setError(null);
     const request = await sendCommit(memberId);
     setSending(false);
-    if (!request) setError('They’re no longer nearby. Your Commit wasn’t sent.');
+    if (!request) setError('They’re no longer nearby. Your request wasn’t sent.');
   }
 
   const status = !sent
@@ -48,7 +48,7 @@ export function NearbyCommitScreen({ route, navigation }: Props) {
         ? `${sent.peerName || 'They'} accepted. You're connected.`
         : `You accepted their Commit. You're connected${sent.peerName ? ` with ${sent.peerName}` : ''}.`
       : sent.delivered
-        ? 'Delivered to their phone. If they accept, you both see names at once.'
+        ? 'Delivered to their phone. If they accept, you can see each other’s names.'
         : 'Sending to their phone…';
 
   return (
@@ -56,7 +56,7 @@ export function NearbyCommitScreen({ route, navigation }: Props) {
       <BackHeader onBack={() => navigation.goBack()} />
       <View>
         <Text style={styles.h2}>Commit</Text>
-        <Text style={styles.sub}>A commitment to a short meeting, here, while you're both nearby.</Text>
+        <Text style={styles.sub}>Ask to meet while you’re both nearby.</Text>
       </View>
 
       {shown ? (
@@ -70,7 +70,7 @@ export function NearbyCommitScreen({ route, navigation }: Props) {
 
       {sent ? (
         <View style={styles.consequence}>
-          <Text style={styles.h3}>{sent.status === 'accepted' ? 'Connected' : 'Commit sent'}</Text>
+          <Text style={styles.h3}>{sent.status === 'accepted' ? 'Connected' : sent.delivered ? 'Commit sent' : 'Sending…'}</Text>
           <Text style={styles.consequenceText}>{status}</Text>
           <Text style={styles.small}>
             {sent.sync.outcome === 'already-connected'
@@ -86,8 +86,7 @@ export function NearbyCommitScreen({ route, navigation }: Props) {
         <>
           <View style={styles.consequence}>
             <Text style={styles.consequenceText}>
-              They see your role and what you're looking for. Not your name. If they <Text style={styles.bold}>accept</Text>, you both see
-              names at once. If not, nothing happens and you're never told.
+              They’ll see your role and what you’re looking for. Your name is shared only if they <Text style={styles.bold}>accept</Text>.
             </Text>
           </View>
         </>
@@ -97,7 +96,7 @@ export function NearbyCommitScreen({ route, navigation }: Props) {
       {sent ? (
         <Button label="Back to people nearby" variant="secondary" onPress={() => navigation.goBack()} />
       ) : (
-        <Button label="Send Commit" variant="charcoal" loading={sending} disabled={!person} onPress={send} />
+        <Button label="Send request" variant="charcoal" loading={sending} disabled={!person} onPress={send} />
       )}
       <ReportMemberSheet visible={reporting} onClose={() => setReporting(false)} target={{ memberId }} />
     </Screen>

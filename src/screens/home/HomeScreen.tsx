@@ -2,7 +2,7 @@ import { BottomTabScreenProps } from '@react-navigation/bottom-tabs';
 import { CompositeScreenProps } from '@react-navigation/native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useFocusEffect } from '@react-navigation/native';
-import { Check, ChevronRight, Mic, SlidersHorizontal, Sparkles, Ticket, TrendingUp } from 'lucide-react-native';
+import { Check, ChevronRight, SlidersHorizontal, Sparkles, Ticket, TrendingUp } from 'lucide-react-native';
 import { ElementRef, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Animated, AppState, Platform, Pressable, RefreshControl, ScrollView, StatusBar, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import LinearGradient from 'react-native-linear-gradient';
@@ -84,9 +84,9 @@ const TIPS: { key: TipKey; title: string; body: string }[] = [
   {
     key: 'wentLive',
     title: 'Go Live when you arrive.',
-    body: 'Check in, then press and hold Go Live. Only relevant people in the room can see you.',
+    body: 'Check in if your event requires it. Press and hold Go Live to appear in event matches.',
   },
-  { key: 'savedFilter', title: 'Set who you want to meet.', body: 'Your filter decides who you see, and who can reach you.' },
+  { key: 'savedFilter', title: 'Set who you want to meet.', body: 'Use filters to choose which matches you see and which requests you receive.' },
   { key: 'confirmedMeeting', title: 'Confirm you met.', body: 'The morning after, two taps. Only meetings you both confirm count.' },
 ];
 
@@ -510,11 +510,11 @@ export function HomeScreen({ navigation }: Props) {
             style={({ pressed }) => [styles.capital, pressed && styles.pressed]}
             onPress={() => navigation.navigate('Sci')}
             accessibilityRole="button"
-            accessibilityLabel="Your Social Capital Index"
+            accessibilityLabel="Your Social Capital Index (SCI)"
           >
             <View style={styles.capitalTop}>
               {/* Sree: "Your", not the member's name. */}
-              <Text style={styles.capitalTitle}>Your Social Capital Index</Text>
+              <Text style={styles.capitalTitle}>Social Capital Index (SCI)</Text>
               <ChevronRight size={20} color={colors.muted} />
             </View>
             <View style={styles.capitalRow}>
@@ -523,7 +523,7 @@ export function HomeScreen({ navigation }: Props) {
                 <View style={styles.countRow}>
                   <Text style={styles.count}>{shownCount === null ? '–' : formatCount(shownCount)}</Text>
                 </View>
-                <Text style={styles.countLabel}>People in your Social Capital Index</Text>
+                <Text style={styles.countLabel}>Qualifying connections</Text>
                 {sci && isRecalculating(sci) && <Text style={styles.bands}>Updating your scores…</Text>}
                 {changesThisMonth > 0 && (
                   <View style={styles.delta}>
@@ -690,10 +690,7 @@ export function HomeScreen({ navigation }: Props) {
             style={({ pressed }) => [styles.ask, pressed && styles.pressed]}
           >
             <OlgaMark size={32} />
-            <Text style={styles.askText}>Ask Ol-ga anything…</Text>
-            <View style={styles.askMic}>
-              <Mic size={18} color={colors.onInk} strokeWidth={2} />
-            </View>
+            <Text style={styles.askText}>Ask Ol-ga anything</Text>
           </Pressable>
         </Animated.View>
       </View>
@@ -744,7 +741,6 @@ const makeStyles = (colors: ThemeColors) =>
       borderColor: colors.line,
     },
     askText: { flex: 1, fontSize: 15, color: colors.muted },
-    askMic: { width: 38, height: 38, borderRadius: 19, backgroundColor: colors.ink, alignItems: 'center', justifyContent: 'center' },
     body: { paddingHorizontal: SIDE, paddingTop: 0, paddingBottom: 12, gap: 10 },
     // Prompts scroll sideways, edge to edge.
     chipsBleed: { marginHorizontal: -SIDE },
