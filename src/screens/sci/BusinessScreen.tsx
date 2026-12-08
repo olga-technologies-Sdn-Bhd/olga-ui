@@ -17,7 +17,7 @@ import { newId } from '../../sci/ids';
 import { safeLogLine } from '../../sci/problems';
 import { radius, ThemeColors } from '../../theme/colors';
 import { useTheme } from '../../theme/ThemeContext';
-import { fonts, semibold } from '../../theme/typography';
+import { fonts, semibold, typeSize } from '../../theme/typography';
 
 type Props = NativeStackScreenProps<HomeStackParamList, 'Business'>;
 
@@ -164,7 +164,7 @@ const makeStyles = (colors: ThemeColors) =>
       color: colors.text,
       fontSize: 15,
     },
-    note: { fontSize: 12, lineHeight: 17, color: colors.muted, marginTop: -4 },
+    note: { fontSize: typeSize.supporting, lineHeight: 21, color: colors.muted },
     save: { marginTop: 8 },
     row: { flexDirection: 'row', alignItems: 'center', gap: 12 },
     icon: { width: 40, height: 40, borderRadius: 20, backgroundColor: colors.accentSoft, alignItems: 'center', justifyContent: 'center' },

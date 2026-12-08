@@ -7,8 +7,7 @@ import { MainTabs } from './MainTabs';
 
 export function RootNavigator() {
   const { isAuthenticated, isRestoring, needsOnboarding } = useAuth();
-  // The splash stays until the name and its line have appeared and zoomed, even when the session restores
-  // faster, so the app never opens on a flicker.
+  // Give the wordmark a brief minimum display before revealing the restored session.
   const [beatDone, setBeatDone] = useState(false);
 
   useEffect(() => {

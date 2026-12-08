@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, ViewStyle } from 'react-native';
 import { useTheme } from '../theme/ThemeContext';
+import { radius } from '../theme/colors';
 import { fonts, semibold, touchTarget, typeSize } from '../theme/typography';
 
 // charcoal: Commit / Accept (the theme's main colour, with its own text colour).
@@ -30,7 +31,7 @@ export function Button({ label, accessibilityLabel = label, onPress, variant = '
       StyleSheet.create({
         // Action buttons have a larger target and a different shape from chips.
         base: {
-          borderRadius: 14,
+          borderRadius: radius.md,
           paddingVertical: 12,
           paddingHorizontal: 18,
           alignItems: 'center',

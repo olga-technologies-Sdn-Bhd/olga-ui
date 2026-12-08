@@ -13,7 +13,7 @@ import { acceptProblem } from '../../sci/invitations';
 import { safeLogLine } from '../../sci/problems';
 import { ThemeColors } from '../../theme/colors';
 import { useTheme } from '../../theme/ThemeContext';
-import { semibold } from '../../theme/typography';
+import { semibold, typeSize } from '../../theme/typography';
 
 // Invitations waiting for the signed-in member, shown at the top of Chat >
 // Commits. Nothing shows when there are none or Ol-ga can't be reached.
@@ -72,7 +72,7 @@ export function PendingInvitations() {
 const makeStyles = (colors: ThemeColors) =>
   StyleSheet.create({
     wrap: { gap: 12 },
-    title: { fontSize: 16, fontWeight: semibold, color: colors.text, marginBottom: 4 },
+    title: { fontSize: typeSize.body, fontWeight: semibold, color: colors.text, marginBottom: 4 },
     note: { fontSize: 12, lineHeight: 17, color: colors.muted, marginBottom: 6 },
     body: { fontSize: 13, lineHeight: 19, color: colors.text },
     action: { marginTop: 10, alignSelf: 'flex-start' },

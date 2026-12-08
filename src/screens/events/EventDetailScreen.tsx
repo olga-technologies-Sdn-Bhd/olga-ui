@@ -330,8 +330,8 @@ const makeStyles = (colors: ThemeColors) =>
     intentPrompt: { fontFamily: fonts.bodyBold, fontSize: 15, fontWeight: semibold, color: colors.text },
     hint: { fontSize: typeSize.supporting, color: colors.muted },
     error: { color: colors.danger, fontSize: typeSize.supporting },
-    eventActions: { backgroundColor: colors.bg, borderRadius: 14, padding: 14, gap: 10 },
-    signedUp: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, marginTop: 8 },
+    eventActions: { backgroundColor: colors.bg, borderRadius: radius.md, padding: 16, gap: 12, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line },
+    signedUp: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
     check: {
       width: 30,
       height: 30,

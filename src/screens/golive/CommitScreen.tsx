@@ -95,7 +95,7 @@ export function CommitScreen({ route, navigation }: Props) {
     <Screen>
       <View style={styles.header}>
         <BackHeader onBack={() => navigation.goBack()} />
-        <Text style={styles.eyebrow} numberOfLines={1}>
+        <Text style={styles.eyebrow}>
           {activeEvent?.name ?? ''}
         </Text>
       </View>

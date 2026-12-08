@@ -229,7 +229,7 @@ export function CommitsPanel() {
                 <Pill label="Connection request" tone="soft" />
               </View>
               {!!c.note?.trim() && (
-                <Text style={styles.note} numberOfLines={4}>
+                <Text style={styles.note}>
                   “{c.note.trim()}”
                 </Text>
               )}

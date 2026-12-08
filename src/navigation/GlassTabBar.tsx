@@ -3,11 +3,10 @@ import { LucideIcon } from 'lucide-react-native';
 import { useMemo } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { TAB_BAR_HEIGHT } from '../components/Screen';
 import { ThemeColors } from '../theme/colors';
 import { useTheme } from '../theme/ThemeContext';
 import { semibold, touchTarget, typeSize } from '../theme/typography';
-
-export const TAB_BAR_HEIGHT = 58;
 
 export type GlassTab = { icon: LucideIcon; label: string; strong?: boolean; dot?: boolean; accessibilityLabel?: string };
 

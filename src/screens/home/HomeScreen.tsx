@@ -12,7 +12,7 @@ import { Avatar } from '../../components/Avatar';
 import { countOrNull, formatCount, isRecalculating } from '../../sci/score';
 import { GoLiveMark } from '../../components/GoLiveMark';
 import { TEAM_TOOLS } from '../../config/env';
-import { FLOATING_TAB_SPACE, usePullToRefresh, useTopInset } from '../../components/Screen';
+import { usePullToRefresh, useTabContentBottom, useTopInset } from '../../components/Screen';
 import { SlidingUnderline } from '../../components/SlidingUnderline';
 import { useAuth } from '../../context/AuthContext';
 import { isRegistered, useEvents } from '../../context/EventsContext';
@@ -147,6 +147,7 @@ export function HomeScreen({ navigation }: Props) {
   const { colors, scheme } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const topInset = useTopInset();
+  const paddingBottom = useTabContentBottom();
   const { width, height: screenHeight } = useWindowDimensions();
   const [askHeight, setAskHeight] = useState(0);
   const askBand = Math.max(MIN_ASK_BAND, askHeight + 12);
@@ -451,13 +452,14 @@ export function HomeScreen({ navigation }: Props) {
         {photoImage}
         <LinearGradient
           colors={[colors.bgClear, colors.bg]}
-          style={[styles.photoFade, { top: imageHeight * 0.5, height: imageHeight * 0.5 }]}
+          style={[styles.photoFade, { top: imageHeight * 0.28, height: imageHeight * 0.44 }]}
         />
+        <View style={[styles.photoGround, { top: imageHeight * 0.72 }]} />
       </Animated.View>
       <Animated.ScrollView
         ref={scrollRef}
         style={[styles.flex, { marginTop: headerHeight }]}
-        contentContainerStyle={styles.content}
+        contentContainerStyle={{ paddingBottom }}
         onScroll={onScroll}
         scrollEventThrottle={16}
         overScrollMode={PULL_ZONE ? 'never' : undefined}
@@ -586,7 +588,7 @@ export function HomeScreen({ navigation }: Props) {
                           <Text style={styles.meta}>{label}</Text>
                           {!!when && <Text style={styles.when}>{when}</Text>}
                         </View>
-                        <Text style={styles.rowText} numberOfLines={2}>
+                        <Text style={styles.rowText}>
                           <Text style={styles.bodyBold}>{u.title}</Text>
                           {u.body}
                         </Text>
@@ -702,7 +704,7 @@ const makeStyles = (colors: ThemeColors) =>
     brand: { fontFamily: fonts.headingBold, fontSize: BRAND_SIZE, fontWeight: semibold, letterSpacing: -0.6, color: colors.text },
     photo: { position: 'absolute', left: 0, right: 0 },
     photoFade: { position: 'absolute', left: 0, right: 0 },
-    content: { paddingBottom: FLOATING_TAB_SPACE },
+    photoGround: { position: 'absolute', left: 0, right: 0, bottom: 0, backgroundColor: colors.bg },
     hero: { paddingHorizontal: SIDE, paddingTop: 2, paddingBottom: 2 },
     me: { alignItems: 'flex-end' },
     greeting: { fontFamily: fonts.headingBold, fontSize: typeSize.title, lineHeight: 34, fontWeight: semibold, letterSpacing: -1, color: colors.text },
@@ -727,8 +729,8 @@ const makeStyles = (colors: ThemeColors) =>
     askText: { fontSize: typeSize.body, fontWeight: semibold, color: colors.text },
     preview: { fontSize: typeSize.caption, color: colors.muted },
     body: { paddingHorizontal: SIDE, paddingTop: 0, paddingBottom: 12, gap: 10 },
-    nextAction: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: touchTarget, padding: 14, borderRadius: 14, backgroundColor: colors.accentWash },
-    nextTitle: { fontSize: typeSize.body, color: colors.text, fontWeight: semibold },
+    nextAction: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: touchTarget, padding: 16, borderRadius: radius.md, backgroundColor: colors.accentWash },
+    nextTitle: { fontSize: typeSize.section, color: colors.text, fontWeight: semibold },
     nextLabel: { fontSize: typeSize.supporting, color: colors.muted },
     // A quiet line, not a call to action: no box, small muted text.
     setup: { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 22, alignSelf: 'flex-start' },
@@ -737,7 +739,7 @@ const makeStyles = (colors: ThemeColors) =>
     capital: {
       backgroundColor: colors.surface,
       overflow: 'hidden',
-      borderRadius: radius.xl,
+      borderRadius: radius.md,
       paddingVertical: 12,
       paddingHorizontal: 16,
       borderWidth: StyleSheet.hairlineWidth,
@@ -747,7 +749,7 @@ const makeStyles = (colors: ThemeColors) =>
     capitalTitle: { flex: 1, fontFamily: fonts.bodyBold, fontSize: 15, fontWeight: semibold, color: colors.text },
     capitalRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 8 },
     countRow: { flexDirection: 'row', alignItems: 'center', gap: 10, flexWrap: 'wrap' },
-    count: { fontFamily: fonts.headingBold, fontSize: 44, lineHeight: 48, fontWeight: semibold, letterSpacing: -1.5, color: colors.text },
+    count: { fontFamily: fonts.headingBold, fontSize: 34, lineHeight: 40, fontWeight: semibold, letterSpacing: -1, color: colors.text },
     delta: { flexDirection: 'row', alignItems: 'center', gap: 5, alignSelf: 'flex-start', marginTop: 6, backgroundColor: colors.positiveSoft, borderRadius: 999, paddingVertical: 4, paddingHorizontal: 8 },
     deltaText: { fontFamily: fonts.bodyBold, fontSize: 11.5, fontWeight: semibold, color: colors.positive },
     countLabel: { fontSize: 13, color: colors.muted },
@@ -783,9 +785,8 @@ const makeStyles = (colors: ThemeColors) =>
     tab: { flex: 1, alignItems: 'center', justifyContent: 'flex-end', paddingTop: 6 },
     tabText: { fontSize: 14, color: colors.muted, paddingBottom: 9 },
     tabTextActive: { fontFamily: fonts.bodyBold, fontWeight: semibold, color: colors.text },
-    // One compact height for every update; the hairline starts after the icon.
-    row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingLeft: 14, height: 76 },
-    rowBody: { flex: 1, alignSelf: 'stretch', flexDirection: 'row', alignItems: 'center', gap: 8, paddingRight: 14 },
+    row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingLeft: 14, minHeight: 76 },
+    rowBody: { flex: 1, alignSelf: 'stretch', flexDirection: 'row', alignItems: 'center', gap: 8, paddingRight: 14, paddingVertical: 12 },
     rowDivider: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },
     // One soft warm circle for every update, with an ink icon.
     icon: { width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.accentFill },

@@ -16,7 +16,7 @@ import { useOfflineChat } from '../../context/OfflineChatContext';
 import { HomeStackParamList } from '../../navigation/types';
 import { ThemeColors } from '../../theme/colors';
 import { useTheme } from '../../theme/ThemeContext';
-import { fonts, semibold } from '../../theme/typography';
+import { fonts, semibold, typeSize } from '../../theme/typography';
 import { getInitials } from '../../utils/initials';
 
 type Props = NativeStackScreenProps<HomeStackParamList, 'BlockedMembers'>;
@@ -137,7 +137,7 @@ function blockedOn(iso: string, now = new Date()): string {
 
 const makeStyles = (colors: ThemeColors) =>
   StyleSheet.create({
-    lead: { fontSize: 13, lineHeight: 19, color: colors.muted },
+    lead: { fontSize: typeSize.supporting, lineHeight: 21, color: colors.muted },
     loading: { marginTop: 24 },
     empty: { alignItems: 'center', gap: 10, paddingVertical: 24 },
     emptyText: { fontSize: 13, color: colors.muted, textAlign: 'center' },

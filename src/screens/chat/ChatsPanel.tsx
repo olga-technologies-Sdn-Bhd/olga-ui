@@ -20,7 +20,7 @@ import { isOffensive } from '../../chat/moderation';
 import { ChatStackParamList } from '../../navigation/types';
 import { ThemeColors } from '../../theme/colors';
 import { useTheme } from '../../theme/ThemeContext';
-import { fonts, semibold } from '../../theme/typography';
+import { fonts, semibold, typeSize } from '../../theme/typography';
 import { formatChatListTime } from '../../utils/chatTime';
 import { getInitials } from '../../utils/initials';
 import { usePollWhileFocused } from '../../utils/usePollWhileFocused';
@@ -279,11 +279,11 @@ const makeStyles = (colors: ThemeColors) =>
     rowBody: { flex: 1, gap: 3, paddingVertical: 13, paddingRight: 16 },
     line: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
     // A medium-weight name, not heavy bold.
-    name: { flex: 1, fontFamily: fonts.bodyRegular, fontSize: 16, fontWeight: semibold, color: colors.text },
-    time: { fontSize: 12, lineHeight: 16, color: colors.muted },
+    name: { flex: 1, fontFamily: fonts.bodyRegular, fontSize: typeSize.body, fontWeight: semibold, color: colors.text },
+    time: { fontSize: typeSize.caption, lineHeight: 16, color: colors.muted },
     timeUnread: { color: colors.accent, fontWeight: semibold },
-    preview: { flex: 1, fontSize: 14, lineHeight: 19, color: colors.muted },
-    previewUnread: { color: colors.text },
+    preview: { flex: 1, fontSize: typeSize.supporting, lineHeight: 20, color: colors.muted },
+    previewUnread: { color: colors.text, fontWeight: semibold },
     marks: { flexDirection: 'row', alignItems: 'center', gap: 6 },
     badge: {
       minWidth: 20,

@@ -54,6 +54,7 @@ export function ChatComposer({
       StyleSheet.create({
         wrap: { flexDirection: 'row', alignItems: 'center', gap: 8 },
         form: { gap: 12 },
+        formLabel: { fontSize: typeSize.supporting, color: colors.text, fontWeight: '600' },
         formInput: { flex: 0, minHeight: touchTarget, borderRadius: 12 },
         disabled: { opacity: 0.5 },
         input: {
@@ -117,6 +118,7 @@ export function ChatComposer({
 
   return (
     <View style={[submitLabel ? styles.form : styles.wrap, disabled && styles.disabled]}>
+      {submitLabel && inputLabel && <Text style={styles.formLabel} accessible={false}>{inputLabel}</Text>}
       {onAttach && recordingMs === null && (
         <Pressable style={styles.attach} onPress={onAttach} disabled={disabled} accessibilityRole="button" accessibilityLabel="Attach a photo or file">
           <Paperclip size={21} color={colors.muted} strokeWidth={1.9} />

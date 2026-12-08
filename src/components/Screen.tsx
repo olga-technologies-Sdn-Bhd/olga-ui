@@ -36,8 +36,12 @@ export function useTopInset() {
 // the screen updates when the data arrives.
 const REFRESH_SPINNER_MAX_MS = 10000;
 
-// Legacy name for clearance below scrolling tab content and its bottom inset.
-export const FLOATING_TAB_SPACE = 116;
+export const TAB_BAR_HEIGHT = 58;
+
+export function useTabContentBottom() {
+  const { bottom } = useSafeAreaInsets();
+  return TAB_BAR_HEIGHT + Math.max(bottom, 8) + 24;
+}
 
 export function usePullToRefresh(onRefresh?: () => Promise<void>) {
   const [refreshing, setRefreshing] = useState(false);
@@ -63,6 +67,7 @@ export function usePullToRefresh(onRefresh?: () => Promise<void>) {
 export function Screen({ children, scroll = true, style, contentStyle, background, glow = false, onRefresh, renderHeader }: Props) {
   const { refreshing, handleRefresh } = usePullToRefresh(onRefresh);
   const topInset = useTopInset();
+  const paddingBottom = useTabContentBottom();
   const scrollY = useRef(new Animated.Value(0)).current;
   const onScroll = useMemo(() => Animated.event([{ nativeEvent: { contentOffset: { y: scrollY } } }], { useNativeDriver: true }), [scrollY]);
   // The pinned header's height; the content starts under it.
@@ -75,13 +80,13 @@ export function Screen({ children, scroll = true, style, contentStyle, backgroun
         flex: { flex: 1 },
         page: { flex: 1, backgroundColor: colors.bg },
         container: { flex: 1, backgroundColor: 'transparent' },
-        content: { paddingHorizontal: 20, paddingBottom: FLOATING_TAB_SPACE, gap: 16 },
+        content: { paddingHorizontal: 20, gap: 16 },
         // Pinned over the content (its own background fades in as the page scrolls).
         header: { position: 'absolute', top: 0, left: 0, right: 0 },
       }),
     [colors]
   );
-  const content = [styles.content, { paddingTop: 12 + topInset + (pinned ? headerHeight + 12 : 0) }, contentStyle];
+  const content = [styles.content, { paddingTop: 12 + topInset + (pinned ? headerHeight + 12 : 0), paddingBottom }, contentStyle];
   const containerStyle = [styles.container, style];
 
   const body = pinned ? (

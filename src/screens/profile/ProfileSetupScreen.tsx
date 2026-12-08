@@ -8,8 +8,7 @@ import { BackHeader } from '../../components/BackHeader';
 import { Button } from '../../components/Button';
 import { ChatBubble } from '../../components/ChatBubble';
 import { ChatComposer } from '../../components/ChatComposer';
-import { ChatWallpaper } from '../../components/ChatWallpaper';
-import { Screen } from '../../components/Screen';
+import { Screen, useTabContentBottom } from '../../components/Screen';
 import { useAuth } from '../../context/AuthContext';
 import { HomeStackParamList } from '../../navigation/types';
 import { ThemeColors } from '../../theme/colors';
@@ -28,6 +27,7 @@ const SUMMARY_MAX = 2000;
 export function ProfileSetupScreen({ navigation }: Props) {
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
+  const paddingBottom = useTabContentBottom();
   const { name } = useAuth();
   const firstName = name?.trim().split(/\s+/)[0] ?? '';
   const [step, setStep] = useState<Step>('loading');
@@ -94,20 +94,17 @@ export function ProfileSetupScreen({ navigation }: Props) {
   const askedSummary = step === 'summary' || step === 'saving' || step === 'done';
 
   return (
-    <Screen scroll={false} style={styles.ground}>
+    <Screen scroll={false} style={styles.ground} contentStyle={styles.screen}>
       <BackHeader onBack={() => navigation.goBack()} title="Your introduction" />
 
-      {/* The app's one chat look: the white wallpaper behind the messages. */}
-      <View style={styles.thread}>
-        <ChatWallpaper />
-        <ScrollView
-          ref={scroller}
-          style={styles.flex}
-          contentContainerStyle={styles.chatStack}
-          keyboardShouldPersistTaps="handled"
-          showsVerticalScrollIndicator={false}
-          onContentSizeChange={() => scroller.current?.scrollToEnd({ animated: true })}
-        >
+      <ScrollView
+        ref={scroller}
+        style={styles.thread}
+        contentContainerStyle={[styles.chatStack, { paddingBottom }]}
+        keyboardShouldPersistTaps="handled"
+        onContentSizeChange={() => scroller.current?.scrollToEnd({ animated: true })}
+      >
+        <View style={styles.messages}>
           <ChatBubble
             from="them"
             text={`${firstName ? `${firstName}, let` : 'Let'} me help you with your introduction. Two quick questions, and relevant people will know who they're meeting.`}
@@ -142,36 +139,36 @@ export function ProfileSetupScreen({ navigation }: Props) {
           {summary !== null && <ChatBubble from="me" text={summary} />}
 
           {failed && <ChatBubble from="them" text="That needs another try. Please check your connection and send it again." />}
-          {step === 'saving' && <ChatBubble from="them" text="Saving that for you…" />}
           {step === 'done' && (
             <ChatBubble from="them" text="All set. That's what relevant people will see. Your name stays private until you both accept a Commit." />
           )}
-        </ScrollView>
-      </View>
+        </View>
 
-      {step === 'headline' && (
-        <>
-          <ChatComposer placeholder="Your role and what you work on" onSubmit={answerHeadline} />
-          {currentHeadline && <Button label="Keep my current role" variant="ghost" small onPress={() => answerHeadline(currentHeadline)} />}
-        </>
-      )}
-      {step === 'summary' && (
-        <>
-          <ChatComposer placeholder="What you do and who you help" onSubmit={answerSummary} />
-          {currentSummary && <Button label="Keep my introduction" variant="ghost" small onPress={() => answerSummary(currentSummary)} />}
-        </>
-      )}
-      {step === 'saving' && <Text style={styles.sub}>Updating your introduction…</Text>}
-      {step === 'done' && <Button label="Done" onPress={() => navigation.goBack()} />}
+        {step === 'headline' && (
+          <>
+            <ChatComposer key="role" inputLabel="Your role" placeholder="What do you work on?" submitLabel="Continue" onSubmit={answerHeadline} />
+            {currentHeadline && <Button label="Keep my current role" variant="ghost" small onPress={() => answerHeadline(currentHeadline)} />}
+          </>
+        )}
+        {step === 'summary' && (
+          <>
+            <ChatComposer key="introduction" inputLabel="About you" placeholder="What you do and who you help" submitLabel="Save introduction" onSubmit={answerSummary} />
+            {currentSummary && <Button label="Keep my introduction" variant="ghost" small onPress={() => answerSummary(currentSummary)} />}
+          </>
+        )}
+        {step === 'saving' && <Text style={styles.sub}>Updating your introduction…</Text>}
+        {step === 'done' && <Button label="Done" onPress={() => navigation.goBack()} />}
+      </ScrollView>
     </Screen>
   );
 }
 
 const makeStyles = (colors: ThemeColors) =>
   StyleSheet.create({
-    flex: { flex: 1 },
+    screen: { paddingBottom: 0 },
     ground: { backgroundColor: colors.chatGround },
     thread: { flex: 1, marginHorizontal: -20 },
-    chatStack: { gap: 10, paddingVertical: 6, paddingHorizontal: 20 },
+    chatStack: { gap: 16, paddingTop: 6, paddingHorizontal: 20 },
+    messages: { gap: 10 },
     sub: { fontSize: 12, lineHeight: 17, color: colors.muted },
   });

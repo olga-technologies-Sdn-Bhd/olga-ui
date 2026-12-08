@@ -41,7 +41,7 @@ import { inviteUrl } from '../../sci/inviteLink';
 import { safeLogLine } from '../../sci/problems';
 import { radius, ThemeColors } from '../../theme/colors';
 import { useTheme } from '../../theme/ThemeContext';
-import { semibold } from '../../theme/typography';
+import { semibold, typeSize } from '../../theme/typography';
 
 type Props = NativeStackScreenProps<HomeStackParamList, 'Invite'>;
 
@@ -331,13 +331,11 @@ export function InviteScreen({ navigation, route }: Props) {
         <Text style={styles.section}>Invitation links</Text>
         {invited.map((p) => (
           <Card key={p.link_id}>
+            <View>
+              <Text style={styles.name}>{p.label}</Text>
+              <Text style={styles.note}>{p.invitation_status ? INVITE_STATUS_LABEL[p.invitation_status] : 'Not invited'}</Text>
+            </View>
             <View style={styles.row}>
-              <View style={styles.flex}>
-                <Text style={styles.name} numberOfLines={2}>
-                  {p.label}
-                </Text>
-                <Text style={styles.note}>{p.invitation_status ? INVITE_STATUS_LABEL[p.invitation_status] : 'Not invited'}</Text>
-              </View>
               {canResend(p.invitation_status) && (
                 <Button label="New link" accessibilityLabel={`Create new link for ${p.label}`} small variant="secondary" loading={resending === p.invitation_id} onPress={() => resend(p)} />
               )}
@@ -391,13 +389,11 @@ export function InviteScreen({ navigation, route }: Props) {
         </Text>
         {links.map((l) => (
           <Card key={l.link_id}>
+            <View>
+              <Text style={styles.name}>{l.name}</Text>
+              {l.status && <Text style={styles.note}>{INVITE_STATUS_LABEL[l.status]}</Text>}
+            </View>
             <View style={styles.row}>
-              <View style={styles.flex}>
-                <Text style={styles.name} numberOfLines={2}>
-                  {l.name}
-                </Text>
-                {l.status && <Text style={styles.note}>{INVITE_STATUS_LABEL[l.status]}</Text>}
-              </View>
               {l.status !== 'REVOKED' && <Button label="Share link" accessibilityLabel={`Share link for ${l.name}`} small onPress={() => share(l)} />}
               {moreButton({ link_id: l.link_id, invitation_id: l.invitation_id, name: l.name, status: l.status })}
             </View>
@@ -484,9 +480,9 @@ const makeStyles = (colors: ThemeColors) =>
     lead: { fontSize: 14, lineHeight: 20, color: colors.text },
     title: { fontSize: 16, fontWeight: semibold, color: colors.text, marginBottom: 6 },
     body: { fontSize: 13, lineHeight: 19, color: colors.text },
-    note: { fontSize: 12, lineHeight: 17, color: colors.muted },
-    name: { fontSize: 15, fontWeight: semibold, color: colors.text },
-    row: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+    note: { fontSize: typeSize.supporting, lineHeight: 20, color: colors.muted },
+    name: { fontSize: typeSize.body, fontWeight: semibold, color: colors.text },
+    row: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'flex-end', gap: 8, marginTop: 6 },
     more: { paddingVertical: 8, paddingLeft: 4 },
     input: {
       backgroundColor: colors.surface,

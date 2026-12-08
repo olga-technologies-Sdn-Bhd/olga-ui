@@ -315,7 +315,7 @@ export function AnywhereView({ navigation, onSwitchMode }: Props) {
         // Sharing runs for days in the background: Event stays open.
         <GoLiveTop scrollY={scrollY} modeSwitch={<GoLiveModeSwitch mode="anywhere" onChange={trySwitch} disabled={searching} offline={offline} scrollY={scrollY} />}>
           <View style={styles.header}>
-            <Text style={styles.title}>EVERYWHERE</Text>
+            <Text style={styles.title}>Anywhere</Text>
             {live && (
               <View style={styles.status}>
                 <Pill label="● LIVE" tone="positive" />
@@ -343,6 +343,16 @@ export function AnywhereView({ navigation, onSwitchMode }: Props) {
         onOpenMatches={openFound}
         headerAbove={HEADER_ABOVE_WITH_SWITCH}
       />
+
+      {live && (
+        <View style={[styles.visible, stopping && styles.dimmed]}>
+          <View>
+            <Text style={styles.h3}>{sharing ? 'Sharing your intent' : 'Visible close by'}</Text>
+            <Text style={styles.sub}>{visibleSub}</Text>
+          </View>
+          <Button label="End Go Live" variant="secondary" small loading={stopping} disabled={searching} onPress={stop} />
+        </View>
+      )}
 
       {phase === 'idle' && (
         <>
@@ -457,16 +467,6 @@ export function AnywhereView({ navigation, onSwitchMode }: Props) {
         </View>
       )}
 
-      {live && (
-        <View style={[styles.visible, stopping && styles.dimmed]}>
-          <View>
-            <Text style={styles.h3}>{sharing ? 'Sharing your intent' : 'Visible close by'}</Text>
-            <Text style={styles.sub}>{visibleSub}</Text>
-          </View>
-          <Button label="End Go Live" variant="secondary" small loading={stopping} disabled={searching} onPress={stop} />
-        </View>
-      )}
-
       {/* How long to share, chosen before sharing (as "Stay live for"). */}
       {!sharing && !searching && !offline && (
         <View style={styles.duration}>
@@ -546,7 +546,7 @@ const makeStyles = (colors: ThemeColors) =>
     lead: { fontFamily: fonts.bodyBold, fontSize: typeSize.body, fontWeight: semibold, color: colors.text, textAlign: 'center' },
     center: { fontSize: typeSize.supporting, lineHeight: 21, color: colors.muted, textAlign: 'center', marginTop: -6, paddingHorizontal: 8 },
     searching: { fontSize: 13, color: colors.muted, textAlign: 'center' },
-    sub: { fontSize: 12, lineHeight: 17, color: colors.muted, marginTop: 2 },
+    sub: { fontSize: typeSize.supporting, lineHeight: 21, color: colors.muted, marginTop: 2 },
     error: { color: colors.danger, fontSize: 12, lineHeight: 18, textAlign: 'center', paddingHorizontal: 8 },
     again: { alignSelf: 'center' },
     offlineNote: {
@@ -575,7 +575,7 @@ const makeStyles = (colors: ThemeColors) =>
       paddingVertical: 12,
       paddingHorizontal: 14,
     },
-    visible: { gap: 12, padding: 12, borderRadius: 14, backgroundColor: colors.surface },
+    visible: { gap: 12, padding: 16, borderRadius: 16, backgroundColor: colors.surface, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line },
     dimmed: { opacity: 0.5 },
     // As "Stay live for" on the event screen.
     duration: { gap: 8, paddingHorizontal: 4 },

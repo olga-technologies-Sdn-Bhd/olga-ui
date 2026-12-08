@@ -18,7 +18,7 @@ import { useReduceMotion } from '../../components/sci/useReduceMotion';
 import { haptics } from '../../utils/haptics';
 import { radius, ThemeColors } from '../../theme/colors';
 import { useTheme } from '../../theme/ThemeContext';
-import { fonts, semibold } from '../../theme/typography';
+import { fonts, semibold, touchTarget, typeSize } from '../../theme/typography';
 
 type Props = NativeStackScreenProps<HomeStackParamList, 'SciPeople'>;
 
@@ -261,7 +261,7 @@ const makeStyles = (colors: ThemeColors) =>
     },
     bleed: { marginHorizontal: -20 },
     filters: { gap: 8, paddingHorizontal: 20 },
-    filter: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, height: 36, borderRadius: 18, backgroundColor: colors.surface2, borderWidth: 1, borderColor: 'transparent' },
+    filter: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, paddingVertical: 8, minHeight: touchTarget, borderRadius: 18, backgroundColor: colors.surface2, borderWidth: 1, borderColor: 'transparent' },
     filterOn: { backgroundColor: colors.surface, borderColor: colors.text },
     dot: { width: 7, height: 7, borderRadius: 4 },
     filterText: { fontSize: 13, color: colors.muted },
@@ -271,7 +271,7 @@ const makeStyles = (colors: ThemeColors) =>
     count: { fontFamily: fonts.bodyBold, fontSize: 13, fontWeight: semibold, color: colors.muted },
     sort: { fontSize: 13, fontWeight: semibold, color: colors.accent },
     section: { fontSize: 12, fontWeight: semibold, color: colors.muted, textTransform: 'uppercase', letterSpacing: 1, marginTop: 8 },
-    sub: { fontSize: 12, color: colors.muted },
+    sub: { fontSize: typeSize.caption, color: colors.muted },
     body: { fontSize: 13, lineHeight: 19, color: colors.text },
     action: { marginTop: 10, alignSelf: 'flex-start' },
     skelRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10 },

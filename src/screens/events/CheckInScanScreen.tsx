@@ -1,7 +1,7 @@
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { CircleCheck, CircleAlert, X } from 'lucide-react-native';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, AppState, Linking, PermissionsAndroid, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, AppState, Linking, PermissionsAndroid, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import CameraKit, { Camera, CameraType } from 'react-native-camera-kit';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ApiError, INVALID_RESPONSE, newIdempotencyKey } from '../../api/client';
@@ -12,7 +12,7 @@ import { readCheckInCode } from '../../events/checkInCode';
 import { EventsStackParamList } from '../../navigation/types';
 import { ThemeColors } from '../../theme/colors';
 import { useTheme } from '../../theme/ThemeContext';
-import { fonts, semibold } from '../../theme/typography';
+import { fonts, semibold, typeSize } from '../../theme/typography';
 import { haptics } from '../../utils/haptics';
 
 type Props = NativeStackScreenProps<EventsStackParamList, 'CheckInScan'>;
@@ -140,7 +140,10 @@ export function CheckInScanScreen({ navigation, route }: Props) {
   if (phase === 'done' || phase === 'failed') {
     const ok = phase === 'done';
     return (
-      <View style={[styles.result, { paddingTop: insets.top + 24, paddingBottom: insets.bottom + 24 }]}>
+      <ScrollView
+        style={styles.result}
+        contentContainerStyle={[styles.resultContent, { paddingTop: insets.top + 24, paddingBottom: insets.bottom + 24 }]}
+      >
         <View style={styles.resultBody} accessibilityLiveRegion="polite">
           <View style={[styles.badge, ok ? styles.badgeOk : styles.badgeBad]}>
             {ok ? <CircleCheck size={40} color={colors.positive} strokeWidth={2} /> : <CircleAlert size={40} color={colors.danger} strokeWidth={2} />}
@@ -154,7 +157,7 @@ export function CheckInScanScreen({ navigation, route }: Props) {
           {!ok && problem?.retry && <Button label="Scan again" onPress={scanAgain} />}
           <Button label={ok ? 'Done' : 'Close'} variant={ok ? 'primary' : 'secondary'} onPress={close} />
         </View>
-      </View>
+      </ScrollView>
     );
   }
 
@@ -241,12 +244,13 @@ const makeStyles = (colors: ThemeColors) =>
     text: { fontSize: 14, lineHeight: 20, color: 'rgba(255,255,255,0.85)', textAlign: 'center' },
     checking: { flexDirection: 'row', alignItems: 'center', gap: 10 },
     settings: { marginTop: 8, alignSelf: 'stretch' },
-    result: { flex: 1, backgroundColor: colors.bg, paddingHorizontal: 24, justifyContent: 'space-between' },
-    resultBody: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12 },
+    result: { flex: 1, backgroundColor: colors.bg },
+    resultContent: { flexGrow: 1, paddingHorizontal: 24, gap: 24 },
+    resultBody: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', gap: 12 },
     badge: { width: 84, height: 84, borderRadius: 42, alignItems: 'center', justifyContent: 'center', marginBottom: 8 },
     badgeOk: { backgroundColor: colors.positiveSoft },
     badgeBad: { backgroundColor: colors.surface2 },
-    resultTitle: { fontFamily: fonts.headingBold, fontSize: 24, fontWeight: semibold, color: colors.text, textAlign: 'center' },
+    resultTitle: { fontFamily: fonts.headingBold, fontSize: typeSize.title, fontWeight: semibold, color: colors.text, textAlign: 'center' },
     resultText: { fontSize: 15, lineHeight: 22, color: colors.muted, textAlign: 'center', maxWidth: 320 },
     resultActions: { gap: 10 },
   });

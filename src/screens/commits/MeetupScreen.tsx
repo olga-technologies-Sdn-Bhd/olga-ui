@@ -10,7 +10,7 @@ import { Screen } from '../../components/Screen';
 import { ChatStackParamList } from '../../navigation/types';
 import { radius, ThemeColors } from '../../theme/colors';
 import { useTheme } from '../../theme/ThemeContext';
-import { fonts, semibold } from '../../theme/typography';
+import { fonts, semibold, typeSize } from '../../theme/typography';
 import { WHEN_LABELS, whereLabel } from '../../utils/commitText';
 import { getInitials } from '../../utils/initials';
 
@@ -46,7 +46,7 @@ export function MeetupScreen({ route, navigation }: Props) {
         <View style={styles.planRow}>
           <Check size={16} color={colors.positive} strokeWidth={2.6} />
           <Text style={styles.planText}>
-            {whereLabel(where)} · {WHEN_LABELS[when] ?? when}
+            {WHEN_LABELS[when] ?? when} · {whereLabel(where)}
           </Text>
         </View>
         <Text style={styles.sub}>
@@ -76,5 +76,5 @@ const makeStyles = (colors: ThemeColors) =>
     plan: { backgroundColor: colors.positiveSoft, borderRadius: radius.md, padding: 16 },
     label: { fontFamily: fonts.monoBold, fontSize: 11, letterSpacing: 1.5, textTransform: 'uppercase', color: colors.positive, fontWeight: semibold },
     planRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 8 },
-    planText: { fontFamily: fonts.headingBold, fontSize: 15, fontWeight: semibold, color: colors.positive },
+    planText: { fontFamily: fonts.headingBold, fontSize: typeSize.section, fontWeight: semibold, color: colors.text, flexShrink: 1 },
   });
