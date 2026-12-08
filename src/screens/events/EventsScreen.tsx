@@ -66,9 +66,9 @@ export function EventsScreen({ navigation }: Props) {
     } catch (e) {
       setRegisterError(
         e instanceof ApiError && e.code === 'EVENT_NOT_FOUND'
-          ? 'That event was cancelled.'
+          ? 'This event is no longer available.'
           : e instanceof ApiError && e.status > 0
-            ? `Couldn't register you (${e.status})`
+            ? "Couldn't register for this event. Try again."
             : "Couldn't connect. Try again."
       );
     } finally {
@@ -201,15 +201,15 @@ export function EventsScreen({ navigation }: Props) {
               </>
             )}
             <Text style={styles.section}>Open for registration</Text>
-            {open.length > 0 ? open.map(renderEvent) : <Text style={styles.note}>More events are on the way.</Text>}
-            <Text style={styles.footnote}>Events you attend move to Past, along with the professionals you met.</Text>
+            {open.length > 0 ? open.map(renderEvent) : <Text style={styles.note}>No events are open for registration.</Text>}
+            <Text style={styles.footnote}>Events move to Past after they end.</Text>
           </>
         )}
 
         {events !== null && tab === 'past' && (
           <>
             {past.map(renderEvent)}
-            {past.length === 0 && <Text style={styles.note}>Events you attend will appear here, with the professionals you met.</Text>}
+            {past.length === 0 && <Text style={styles.note}>No past events to show.</Text>}
           </>
         )}
       </ScrollView>

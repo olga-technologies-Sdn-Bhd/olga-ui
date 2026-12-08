@@ -24,9 +24,9 @@ type Band = { key: BandKey; title: string; range: string; tone: 'network' | 'wai
 // Network holds the people who count now plus those who would once they
 // connect; the bar shows both, so the lighter part reads as room to grow.
 const BANDS: Band[] = [
-  { key: 'NETWORK', title: 'Network', range: 'Score 30+', tone: 'network', parts: ['SCI', 'POTENTIAL'] },
-  { key: 'WAITLIST', title: 'Waitlist', range: 'Score 10–29', tone: 'waitlist', parts: ['WAITLIST'] },
-  { key: 'REPOSITORY', title: 'Repository', range: 'Under 10', tone: 'repository', parts: ['REPOSITORY'] },
+  { key: 'NETWORK', title: 'Network', range: '30%+ match', tone: 'network', parts: ['SCI', 'POTENTIAL'] },
+  { key: 'WAITLIST', title: 'Waitlist', range: '10–29% match', tone: 'waitlist', parts: ['WAITLIST'] },
+  { key: 'REPOSITORY', title: 'Repository', range: 'Below 10% or unscored', tone: 'repository', parts: ['REPOSITORY'] },
 ];
 
 const fills = (p: SciColors): Record<BandPart['key'], string> => ({

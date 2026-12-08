@@ -15,7 +15,7 @@ export function inviteProblem(error: unknown): InviteProblem {
   const plain = (message: string, restart = false) => ({ message, restart });
   if (error instanceof ApiError) {
     if (error.status === 413) return plain('That is too many people at once. Pick fewer and try again.');
-    if (error.status === 409) return plain('Something went wrong sending that. Please try again.', true);
+    if (error.status === 409) return plain('Select your contacts again to create new invitation links.', true);
     if (error.status === 400 || error.status === 404) return plain("Some of the people you picked can't be invited. Try different ones.", true);
     if (error.status === 403) return plain("You can't invite people for this business.");
   }
@@ -52,7 +52,7 @@ export function inviteMessage(url: string): string {
 
 // How an invitation's state reads to the member who sent it.
 export const INVITE_STATUS_LABEL: Record<InvitationStatus, string> = {
-  APPROVED: 'Sent',
+  APPROVED: 'Link ready',
   OPENED: 'Opened',
   ACCEPTED: 'Accepted',
   EXPIRED: 'Expired',

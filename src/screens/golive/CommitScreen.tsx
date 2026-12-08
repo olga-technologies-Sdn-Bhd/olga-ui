@@ -81,7 +81,7 @@ export function CommitScreen({ route, navigation }: Props) {
       if (e instanceof ApiError && e.code === 'COMMIT_LIMIT_REACHED') setQuota((q) => (q ? { ...q, used: q.limit, remaining: 0 } : q));
       // A failed send that reached the server won't be replayed: next try is a new Commit.
       if (e instanceof ApiError && e.status > 0) sendKey.current = newIdempotencyKey();
-      setError(commitErrorMessage(e, "Couldn't send your Commit"));
+      setError(commitErrorMessage(e, "Couldn't send your meeting request"));
     } finally {
       setSending(false);
     }
@@ -90,8 +90,6 @@ export function CommitScreen({ route, navigation }: Props) {
   const limit = quota?.limit ?? 5;
   const remaining = quota?.remaining;
   const noneLeft = remaining === 0;
-  const sendLabel =
-    remaining === undefined ? 'Send Commit' : noneLeft ? 'No Commits left in this room' : `Send Commit · ${remaining} of ${limit} left in this room`;
 
   return (
     <Screen>
@@ -103,7 +101,7 @@ export function CommitScreen({ route, navigation }: Props) {
       </View>
       <View>
         <Text style={styles.h2}>Commit</Text>
-        <Text style={styles.sub}>Not a connection request. A commitment to a short meeting, here, while you're both in the room.</Text>
+        <Text style={styles.sub}>Suggest a time and place to meet at this event.</Text>
       </View>
 
       {card ? (
@@ -119,8 +117,8 @@ export function CommitScreen({ route, navigation }: Props) {
         <View style={styles.consequence}>
           <Text style={styles.h3}>Commit sent</Text>
           <Text style={styles.consequenceText}>
-            If they accept, you both see names at once. If not, nothing happens and you're never told.
-            {activeEvent ? ' It disappears when the room closes.' : ''}
+            If they accept, you’ll both see each other’s names.
+            {activeEvent ? ' Unanswered requests expire when the event ends.' : ''}
           </Text>
         </View>
       ) : (
@@ -142,9 +140,9 @@ export function CommitScreen({ route, navigation }: Props) {
 
           <View style={styles.consequence}>
             <Text style={styles.consequenceText}>
-              They see your role, what you're looking for and this plan. Not your name. If they <Text style={styles.bold}>accept</Text>, you
-              both see names at once. If not, nothing happens and you're never told.
-              {activeEvent ? ' The request disappears when the room closes.' : ''}
+              They’ll see your role, what you’re looking for, and your meeting plan.
+              Your name is shared only if they <Text style={styles.bold}>accept</Text>.
+              {activeEvent ? ' Unanswered requests expire when the event ends.' : ''}
             </Text>
           </View>
         </>
@@ -156,15 +154,18 @@ export function CommitScreen({ route, navigation }: Props) {
       )}
 
       {sent ? (
-        <Button label="Back to relevant people" variant="secondary" onPress={() => navigation.goBack()} />
+        <Button label="Back to matches" variant="secondary" onPress={() => navigation.goBack()} />
       ) : (
-        <Button
-          label={sendLabel}
-          variant="charcoal"
-          loading={sending}
-          disabled={!card || !eventId || noneLeft}
-          onPress={send}
-        />
+        <>
+          {remaining !== undefined && <Text style={styles.sub}>{remaining} of {limit} meeting requests left</Text>}
+          <Button
+            label="Send request"
+            variant="charcoal"
+            loading={sending}
+            disabled={!card || !eventId || noneLeft}
+            onPress={send}
+          />
+        </>
       )}
       <ReportMemberSheet visible={reporting} onClose={() => setReporting(false)} target={{ memberId }} who={card?.profile?.headline} />
     </Screen>

@@ -63,8 +63,8 @@ export function FiltersScreen({ navigation }: Props) {
   return (
     <Screen>
       <View style={styles.header}>
-        <Text style={styles.h2}>Your filter</Text>
-        <Button label="Done" small onPress={handleDone} />
+        <Text style={styles.h2}>Match filters</Text>
+        <Button label="Save filters" small onPress={handleDone} />
       </View>
 
       <Text style={styles.sectionTitle}>What you're looking for</Text>
@@ -80,8 +80,8 @@ export function FiltersScreen({ navigation }: Props) {
       />
       <Text style={styles.hint}>
         {canEditIntent
-          ? 'You can change this once while live. This will find you new relevant people.'
-          : "You've changed this once in this session. It opens again next time you Go Live."}
+          ? 'You can change this once per Go Live session. Saving starts a new search.'
+          : 'You’ve already changed this for this session. You can edit it next time you Go Live.'}
       </Text>
 
       <View style={styles.divider} />
@@ -128,7 +128,7 @@ export function FiltersScreen({ navigation }: Props) {
         <View style={styles.toggleRow}>
           <View style={styles.flex}>
             <Text style={styles.h3}>Allow requests below {minMatch}%</Text>
-            <Text style={styles.hint}>When off, only people above your minimum can send a Commit.</Text>
+            <Text style={styles.hint}>When off, only members who meet your minimum match can send requests.</Text>
           </View>
           <ToggleSwitch on={allowNearMatches} onToggle={() => setAllowNearMatches((v) => !v)} />
         </View>

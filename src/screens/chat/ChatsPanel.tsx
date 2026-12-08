@@ -192,7 +192,7 @@ export function ChatsPanel() {
       {items?.length === 0 && chat.peers.length === 0 && (
         <View style={styles.empty}>
           <Text style={styles.emptyTitle}>No chats yet</Text>
-          <Text style={styles.sub}>When a Commit is accepted, your chat opens here.</Text>
+          <Text style={styles.sub}>Your chats appear here after a request is accepted.</Text>
         </View>
       )}
 

@@ -94,7 +94,7 @@ export function OfferWantScreen({ navigation, route }: Props) {
     } catch (e) {
       const line = safeLogLine('Preview primary intent', e);
       if (line) console.warn(line);
-      showDialog("Couldn't preview that", previewProblem(e), undefined, { icon: CircleAlert, tone: 'danger' });
+      showDialog("Couldn't preview your details", previewProblem(e), undefined, { icon: CircleAlert, tone: 'danger' });
     } finally {
       setBusy(null);
     }
@@ -124,7 +124,7 @@ export function OfferWantScreen({ navigation, route }: Props) {
       if (e instanceof ApiError && e.status === 409) attempt.current = null;
       const line = safeLogLine('Save primary intent', e);
       if (line) console.warn(line);
-      showDialog("Couldn't save that", intentProblem(e), undefined, { icon: CircleAlert, tone: 'danger' });
+      showDialog("Couldn't save your details", intentProblem(e), undefined, { icon: CircleAlert, tone: 'danger' });
     } finally {
       setBusy(null);
     }
@@ -134,12 +134,12 @@ export function OfferWantScreen({ navigation, route }: Props) {
 
   return (
     <Screen>
-      <BackHeader onBack={() => navigation.goBack()} title="Offer and want" />
+      <BackHeader onBack={() => navigation.goBack()} title="Your goals" />
       {loading ? (
         <Text style={styles.sub}>Loading…</Text>
       ) : (
         <>
-          <Text style={styles.lead}>Tell Ol-ga what your business offers and what it wants, then add a few tags. Plain words are best.</Text>
+          <Text style={styles.lead}>Describe what you offer and what you’re looking for. Add tags to help Ol-ga find relevant matches.</Text>
           <Text style={styles.label}>What you offer</Text>
           <TextInput
             value={offer}
@@ -151,7 +151,7 @@ export function OfferWantScreen({ navigation, route }: Props) {
             multiline
             accessibilityLabel="What you offer"
           />
-          <Text style={styles.label}>What you want</Text>
+          <Text style={styles.label}>What you’re looking for</Text>
           <TextInput
             value={want}
             onChangeText={changeWant}
@@ -160,7 +160,7 @@ export function OfferWantScreen({ navigation, route }: Props) {
             style={styles.input}
             maxLength={INTENT_TEXT_MAX}
             multiline
-            accessibilityLabel="What you want"
+            accessibilityLabel="What you’re looking for"
           />
           <Text style={styles.label}>Tags</Text>
           <View style={styles.tags}>
@@ -169,9 +169,9 @@ export function OfferWantScreen({ navigation, route }: Props) {
             ))}
           </View>
           {tags.length < MAX_TAGS && <TagInput placeholder="e.g. Manufacturing" onAdd={(t) => changeTags([...tags, t])} />}
-          <Text style={styles.note}>Add at least one tag. Changing your tags is limited to once every 24 hours; rewording is fine.</Text>
+          <Text style={styles.note}>Add at least one tag. You can change your tags once every 24 hours. You can edit the wording without changing the tags.</Text>
 
-          {!preview && <Button label="Preview" loading={busy === 'preview'} disabled={!ready} onPress={runPreview} style={styles.action} />}
+          {!preview && <Button label="Preview details" loading={busy === 'preview'} disabled={!ready} onPress={runPreview} style={styles.action} />}
 
           {preview && (
             <>
@@ -179,7 +179,7 @@ export function OfferWantScreen({ navigation, route }: Props) {
                 <Text style={styles.title}>This is what Ol-ga will use</Text>
                 <Text style={styles.body}>{preview.preview_text}</Text>
               </Card>
-              <Button label="Save" loading={busy === 'save'} onPress={save} />
+              <Button label="Save changes" loading={busy === 'save'} onPress={save} />
               <Button label="Edit" variant="secondary" onPress={() => setPreview(null)} />
             </>
           )}

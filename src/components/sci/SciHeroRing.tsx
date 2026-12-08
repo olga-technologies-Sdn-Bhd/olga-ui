@@ -75,7 +75,7 @@ export function SciHeroRing({ count, monthChange, potential, goal, recalculating
     <View style={styles.card}>
       <View style={styles.top}>
         <Text style={styles.title} numberOfLines={1}>
-          Social Capital Index
+          Social Capital Index (SCI)
         </Text>
         <Pressable
           onPress={onBusiness}
@@ -96,7 +96,7 @@ export function SciHeroRing({ count, monthChange, potential, goal, recalculating
           <Text style={styles.count} numberOfLines={1} adjustsFontSizeToFit>
             {shownCount === null ? '–' : formatCount(shownCount)}
           </Text>
-          <Text style={styles.countLabel}>People in your index</Text>
+          <Text style={styles.countLabel}>Qualifying connections</Text>
           {recalculating ? (
             <Text style={styles.note}>{stillUpdating ? 'Still updating your scores.' : 'Updating your scores…'}</Text>
           ) : !!monthChange && monthChange > 0 ? (

@@ -9,6 +9,7 @@ type Variant = 'primary' | 'secondary' | 'ghost' | 'charcoal' | 'danger';
 
 type Props = {
   label: string;
+  accessibilityLabel?: string;
   onPress?: () => void;
   variant?: Variant;
   loading?: boolean;
@@ -22,7 +23,7 @@ type Props = {
   labelColor?: string;
 };
 
-export function Button({ label, onPress, variant = 'primary', loading, disabled, small, style, onDark, labelColor }: Props) {
+export function Button({ label, accessibilityLabel = label, onPress, variant = 'primary', loading, disabled, small, style, onDark, labelColor }: Props) {
   const { colors } = useTheme();
   const styles = useMemo(
     () =>
@@ -65,6 +66,9 @@ export function Button({ label, onPress, variant = 'primary', loading, disabled,
     <Pressable
       onPress={onPress}
       disabled={disabled || loading}
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
+      accessibilityState={{ disabled: Boolean(disabled || loading), busy: Boolean(loading) }}
       style={({ pressed }) => [
         styles.base,
         variant === 'primary' && styles.primary,

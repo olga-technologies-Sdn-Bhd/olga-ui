@@ -174,7 +174,7 @@ export function SciScreen({ navigation, route }: Props) {
       <RevealProvider scrollY={scrollY}>
         <Animated.View style={[styles.titleBlock, titleFade]}>
           <Text style={styles.heading}>Your network</Text>
-          <Text style={styles.lead}>A private view of how your real-world relationships are evolving.</Text>
+          <Text style={styles.lead}>See how your connections match what you’re looking for.</Text>
         </Animated.View>
 
         {!summary && !looked && <SciPageSkeleton />}
@@ -216,7 +216,7 @@ export function SciScreen({ navigation, route }: Props) {
         {!empty && summary && (
           <Reveal>
             <Card>
-              <SectionHead title="Where everyone sits" hint="How well the people you know fit your business" styles={styles} />
+              <SectionHead title="Contacts by match score" hint="SCI counts connections with a match score of 30% or higher." styles={styles} />
               <View style={styles.gap}>
                 <SciBandBar parts={bandParts(summary)} selected={null} onSelect={(b) => b && openPeople(b)} hideTrack asLinks />
               </View>
@@ -350,7 +350,7 @@ export function SciScreen({ navigation, route }: Props) {
                   <Briefcase size={18} color={colors.text} strokeWidth={1.8} />
                 </View>
                 <View style={styles.rowText}>
-                  <Text style={styles.reachName}>{business ? 'What you offer and want' : 'Add your business'}</Text>
+                  <Text style={styles.reachName}>{business ? 'Your goals' : 'Add your business'}</Text>
                   <Text style={styles.sub} numberOfLines={1}>
                     {business ? `${business.name} · scores follow what you say here` : 'Scores are worked out against it'}
                   </Text>

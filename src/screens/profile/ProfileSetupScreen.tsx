@@ -152,13 +152,13 @@ export function ProfileSetupScreen({ navigation }: Props) {
       {step === 'headline' && (
         <>
           <ChatComposer placeholder="Your role and what you work on" onSubmit={answerHeadline} />
-          {currentHeadline && <Button label="Keep my work" variant="ghost" small onPress={() => answerHeadline(currentHeadline)} />}
+          {currentHeadline && <Button label="Keep my current role" variant="ghost" small onPress={() => answerHeadline(currentHeadline)} />}
         </>
       )}
       {step === 'summary' && (
         <>
           <ChatComposer placeholder="What you do and who you help" onSubmit={answerSummary} />
-          {currentSummary && <Button label="Keep About you" variant="ghost" small onPress={() => answerSummary(currentSummary)} />}
+          {currentSummary && <Button label="Keep my introduction" variant="ghost" small onPress={() => answerSummary(currentSummary)} />}
         </>
       )}
       {step === 'saving' && <Text style={styles.sub}>Updating your introduction…</Text>}

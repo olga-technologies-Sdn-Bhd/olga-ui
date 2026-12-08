@@ -72,7 +72,7 @@ export function DiscoveryScreen({ navigation }: Props) {
       </Text>
       {failed ? (
         <Card>
-          <Text style={styles.body}>Couldn't load this right now.</Text>
+          <Text style={styles.body}>Couldn't load your discovery settings.</Text>
           <Button label="Try again" variant="secondary" small onPress={load} style={styles.action} />
         </Card>
       ) : !setting ? (
@@ -81,7 +81,7 @@ export function DiscoveryScreen({ navigation }: Props) {
         <Card>
           <View style={styles.row}>
             <View style={styles.rowText}>
-              <Text style={styles.label}>By my phone number</Text>
+              <Text style={styles.label}>Find me by phone number</Text>
               <Text style={styles.sub}>People who have your number saved</Text>
             </View>
             <ToggleSwitch on={setting.find_by_phone} onToggle={() => change({ find_by_phone: !setting.find_by_phone })} label="Find me by phone number" />
@@ -89,7 +89,7 @@ export function DiscoveryScreen({ navigation }: Props) {
           <View style={styles.divider} />
           <View style={styles.row}>
             <View style={styles.rowText}>
-              <Text style={styles.label}>By my email</Text>
+              <Text style={styles.label}>Find me by email</Text>
               <Text style={styles.sub}>People who have your email saved</Text>
             </View>
             <ToggleSwitch on={setting.find_by_email} onToggle={() => change({ find_by_email: !setting.find_by_email })} label="Find me by email" />

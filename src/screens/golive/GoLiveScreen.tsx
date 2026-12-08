@@ -80,7 +80,7 @@ const CONSENT_PROMPTS: Record<ConsentPurpose, { title: string; body: string }> =
   },
 };
 
-const CHECK_IN_NOTE = 'Check in at the badge desk to appear to relevant people.';
+const CHECK_IN_NOTE = 'Check in at the venue to appear in event matches.';
 
 const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
@@ -209,7 +209,7 @@ export function GoLiveScreen({ navigation }: Props) {
       lastError instanceof MatchingError
         ? MATCHING_MESSAGES[lastError.reason]
         : lastError instanceof ApiError && lastError.status > 0
-          ? `You're live, but matching failed (${lastError.status}).`
+          ? "You're live, but we couldn't load matches."
           : "You're live, but we couldn't reach matching."
     );
   }, [runMatching]);
@@ -267,7 +267,7 @@ export function GoLiveScreen({ navigation }: Props) {
               ? "Go Live isn't available right now. Please try again later."
               : "Matching isn't available right now. Please try again later."
             : e instanceof ApiError && e.status > 0
-              ? `Couldn't save your consent (${e.status})`
+              ? "Couldn't save your choice. Try again."
               : "Couldn't connect. Try again."
         );
         return;
@@ -310,7 +310,7 @@ export function GoLiveScreen({ navigation }: Props) {
       await stopLive();
       setMatchingFailed(false);
     } catch (e) {
-      setError(e instanceof ApiError && e.status > 0 ? `Couldn't end Go Live (${e.status})` : "Couldn't connect. Try again.");
+      setError(e instanceof ApiError && e.status > 0 ? "Couldn't end your Go Live session. Try again." : "Couldn't connect. Try again.");
     } finally {
       setStopping(false);
     }
@@ -368,11 +368,11 @@ export function GoLiveScreen({ navigation }: Props) {
   if (!room) {
     return (
       <Screen renderHeader={top(plainTitle)}>
-        <Text style={styles.h2}>Not in a room yet</Text>
-        <GoLiveDisc locked label="GO LIVE" caption="OPENS AT CHECK-IN" fill={disc.fill} textColor={disc.text} />
+        <Text style={styles.h2}>Find an event</Text>
+        <GoLiveDisc locked label="GO LIVE" caption="REGISTER FIRST" fill={disc.fill} textColor={disc.text} />
         <Text style={styles.lead}>Nobody can see you.</Text>
         <Card>
-          <Text style={styles.sub}>Register for an event. Go Live opens when you check in at the badge desk.</Text>
+          <Text style={styles.sub}>Register for an event to use Go Live there.</Text>
           <Button label="Find an event" variant="secondary" small style={styles.cardButton} onPress={() => navigation.getParent()?.navigate('EventsTab', { screen: 'Events' })} />
         </Card>
         <FilterSummary title="Who you'll see" intent={intentText} filters={filters} onChange={openFilter} />
@@ -384,15 +384,15 @@ export function GoLiveScreen({ navigation }: Props) {
   if (beforeRoom && !isLive) {
     return (
       <Screen renderHeader={top(plainTitle)}>
-        <Text style={styles.h2}>Not in a room yet</Text>
-        <GoLiveDisc locked label="GO LIVE" caption="OPENS AT CHECK-IN" fill={disc.fill} textColor={disc.text} />
+        <Text style={styles.h2}>Your event hasn’t started</Text>
+        <GoLiveDisc locked label="GO LIVE" caption="OPENS AT START" fill={disc.fill} textColor={disc.text} />
         <Text style={styles.lead}>Nobody can see you.</Text>
         <Pressable onPress={canPick ? () => setPickerOpen(true) : undefined} disabled={!canPick} accessibilityRole={canPick ? 'button' : undefined}>
           <Card style={styles.roomCard}>
             <DateBlock iso={room.starts_at} size="sm" />
             <View style={styles.flex}>
               <Text style={styles.h3}>{room.name}</Text>
-              <Text style={styles.sub}>Go Live opens when you check in at the badge desk.</Text>
+              <Text style={styles.sub}>Go Live opens when this event starts.</Text>
             </View>
             {canPick && <ChevronDown size={18} color={colors.muted} />}
           </Card>
@@ -451,7 +451,7 @@ export function GoLiveScreen({ navigation }: Props) {
       {phase === 'idle' && (
         <>
           <Text style={styles.lead}>Press and hold to Go Live</Text>
-          <Text style={styles.center}>The most relevant people in this room appear, and only they can see you. Nobody else.</Text>
+          <Text style={styles.center}>Go Live to find matches and appear in their results at this event.</Text>
         </>
       )}
       {phase === 'searching' && <Text style={styles.searching}>Finding the most relevant people…</Text>}
@@ -459,7 +459,7 @@ export function GoLiveScreen({ navigation }: Props) {
         <Pressable
           onPress={openMatches}
           accessibilityRole="button"
-          accessibilityLabel={`Relevant people found. ${count} great ${count === 1 ? 'connection' : 'connections'}. Open the list`}
+          accessibilityLabel={`${count} ${count === 1 ? 'match' : 'matches'} found. View matches.`}
           style={({ pressed }) => [styles.found, pressed && styles.pressed]}
         >
           <View style={styles.foundAvatars}>
@@ -470,7 +470,7 @@ export function GoLiveScreen({ navigation }: Props) {
             ))}
           </View>
           <View style={styles.flex}>
-            <Text style={styles.h3}>Relevant people found</Text>
+            <Text style={styles.h3}>Matches found</Text>
             <Text style={styles.sub}>
               {Math.max(1, counted)} great {counted <= 1 ? 'connection' : 'connections'}
             </Text>
@@ -480,9 +480,9 @@ export function GoLiveScreen({ navigation }: Props) {
       )}
       {phase === 'empty' && (
         <>
-          <Text style={styles.lead}>Relevant people will appear here</Text>
-          <Text style={styles.center}>Widen your filter to meet more of the room.</Text>
-          <Button label="Widen my filter" variant="secondary" small style={styles.widen} onPress={openFilter} />
+          <Text style={styles.lead}>No matches right now</Text>
+          <Text style={styles.center}>Adjust your filters to see more people.</Text>
+          <Button label="Adjust filters" variant="secondary" small style={styles.widen} onPress={openFilter} />
         </>
       )}
       {awaitingCheckIn && <Text style={styles.center}>{CHECK_IN_NOTE}</Text>}

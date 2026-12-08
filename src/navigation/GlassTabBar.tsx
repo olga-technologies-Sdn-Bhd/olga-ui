@@ -13,7 +13,7 @@ const PILL_INSET = 4;
 const BORDER = 1;
 const ICON_SIZE = 21;
 
-export type GlassTab = { icon: LucideIcon; label: string; strong?: boolean; dot?: boolean };
+export type GlassTab = { icon: LucideIcon; label: string; strong?: boolean; dot?: boolean; accessibilityLabel?: string };
 
 type Props = BottomTabBarProps & { tabs: Record<string, GlassTab>; hidden?: boolean };
 
@@ -135,7 +135,7 @@ function TabButton({
       onPressOut={() => Animated.spring(scale, { toValue: 1, speed: 20, bounciness: 8, useNativeDriver: true }).start()}
       accessibilityRole="tab"
       accessibilityState={{ selected: focused }}
-      accessibilityLabel={tab.label}
+      accessibilityLabel={tab.accessibilityLabel ?? tab.label}
       style={styles.tab}
     >
       <Animated.View style={[styles.tabInner, { transform: [{ scale }] }]}>
@@ -146,7 +146,7 @@ function TabButton({
           <Animated.View style={[styles.layer, { opacity: on }]}>
             <Icon size={ICON_SIZE} color={colors.accent} strokeWidth={2.2} />
           </Animated.View>
-          {tab.dot && <View style={styles.dot} accessibilityLabel={`${tab.label}: something is waiting`} />}
+          {tab.dot && <View style={styles.dot} importantForAccessibility="no" />}
         </View>
         <View>
           <Animated.Text style={[styles.label, { color: idle, opacity: off }]} numberOfLines={1}>

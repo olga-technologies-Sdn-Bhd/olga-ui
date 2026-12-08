@@ -39,11 +39,11 @@ export function expiresIn(iso: string, now = Date.now()) {
 // Every code in the contract's error table, in words. PROFILE_NOT_FOUND is
 // deliberately neutral: it can mean they blocked you.
 const COMMIT_ERRORS: Record<string, string> = {
-  COMMIT_LIMIT_REACHED: "You've used all 5 Commits in this room.",
-  COMMIT_ALREADY_SENT: "You've already sent this person a Commit.",
-  COMMIT_NOT_PENDING: 'This Commit has already been answered.',
-  COMMIT_EXPIRED: 'This Commit expired when the room closed.',
-  COMMIT_SENDER_NOT_LIVE: 'Go Live in this room to send a Commit.',
+  COMMIT_LIMIT_REACHED: "You’ve used all your meeting requests for this event.",
+  COMMIT_ALREADY_SENT: "You’ve already sent this person a request.",
+  COMMIT_NOT_PENDING: 'This request has already been answered.',
+  COMMIT_EXPIRED: 'This meeting request expired when the event closed.',
+  COMMIT_SENDER_NOT_LIVE: 'Go Live at this event to send a meeting request.',
   EVENT_REGISTRATION_REQUIRED: 'You both need to be signed up for this event.',
   EVENT_NOT_FOUND: 'This event is no longer available.',
   MEETING_SPOT_NOT_FOUND: "That spot isn't available any more. Pick another.",
@@ -52,14 +52,14 @@ const COMMIT_ERRORS: Record<string, string> = {
   CONNECTION_EXISTS: "You're already connected.",
   CONNECTION_NOTE_INVALID: 'Your note is too long.',
   IDEMPOTENCY_KEY_REUSED: 'Something went wrong. Please try again.',
-  CONNECTION_REQUEST_NOT_FOUND: 'This Commit is no longer available.',
+  CONNECTION_REQUEST_NOT_FOUND: 'This request is no longer available.',
 };
 
 export function commitErrorMessage(e: unknown, fallback: string) {
   if (e instanceof ApiError) {
     if (COMMIT_ERRORS[e.code]) return COMMIT_ERRORS[e.code];
     if (e.status === 0) return 'No connection. Check your internet and try again.';
-    return `${fallback} (${e.status})`;
+    return `${fallback}. Try again.`;
   }
   return fallback;
 }

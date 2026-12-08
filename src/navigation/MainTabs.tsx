@@ -60,7 +60,12 @@ function MainTabsContent() {
     HomeTab: { icon: House, label: 'Home' },
     GoLiveTab: { icon: Radio, label: 'Go Live', strong: isLive || available },
     EventsTab: { icon: Ticket, label: 'Events' },
-    ChatTab: { icon: MessageCircle, label: 'Chat', dot: invitations.length > 0 },
+    ChatTab: {
+      icon: MessageCircle,
+      label: 'Chat',
+      dot: invitations.length > 0,
+      accessibilityLabel: invitations.length === 1 ? 'Chat, 1 invitation' : invitations.length > 1 ? `Chat, ${invitations.length} invitations` : undefined,
+    },
   };
 
   return (

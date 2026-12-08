@@ -99,7 +99,7 @@ export function CheckInScanScreen({ navigation, route }: Props) {
     if (handled.current) return;
     const code = readCheckInCode(raw);
     if (!code) {
-      setHint('That isn’t an Ol-ga check-in code.');
+      setHint('Scan the Ol-ga check-in QR code at the venue.');
       return;
     }
     if (code.eventId !== eventId) {
@@ -130,7 +130,7 @@ export function CheckInScanScreen({ navigation, route }: Props) {
           </View>
           <Text style={styles.resultTitle}>{ok ? "You're checked in" : problem?.title}</Text>
           <Text style={styles.resultText}>
-            {ok ? `Welcome${event?.name ? ` to ${event.name}` : ''}. You can Go Live in the room whenever you're ready.` : problem?.body}
+            {ok ? (event?.name ? `Your attendance at ${event.name} is confirmed.` : 'Your attendance is confirmed.') : problem?.body}
           </Text>
         </View>
         <View style={styles.resultActions}>
@@ -177,15 +177,15 @@ export function CheckInScanScreen({ navigation, route }: Props) {
       </View>
 
       <View style={[styles.bottom, { paddingBottom: insets.bottom + 32 }]}>
-        <Text style={styles.title}>Check in{event?.name ? ` to ${event.name}` : ''}</Text>
-        {phase === 'asking' && <Text style={styles.text}>Asking for the camera…</Text>}
+        <Text style={styles.title}>Check in</Text>
+        {phase === 'asking' && <Text style={styles.text}>Waiting for camera access…</Text>}
         {phase === 'denied' && (
           <>
             <Text style={styles.text}>Ol-ga needs the camera to scan the check-in code. Allow it in Settings.</Text>
             <Button label="Open Settings" variant="secondary" onPress={() => Linking.openSettings()} style={styles.settings} />
           </>
         )}
-        {phase === 'scanning' && <Text style={styles.text}>{hint ?? 'Point your camera at the check-in code at the venue.'}</Text>}
+        {phase === 'scanning' && <Text style={styles.text}>{hint ?? 'Point your camera at the venue’s check-in QR code.'}</Text>}
         {phase === 'checking' && (
           <View style={styles.checking}>
             <ActivityIndicator color="#FFFFFF" />

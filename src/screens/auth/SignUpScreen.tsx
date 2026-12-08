@@ -5,7 +5,6 @@ import { ChatBubble } from '../../components/ChatBubble';
 import { Button } from '../../components/Button';
 import { ChatComposer } from '../../components/ChatComposer';
 import { OtpEntry } from '../../components/OtpEntry';
-import { Pill } from '../../components/Pill';
 import { Screen } from '../../components/Screen';
 import { SocialSignInButton } from '../../components/SocialSignInButton';
 import { warmUpApis } from '../../api/warmup';
@@ -318,20 +317,17 @@ export function SignUpScreen() {
     <Screen contentStyle={styles.noTabBar}>
       <View style={styles.topline}>
         <Text style={styles.logo}>Ol-ga</Text>
-        <Text style={styles.eyebrow}>Join the room</Text>
+        <Text style={styles.eyebrow}>Professional networking</Text>
       </View>
 
-      <Pill label="Made for real-world connections" tone="active" />
-      <Text style={styles.h1}>Meet people who matter most.</Text>
-      <Text style={styles.sub}>
-        The right conversations at every event, with the people who matter to you.
-      </Text>
+      <Text style={styles.h1}>Welcome to Ol-ga</Text>
+      <Text style={styles.sub}>Sign in or create an account.</Text>
 
       <View style={styles.chatStack}>
         {notice !== null && step === 'email' && <ChatBubble from="them" text={notice} />}
         <ChatBubble
           from="them"
-          text="Hi, I'm Ol-ga. It's lovely to have you here. What's your email? I'll send a one-time code to it. Already with us? The same email brings you right back in."
+          text="Enter your email to get a verification code."
         />
         {email !== '' && <ChatBubble from="me" text={email} />}
 
@@ -339,10 +335,10 @@ export function SignUpScreen() {
         {step === 'verifying' && slowVerify && (
           <ChatBubble from="them" text="Still with you. I'm just waking things up, which can take up to a minute…" />
         )}
-        {step === 'otp' && <ChatBubble from="them" text="I've sent a verification code to your email. Enter it here when it arrives." />}
+        {step === 'otp' && <ChatBubble from="them" text="Enter the code we sent to your email." />}
 
         {viaPhone && (
-          <ChatBubble from="them" text="Of course. What's your mobile number? Include the country code and I'll text you a code." />
+          <ChatBubble from="them" text="Enter your mobile number with the country code. We’ll text you a verification code." />
         )}
         {viaPhone && phoneShown !== '' && <ChatBubble from="me" text={phoneShown} />}
 
@@ -352,8 +348,8 @@ export function SignUpScreen() {
               from="them"
               text={
                 viaPhone
-                  ? "You're verified. One quick thing and I'll take you to the room."
-                  : "You're in. Two quick things and I'll take you to the room."
+                  ? "Your mobile number is verified. Let’s set up your profile."
+                  : "Let’s set up your profile."
               }
             />
             <ChatBubble from="them" text="What should I call you?" />
@@ -371,7 +367,7 @@ export function SignUpScreen() {
 
         {step === 'sendingCode' && <ChatBubble from="them" text="Sending your code…" />}
         {step === 'phoneOtp' && (
-          <ChatBubble from="them" text={`I've texted a ${PHONE_CODE_LENGTH}-digit code to ${phoneShown}. Enter it here when it arrives.`} />
+          <ChatBubble from="them" text={`Enter the ${PHONE_CODE_LENGTH}-digit code we sent to ${phoneShown}.`} />
         )}
       </View>
 
@@ -385,7 +381,7 @@ export function SignUpScreen() {
           </View>
           <SocialSignInButton provider="google" onPress={() => handleProvider('google')} />
           <SocialSignInButton provider="apple" onPress={() => handleProvider('apple')} />
-          <Button label="Continue with phone" variant="ghost" onPress={handleUsePhone} />
+          <Button label="Use mobile number" variant="ghost" onPress={handleUsePhone} />
           {/* Accepted before any account exists, whichever way they sign in. */}
           <Text style={styles.legal}>
             By continuing, you agree to Ol-ga's{' '}
@@ -400,7 +396,6 @@ export function SignUpScreen() {
           </Text>
         </>
       )}
-      {step === 'verifying' && <Text style={styles.sub}>Signing you in…</Text>}
       {step === 'otp' && (
         <OtpEntry
           codeLength={codeLength}
@@ -419,7 +414,6 @@ export function SignUpScreen() {
           </Text>
         </>
       )}
-      {step === 'sendingCode' && <Text style={styles.sub}>Sending your code…</Text>}
       {step === 'phoneOtp' && (
         <OtpEntry
           codeLength={PHONE_CODE_LENGTH}

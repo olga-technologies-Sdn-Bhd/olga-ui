@@ -116,9 +116,9 @@ export function EventDetailScreen({ route, navigation }: Props) {
       await register(eventId);
     } catch (e) {
       if (e instanceof ApiError && e.code === 'EVENT_NOT_FOUND') {
-        setError('This event was cancelled.');
+        setError('This event is no longer available.');
       } else {
-        setError(e instanceof ApiError && e.status > 0 ? `Couldn't register (${e.status})` : "Couldn't connect. Try again.");
+        setError(e instanceof ApiError && e.status > 0 ? "Couldn’t register. Try again." : "Couldn't connect. Try again.");
       }
       if (e instanceof ApiError) console.warn(`Event registration failed (${e.code}), correlation_id=${e.correlationId}`);
     } finally {
@@ -205,9 +205,10 @@ export function EventDetailScreen({ route, navigation }: Props) {
               placeholder="For example: distribution partners for our platform"
               placeholderTextColor={colors.muted}
             />
+            <Text style={styles.hint}>Applies to all events.</Text>
             <View style={styles.editorActions}>
               <Button label="Cancel" variant="ghost" small style={styles.flex} onPress={() => setEditing(false)} />
-              <Button label="Save" small style={styles.flex} onPress={saveIntent} disabled={!draft.trim()} />
+              <Button label="Save changes" small style={styles.flex} onPress={saveIntent} disabled={!draft.trim()} />
             </View>
           </View>
         ) : intentText.trim() ? (
@@ -225,11 +226,10 @@ export function EventDetailScreen({ route, navigation }: Props) {
             </View>
             <View style={styles.flex}>
               <Text style={styles.intentPrompt}>Add what you're looking for</Text>
-              <Text style={styles.goingSub}>Tell me who you'd like to meet, and I'll find them in the room.</Text>
+              <Text style={styles.goingSub}>Describe who you’d like to meet.</Text>
             </View>
           </Pressable>
         )}
-        <Text style={styles.hint}>This applies to every event for now. Changing it here changes it everywhere.</Text>
       </View>
 
       {error && <Text style={styles.error}>{error}</Text>}
@@ -242,19 +242,15 @@ export function EventDetailScreen({ route, navigation }: Props) {
             </View>
             <View style={styles.flex}>
               <Text style={styles.h3}>{checkedIn ? "You're checked in" : "You're registered"}</Text>
-              <Text style={styles.sub}>
-                {open
-                  ? "You stay private until you Go Live in the room."
-                  : "You stay private until you Go Live. It opens on the day, once you check in at the venue."}
-              </Text>
+              <Text style={styles.sub}>You stay private until you Go Live at this event.</Text>
               {awaitingCheckIn && (
-                <Text style={styles.sub}>Check in at the venue to appear to relevant people.</Text>
+                <Text style={styles.sub}>Check in to appear in event matches.</Text>
               )}
             </View>
           </View>
           {!checkedIn && checkInState === 'open' && (
             <Button
-              label="Check in"
+              label="Scan QR code"
               variant={open && event.live_mode_enabled ? 'secondary' : 'primary'}
               onPress={() => navigation.navigate('CheckInScan', { eventId })}
             />
@@ -265,7 +261,7 @@ export function EventDetailScreen({ route, navigation }: Props) {
           {open && event.live_mode_enabled && <Button label="Go Live" variant="charcoal" onPress={handleGoLive} />}
         </>
       ) : (
-        <Button label="Register for this event" onPress={handleRegister} loading={registering} />
+        <Button label="Register" onPress={handleRegister} loading={registering} />
       )}
     </Screen>
   );
