@@ -1,6 +1,6 @@
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useFocusEffect } from '@react-navigation/native';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { Check, ChevronRight, Plus, Users } from 'lucide-react-native';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { ApiError } from '../../api/client';
@@ -16,7 +16,7 @@ import { usePrefs } from '../../context/PrefsContext';
 import { EventsStackParamList } from '../../navigation/types';
 import { radius, ThemeColors } from '../../theme/colors';
 import { useTheme } from '../../theme/ThemeContext';
-import { fonts, semibold } from '../../theme/typography';
+import { fonts, semibold, typeSize } from '../../theme/typography';
 import { isEventLive } from './EventsScreen';
 
 type Props = NativeStackScreenProps<EventsStackParamList, 'EventDetail'>;
@@ -35,7 +35,7 @@ function longDate(iso: string) {
 export function EventDetailScreen({ route, navigation }: Props) {
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
-  const { getEvent, isGone, register, refresh, refreshIfStale } = useEvents();
+  const { getEvent, isGone, error: eventsError, register, refresh, refreshIfStale } = useEvents();
   const { setActiveEvent, intentText, setIntentText } = useLive();
   // Always the latest server data (admins can edit name, times, venue).
   const { eventId } = route.params;
@@ -80,16 +80,14 @@ export function EventDetailScreen({ route, navigation }: Props) {
     }, [refreshIfStale])
   );
 
-  // Cancelled or unpublished by an admin: the notice comes from EventsContext.
-  useEffect(() => {
-    if (gone && navigation.canGoBack()) navigation.goBack();
-  }, [gone, navigation]);
-
-  if (!event) {
+  if (gone || !event) {
     return (
       <Screen>
         <BackHeader onBack={() => navigation.goBack()} />
-        <Text style={styles.sub}>{gone ? 'This event was cancelled.' : 'Loading event…'}</Text>
+        <Text style={styles.sub} accessibilityLiveRegion="polite">
+          {gone ? 'This event is no longer available.' : eventsError ? "Couldn't load this event." : 'Loading event…'}
+        </Text>
+        {!gone && eventsError && <Button label="Try again" onPress={refresh} />}
       </Screen>
     );
   }
@@ -118,7 +116,7 @@ export function EventDetailScreen({ route, navigation }: Props) {
       if (e instanceof ApiError && e.code === 'EVENT_NOT_FOUND') {
         setError('This event is no longer available.');
       } else {
-        setError(e instanceof ApiError && e.status > 0 ? "Couldn’t register. Try again." : "Couldn't connect. Try again.");
+        setError("We couldn’t confirm your registration. Try again.");
       }
       if (e instanceof ApiError) console.warn(`Event registration failed (${e.code}), correlation_id=${e.correlationId}`);
     } finally {
@@ -142,6 +140,10 @@ export function EventDetailScreen({ route, navigation }: Props) {
     setEditing(false);
   }
 
+  const scanAvailable = registered && !checkedIn && checkInState === 'open';
+  const liveAvailable = registered && open && event.live_mode_enabled;
+  const prioritizeScan = scanAvailable && (awaitingCheckIn || !liveAvailable);
+
   return (
     <Screen onRefresh={refresh} style={styles.page}>
       <BackHeader onBack={() => navigation.goBack()} />
@@ -154,7 +156,33 @@ export function EventDetailScreen({ route, navigation }: Props) {
         </View>
       </View>
 
-      {/* One row for attendance: the count, and the way in to who's going. */}
+      <View style={styles.eventActions}>
+        {eventsError && <Text style={styles.sub} accessibilityLiveRegion="polite">{eventsError}</Text>}
+        {registered && (
+          <View style={styles.signedUp}>
+            <View style={styles.check}>
+              <Check size={16} color={colors.positive} strokeWidth={3} />
+            </View>
+            <View style={styles.flex}>
+              <Text style={styles.h3}>{checkedIn ? "You're checked in" : "You're registered"}</Text>
+              {awaitingCheckIn && <Text style={styles.sub}>Check in to appear in event matches.</Text>}
+              {liveAvailable && !awaitingCheckIn && <Text style={styles.sub}>Go Live to appear in matches at this event.</Text>}
+              {!checkedIn && checkInState === 'before' && (
+                <Text style={styles.sub}>Check-in opens {opensAt}. Scan the code at the venue.</Text>
+              )}
+            </View>
+          </View>
+        )}
+        {!registered && <Button label="Register" onPress={handleRegister} loading={registering} />}
+        {prioritizeScan && <Button label="Scan QR code" onPress={() => navigation.navigate('CheckInScan', { eventId })} />}
+        {liveAvailable && <Button label="Go Live" variant={prioritizeScan ? 'secondary' : 'primary'} onPress={handleGoLive} />}
+        {scanAvailable && !prioritizeScan && (
+          <Button label="Scan QR code" variant="secondary" onPress={() => navigation.navigate('CheckInScan', { eventId })} />
+        )}
+        {error && <Text style={styles.error} accessibilityLiveRegion="polite">{error}</Text>}
+      </View>
+
+      {/* Attendee information sits below the member's next action. */}
       <Pressable
         onPress={() => navigation.navigate('WhosGoing', { eventId })}
         accessibilityRole="button"
@@ -231,38 +259,6 @@ export function EventDetailScreen({ route, navigation }: Props) {
           </Pressable>
         )}
       </View>
-
-      {error && <Text style={styles.error}>{error}</Text>}
-
-      {registered ? (
-        <>
-          <View style={styles.signedUp}>
-            <View style={styles.check}>
-              <Check size={16} color={colors.positive} strokeWidth={3} />
-            </View>
-            <View style={styles.flex}>
-              <Text style={styles.h3}>{checkedIn ? "You're checked in" : "You're registered"}</Text>
-              <Text style={styles.sub}>You stay private until you Go Live at this event.</Text>
-              {awaitingCheckIn && (
-                <Text style={styles.sub}>Check in to appear in event matches.</Text>
-              )}
-            </View>
-          </View>
-          {!checkedIn && checkInState === 'open' && (
-            <Button
-              label="Scan QR code"
-              variant={open && event.live_mode_enabled ? 'secondary' : 'primary'}
-              onPress={() => navigation.navigate('CheckInScan', { eventId })}
-            />
-          )}
-          {!checkedIn && checkInState === 'before' && (
-            <Text style={styles.hint}>Check-in opens {opensAt}, 2 hours before the start. Scan the code at the venue.</Text>
-          )}
-          {open && event.live_mode_enabled && <Button label="Go Live" variant="charcoal" onPress={handleGoLive} />}
-        </>
-      ) : (
-        <Button label="Register" onPress={handleRegister} loading={registering} />
-      )}
     </Screen>
   );
 }
@@ -274,11 +270,11 @@ const makeStyles = (colors: ThemeColors) =>
     pressed: { opacity: 0.7 },
     titleRow: { flexDirection: 'row', alignItems: 'center', gap: 14 },
     space: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-    h2: { fontFamily: fonts.headingExtraBold, fontSize: 21, lineHeight: 26, fontWeight: semibold, color: colors.text },
+    h2: { fontFamily: fonts.headingExtraBold, fontSize: typeSize.title, lineHeight: 34, fontWeight: semibold, color: colors.text },
     h3: { fontFamily: fonts.headingBold, fontSize: 14, fontWeight: semibold, color: colors.text },
-    sub: { fontSize: 12, lineHeight: 17, color: colors.muted, marginTop: 2 },
+    sub: { fontSize: typeSize.supporting, lineHeight: 21, color: colors.muted, marginTop: 2 },
     section: { gap: 8, marginTop: 8 },
-    sectionTitle: { fontFamily: fonts.bodyBold, fontSize: 15, fontWeight: semibold, color: colors.text },
+    sectionTitle: { fontFamily: fonts.bodyBold, fontSize: typeSize.section, fontWeight: semibold, color: colors.text },
     link: { fontFamily: fonts.bodyBold, fontSize: 13, fontWeight: semibold, color: colors.text, textDecorationLine: 'underline' },
     // Attendance: a full-width row between hairlines.
     going: {
@@ -332,8 +328,9 @@ const makeStyles = (colors: ThemeColors) =>
     },
     plus: { width: 34, height: 34, borderRadius: 17, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center' },
     intentPrompt: { fontFamily: fonts.bodyBold, fontSize: 15, fontWeight: semibold, color: colors.text },
-    hint: { fontSize: 11, color: colors.muted },
-    error: { color: colors.danger, fontSize: 12 },
+    hint: { fontSize: typeSize.supporting, color: colors.muted },
+    error: { color: colors.danger, fontSize: typeSize.supporting },
+    eventActions: { backgroundColor: colors.bg, borderRadius: 14, padding: 14, gap: 10 },
     signedUp: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, marginTop: 8 },
     check: {
       width: 30,

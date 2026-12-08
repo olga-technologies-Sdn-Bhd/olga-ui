@@ -7,17 +7,22 @@ import { inviteTokenFromLink } from '../sci/inviteLink';
 // reads it. It is cleared once accepted or found to be no good.
 
 let pending: string | null = null;
-let opener: (() => void) | null = null;
+let linkRevision = 0;
+let openedRevision = 0;
+let opener: ((revision: number) => boolean) | null = null;
 
-function flush() {
-  if (pending && opener) opener();
+export function flushInviteLinks() {
+  if (!pending || !opener || openedRevision === linkRevision) return;
+  const revision = linkRevision;
+  if (opener(revision)) openedRevision = revision;
 }
 
 function capture(url: string | null | undefined) {
   const token = inviteTokenFromLink(url);
-  if (!token) return;
+  if (!token || token === pending) return;
   pending = token;
-  flush();
+  linkRevision++;
+  flushInviteLinks();
 }
 
 let started = false;
@@ -26,22 +31,24 @@ let started = false;
 export function startInviteLinks() {
   if (started) return;
   started = true;
+  const initialRevision = linkRevision;
   Linking.getInitialURL()
-    .then(capture)
+    .then((url) => { if (linkRevision === initialRevision) capture(url); })
     .catch(() => {});
   Linking.addEventListener('url', ({ url }) => capture(url));
 }
 
-export function heldInviteToken(): string | null {
-  return pending;
+export function heldInviteToken(revision: number): string | null {
+  return revision === linkRevision ? pending : null;
 }
 
-export function clearInviteToken() {
-  pending = null;
+export function clearInviteToken(token: string | null) {
+  if (pending === token) pending = null;
 }
 
 // The signed-in app says how to show the Accept screen (null when it goes away).
-export function setInviteOpener(open: (() => void) | null) {
+export function setInviteOpener(open: ((revision: number) => boolean) | null) {
   opener = open;
-  flush();
+  if (!open) openedRevision = 0;
+  flushInviteLinks();
 }

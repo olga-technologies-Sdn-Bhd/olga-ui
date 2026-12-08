@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, ViewStyle } from 'react-native';
 import { useTheme } from '../theme/ThemeContext';
-import { fonts, semibold } from '../theme/typography';
+import { fonts, semibold, touchTarget, typeSize } from '../theme/typography';
 
 // charcoal: Commit / Accept (the theme's main colour, with its own text colour).
 // danger: an action that can't be undone (Delete account).
@@ -28,14 +28,14 @@ export function Button({ label, accessibilityLabel = label, onPress, variant = '
   const styles = useMemo(
     () =>
       StyleSheet.create({
-        // Pill, per spec: buttons are pills, 44–48px tall.
+        // Action buttons have a larger target and a different shape from chips.
         base: {
-          borderRadius: 999,
+          borderRadius: 14,
           paddingVertical: 12,
           paddingHorizontal: 18,
           alignItems: 'center',
           justifyContent: 'center',
-          minHeight: 48,
+          minHeight: touchTarget,
         },
         primary: { backgroundColor: colors.brand },
         charcoal: { backgroundColor: colors.charcoal },
@@ -43,18 +43,18 @@ export function Button({ label, accessibilityLabel = label, onPress, variant = '
         secondary: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.line },
         ghost: { backgroundColor: 'transparent', borderWidth: 1, borderColor: colors.outline },
         ghostOnDark: { backgroundColor: 'rgba(255,255,255,0.12)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.5)' },
-        small: { paddingVertical: 10, paddingHorizontal: 14, minHeight: 44, borderRadius: 999 },
+        small: { paddingVertical: 10, paddingHorizontal: 14 },
         disabled: { opacity: 0.5 },
         // A gentle press-in, like iOS buttons.
         pressed: { opacity: 0.85, transform: [{ scale: 0.98 }] },
-        label: { fontFamily: fonts.bodyBold, fontWeight: semibold, fontSize: 14 },
+        label: { fontFamily: fonts.bodyBold, fontWeight: semibold, fontSize: typeSize.body, textAlign: 'center' },
         labelPrimary: { color: colors.onBrand },
         labelCharcoal: { color: colors.onCharcoal },
-        labelDanger: { color: colors.white },
+        labelDanger: { color: colors.onDanger },
         labelSecondary: { color: colors.text },
         labelGhost: { color: colors.brand },
         labelOnDark: { color: colors.white },
-        labelSmall: { fontSize: 12 },
+        labelSmall: { fontSize: typeSize.supporting },
       }),
     [colors]
   );
@@ -84,7 +84,7 @@ export function Button({ label, accessibilityLabel = label, onPress, variant = '
     >
       {loading ? (
         <ActivityIndicator
-          color={variant === 'primary' ? colors.onBrand : variant === 'charcoal' ? colors.onCharcoal : variant === 'danger' ? colors.white : colors.brand}
+          color={variant === 'primary' ? colors.onBrand : variant === 'charcoal' ? colors.onCharcoal : variant === 'danger' ? colors.onDanger : colors.brand}
         />
       ) : (
         <Text

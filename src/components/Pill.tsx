@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useTheme } from '../theme/ThemeContext';
-import { fonts, semibold } from '../theme/typography';
+import { fonts, semibold, touchTarget, typeSize } from '../theme/typography';
 
 type Tone = 'default' | 'active' | 'soft' | 'positive' | 'white';
 
@@ -34,7 +34,8 @@ export function Pill({ label, tone = 'default', onPress }: Props) {
         positive: { backgroundColor: colors.positiveSoft, borderColor: colors.positiveSoft },
         // On a tinted ground (a conversation's quick replies).
         white: { backgroundColor: colors.surface, borderColor: colors.line },
-        label: { fontFamily: fonts.bodyBold, fontSize: 11, fontWeight: semibold, color: colors.muted },
+        control: { minHeight: touchTarget, justifyContent: 'center', flexShrink: 1 },
+        label: { fontFamily: fonts.bodyBold, fontSize: typeSize.caption, fontWeight: semibold, color: colors.muted, flexShrink: 1 },
         labelActive: { color: colors.text },
         labelSoft: { color: colors.brand },
         labelPositive: { color: colors.positive },
@@ -67,5 +68,5 @@ export function Pill({ label, tone = 'default', onPress }: Props) {
   );
 
   if (!onPress) return content;
-  return <Pressable onPress={onPress}>{content}</Pressable>;
+  return <Pressable onPress={onPress} accessibilityRole="button" accessibilityState={{ selected: tone === 'active' }} style={styles.control}>{content}</Pressable>;
 }

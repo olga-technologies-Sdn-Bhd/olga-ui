@@ -14,13 +14,13 @@ export function eventIdFromLink(url: string | null | undefined): string | null {
 }
 
 let pending: string | null = null;
-let opener: ((eventId: string) => void) | null = null;
+let revision = 0;
+let opener: ((eventId: string) => boolean) | null = null;
 
-function flush() {
+export function flushEventLinks() {
   if (pending && opener) {
     const eventId = pending;
-    pending = null;
-    opener(eventId);
+    if (opener(eventId) && pending === eventId) pending = null;
   }
 }
 
@@ -28,7 +28,8 @@ function capture(url: string | null | undefined) {
   const eventId = eventIdFromLink(url);
   if (!eventId) return;
   pending = eventId;
-  flush();
+  revision++;
+  flushEventLinks();
 }
 
 let started = false;
@@ -37,14 +38,15 @@ let started = false;
 export function startEventLinks() {
   if (started) return;
   started = true;
+  const initialRevision = revision;
   Linking.getInitialURL()
-    .then(capture)
+    .then((url) => { if (revision === initialRevision) capture(url); })
     .catch(() => {});
   Linking.addEventListener('url', ({ url }) => capture(url));
 }
 
 // The signed-in app says how to open an event (null when it goes away).
-export function setEventOpener(open: ((eventId: string) => void) | null) {
+export function setEventOpener(open: ((eventId: string) => boolean) | null) {
   opener = open;
-  flush();
+  flushEventLinks();
 }

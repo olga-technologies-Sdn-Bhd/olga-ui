@@ -35,6 +35,7 @@ export function MatchSummary({ card, percent }: { card: MatchCard; percent?: str
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const { match, profile } = card;
+  const reason = match.reason_text?.trim();
   return (
     <>
       <View style={styles.row}>
@@ -45,7 +46,7 @@ export function MatchSummary({ card, percent }: { card: MatchCard; percent?: str
         </View>
         <Pill label={percent ?? `${Math.round(match.score * 100)}%`} tone="positive" />
       </View>
-      {!!match.reason_text && <Text style={styles.reason}>{match.reason_text}</Text>}
+      {!!reason && <Text style={styles.reason}><Text style={styles.h3}>Why this match? </Text>{reason}</Text>}
     </>
   );
 }

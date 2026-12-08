@@ -15,7 +15,7 @@ const MODES: { value: GoLiveMode; label: string; icon: typeof Ticket; line: stri
   { value: 'anywhere', label: 'Anywhere', icon: Globe, line: 'Match beyond events' },
 ];
 
-const SWITCH_HEIGHT = 36;
+const SWITCH_HEIGHT = 48;
 const OPTION_W = 128;
 const LINE_HEIGHT = 17;
 

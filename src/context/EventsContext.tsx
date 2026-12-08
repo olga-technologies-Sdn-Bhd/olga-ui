@@ -1,7 +1,6 @@
 import { CalendarX } from 'lucide-react-native';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import {  } from 'react-native';
-import { ApiError } from '../api/client';
+import { ApiError, INVALID_RESPONSE, isTransient, newIdempotencyKey, REQUEST_CANCELLED } from '../api/client';
 import { coreApi, CoreEvent } from '../api/core';
 import { useAuth } from './AuthContext';
 import { showDialog } from '../components/DialogHost';
@@ -23,6 +22,7 @@ type EventsState = {
   // POST /v1/events/{id}/register, then marks the event registered right away
   // and refetches in the background (attendee_count). Throws ApiError.
   register: (eventId: string) => Promise<void>;
+  confirmCheckIn: (eventId: string) => void;
 };
 
 const FOCUS_REFRESH_MS = 30000;
@@ -40,6 +40,8 @@ export function EventsProvider({ children }: { children: React.ReactNode }) {
   const [error, setError] = useState<string | null>(null);
   const [gone, setGone] = useState<Set<string>>(() => new Set());
   const loadSeq = useRef(0);
+  const loadController = useRef<AbortController | null>(null);
+  const registerKeys = useRef(new Map<string, string>());
   const lastLoadedAt = useRef(0);
   const eventsRef = useRef<CoreEvent[] | null>(null);
   // The cancellation notice is shown once per event.
@@ -74,19 +76,25 @@ export function EventsProvider({ children }: { children: React.ReactNode }) {
 
   const refresh = useCallback(async () => {
     const seq = ++loadSeq.current;
+    loadController.current?.abort();
+    const controller = new AbortController();
+    loadController.current = controller;
     try {
-      const data = await coreApi.getEvents();
+      const { value, fromCache } = await coreApi.getEvents({ signal: controller.signal });
       if (seq !== loadSeq.current) return; // a newer load won
+      if (!Array.isArray(value)) throw new ApiError(200, INVALID_RESPONSE, 'Unexpected event list');
+      if (fromCache) {
+        setEvents((previous) => previous ?? value);
+        setError('Showing saved events. Pull down to refresh.');
+        return;
+      }
       lastLoadedAt.current = Date.now();
-      applyEvents(data);
+      applyEvents(value);
       setError(null);
     } catch (e) {
-      if (e instanceof ApiError) {
-        console.warn(`Events load failed (${e.code}): ${e.message}, correlation_id=${e.correlationId ?? 'none'}`);
-      }
-      if (seq !== loadSeq.current) return;
-      setError(e instanceof ApiError && e.status > 0 ? `Couldn't load events (${e.status})` : "Couldn't connect. Try again.");
-      setEvents((prev) => prev ?? []);
+      if (seq !== loadSeq.current || (e instanceof ApiError && e.code === REQUEST_CANCELLED)) return;
+      if (e instanceof ApiError && __DEV__) console.warn(`Events load failed (${e.code}), correlation_id=${e.correlationId ?? 'none'}`);
+      setError("Couldn't refresh events. Try again.");
     }
   }, [applyEvents]);
 
@@ -97,6 +105,8 @@ export function EventsProvider({ children }: { children: React.ReactNode }) {
   // is_registered is per member: drop the previous member's list and reload.
   useEffect(() => {
     loadSeq.current++;
+    loadController.current?.abort();
+    registerKeys.current.clear();
     eventsRef.current = null;
     lastLoadedAt.current = 0;
     notified.current = new Set();
@@ -104,6 +114,10 @@ export function EventsProvider({ children }: { children: React.ReactNode }) {
     setGone(new Set());
     setError(null);
     if (memberId) refresh();
+    return () => {
+      loadSeq.current++;
+      loadController.current?.abort();
+    };
   }, [memberId, refresh]);
 
   const markGone = useCallback(
@@ -123,9 +137,17 @@ export function EventsProvider({ children }: { children: React.ReactNode }) {
 
   const register = useCallback(
     async (eventId: string) => {
+      const keys = registerKeys.current;
+      const key = keys.get(eventId) ?? newIdempotencyKey();
+      keys.set(eventId, key);
       try {
-        await coreApi.registerForEvent(eventId);
+        const registration = await coreApi.registerForEvent(eventId, { idempotencyKey: key, timeoutMs: 20000 });
+        if (registration?.event_id !== eventId) throw new ApiError(200, INVALID_RESPONSE, 'Unexpected registration response');
+        if (keys.get(eventId) !== key) return;
+        keys.delete(eventId);
       } catch (e) {
+        if (keys.get(eventId) !== key) throw e;
+        if (!isTransient(e) && e instanceof ApiError && e.status < 500 && e.code !== INVALID_RESPONSE) keys.delete(eventId);
         if (e instanceof ApiError && e.code === 'EVENT_NOT_FOUND') markGone(eventId);
         throw e;
       }
@@ -135,9 +157,18 @@ export function EventsProvider({ children }: { children: React.ReactNode }) {
     [markGone, refresh]
   );
 
+  const confirmCheckIn = useCallback((eventId: string) => {
+    const update = (items: CoreEvent[] | null) => items?.map((event) => event.event_id === eventId
+      ? { ...event, is_registered: true, registration_status: 'CHECKED_IN' as const }
+      : event) ?? null;
+    eventsRef.current = update(eventsRef.current);
+    setEvents(update);
+    void refresh();
+  }, [refresh]);
+
   const value = useMemo(
-    () => ({ events, error, refresh, refreshIfStale, getEvent, isGone, markGone, register }),
-    [events, error, refresh, refreshIfStale, getEvent, isGone, markGone, register]
+    () => ({ events, error, refresh, refreshIfStale, getEvent, isGone, markGone, register, confirmCheckIn }),
+    [events, error, refresh, refreshIfStale, getEvent, isGone, markGone, register, confirmCheckIn]
   );
   return <EventsContext.Provider value={value}>{children}</EventsContext.Provider>;
 }

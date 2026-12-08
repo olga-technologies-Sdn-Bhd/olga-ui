@@ -1,8 +1,9 @@
-import { useFocusEffect, useNavigation } from '@react-navigation/native';
+import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { Ban, Check } from 'lucide-react-native';
 import { useCallback, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, AppState, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { usePollWhileFocused } from '../../utils/usePollWhileFocused';
 import { newIdempotencyKey } from '../../api/client';
 import { coreApi } from '../../api/core';
 import type { IncomingCommit, Meeting, OutgoingCommit } from '../../api/types';
@@ -21,7 +22,7 @@ import { ChatStackParamList } from '../../navigation/types';
 import { PendingInvitations } from '../sci/PendingInvitations';
 import { ThemeColors } from '../../theme/colors';
 import { useTheme } from '../../theme/ThemeContext';
-import { fonts, semibold } from '../../theme/typography';
+import { fonts, semibold, typeSize } from '../../theme/typography';
 import { commitErrorMessage, expiresIn, planLine, roleLabel, WHEN_LABELS, whereLabel } from '../../utils/commitText';
 import { getInitials } from '../../utils/initials';
 import { haptics } from '../../utils/haptics';
@@ -89,15 +90,7 @@ export function CommitsPanel() {
     }
   }, [refreshInvitations]);
 
-  useFocusEffect(
-    useCallback(() => {
-      load();
-      const timer = setInterval(() => {
-        if (AppState.currentState === 'active') load();
-      }, REFRESH_MS);
-      return () => clearInterval(timer);
-    }, [load])
-  );
+  usePollWhileFocused(load, REFRESH_MS);
 
   function keyFor(requestId: string, decision: string) {
     const k = `${requestId}:${decision}`;
@@ -343,13 +336,13 @@ const makeStyles = (colors: ThemeColors) =>
     safety: { flexDirection: 'row', justifyContent: 'flex-end', gap: 18 },
     flex: { flex: 1 },
     panel: { paddingTop: 12 },
-    h3: { fontFamily: fonts.headingBold, fontSize: 14, fontWeight: semibold, color: colors.text },
-    sub: { fontSize: 12, lineHeight: 17, color: colors.muted, marginTop: 2 },
-    note: { fontSize: 13, lineHeight: 19, color: colors.text, marginTop: 10 },
+    h3: { fontFamily: fonts.headingBold, fontSize: typeSize.body, fontWeight: semibold, color: colors.text },
+    sub: { fontSize: typeSize.supporting, lineHeight: 21, color: colors.muted, marginTop: 2 },
+    note: { fontSize: typeSize.supporting, lineHeight: 21, color: colors.text, marginTop: 10 },
     small: { fontSize: 11, lineHeight: 16, color: colors.muted, marginTop: 8 },
     link: { color: colors.text, fontWeight: semibold, textDecorationLine: 'underline' },
     filterLine: { alignSelf: 'flex-start', marginTop: 2 },
-    sectionTitle: { fontFamily: fonts.monoBold, fontSize: 11, letterSpacing: 1.5, textTransform: 'uppercase', color: colors.muted, fontWeight: semibold, marginTop: 10 },
+    sectionTitle: { fontFamily: fonts.bodyBold, fontSize: typeSize.section, color: colors.text, fontWeight: semibold, marginTop: 10 },
     error: { fontSize: 12, color: colors.danger, marginTop: 6 },
     row: { flexDirection: 'row', alignItems: 'center', gap: 12 },
     tags: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 12 },

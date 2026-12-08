@@ -1,5 +1,5 @@
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
 import Slider from '@react-native-community/slider';
 import { Button } from '../../components/Button';
@@ -27,17 +27,22 @@ const SENIORITIES: { key: Seniority; label: string }[] = [
 // Board 07: intent on top, who you'll see below. The same filter governs who
 // you see and who can send you a Commit. Saved on the phone (no Core field
 // yet). "Add tags for this session" is gone: it competed with the intent.
-export function FiltersScreen({ navigation }: Props) {
+export function FiltersScreen({ navigation, route }: Props) {
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const { filters, setFilters, intentText, setIntentText, isLive, canEditIntent, markIntentEdited, runMatching } = useLive();
-  const [intent, setIntent] = useState(intentText);
+  const draftGoal = canEditIntent ? route.params?.draftGoal?.trim() : undefined;
+  const [intent, setIntent] = useState(draftGoal || intentText);
   const [minMatch, setMinMatch] = useState(filters.minMatch);
   const [lookingFor, setLookingFor] = useState<string[]>(filters.lookingFor);
   const [industries, setIndustries] = useState<string[]>(filters.industries);
   const [seniority, setSeniority] = useState<Seniority>(filters.seniority);
   const [allowNearMatches, setAllowNearMatches] = useState(filters.allowNearMatches);
   const [shareIntentChanges, setShareIntentChanges] = useState(filters.shareIntentChanges);
+
+  useEffect(() => {
+    if (draftGoal) setIntent(draftGoal);
+  }, [draftGoal]);
 
   function toggle(list: string[], setList: (v: string[]) => void, tag: string) {
     setList(list.includes(tag) ? list.filter((t) => t !== tag) : [...list, tag]);
@@ -46,7 +51,7 @@ export function FiltersScreen({ navigation }: Props) {
   function handleDone() {
     setFilters({ minMatch, lookingFor, industries, seniority, allowNearMatches, shareIntentChanges });
     const nextIntent = intent.trim();
-    const intentChanged = Boolean(nextIntent) && nextIntent !== intentText.trim();
+    const intentChanged = canEditIntent && Boolean(nextIntent) && nextIntent !== intentText.trim();
     if (intentChanged) {
       setIntentText(nextIntent);
       // "This will find you new matches": once per live session.
@@ -68,6 +73,7 @@ export function FiltersScreen({ navigation }: Props) {
       </View>
 
       <Text style={styles.sectionTitle}>What you're looking for</Text>
+      {draftGoal && <Text style={styles.hint}>Review this draft. It won’t be used for matching until you save.</Text>}
       <TextInput
         value={intent}
         onChangeText={setIntent}
@@ -80,7 +86,7 @@ export function FiltersScreen({ navigation }: Props) {
       />
       <Text style={styles.hint}>
         {canEditIntent
-          ? 'You can change this once per Go Live session. Saving starts a new search.'
+          ? 'You can change this once per Go Live session. Saving while live updates your matches.'
           : 'You’ve already changed this for this session. You can edit it next time you Go Live.'}
       </Text>
 

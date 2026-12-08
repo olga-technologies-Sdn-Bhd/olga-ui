@@ -5,7 +5,7 @@ import { formatCount } from '../../sci/score';
 import type { GoalView } from '../../sci/visual';
 import { radius, ThemeColors } from '../../theme/colors';
 import { useTheme } from '../../theme/ThemeContext';
-import { fonts, semibold } from '../../theme/typography';
+import { fonts, semibold, touchTarget, typeSize } from '../../theme/typography';
 import { useReduceMotion } from './useReduceMotion';
 
 type Props = {
@@ -74,7 +74,7 @@ export function SciHeroRing({ count, monthChange, potential, goal, recalculating
   return (
     <View style={styles.card}>
       <View style={styles.top}>
-        <Text style={styles.title} numberOfLines={1}>
+        <Text style={styles.title} accessibilityRole="header">
           Social Capital Index (SCI)
         </Text>
         <Pressable
@@ -163,15 +163,15 @@ const makeStyles = (colors: ThemeColors) =>
       paddingHorizontal: 16,
       overflow: 'hidden',
     },
-    top: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
-    title: { flex: 1, fontFamily: fonts.bodyBold, fontSize: 14, fontWeight: semibold, color: colors.text },
-    business: { flexDirection: 'row', alignItems: 'center', gap: 2, maxWidth: '45%', paddingVertical: 5, paddingLeft: 10, paddingRight: 6, borderRadius: 999, backgroundColor: colors.surface2 },
+    top: { alignItems: 'flex-start', gap: 6 },
+    title: { fontFamily: fonts.bodyBold, fontSize: typeSize.section, fontWeight: semibold, color: colors.text },
+    business: { flexDirection: 'row', alignItems: 'center', gap: 2, maxWidth: '100%', minHeight: touchTarget, paddingVertical: 8, paddingLeft: 10, paddingRight: 6, borderRadius: 999, backgroundColor: colors.surface2 },
     businessText: { fontSize: 12, color: colors.text, flexShrink: 1 },
     pressed: { opacity: 0.6 },
     row: { flexDirection: 'row', alignItems: 'center', marginTop: 10 },
     countCol: { flex: 1, gap: 2 },
     count: { fontFamily: fonts.headingBold, fontSize: 34, lineHeight: 38, fontWeight: semibold, letterSpacing: -1, color: colors.text, fontVariant: ['tabular-nums'] },
-    countLabel: { fontSize: 12, color: colors.muted },
+    countLabel: { fontSize: typeSize.supporting, color: colors.muted },
     note: { fontSize: 11.5, color: colors.muted, marginTop: 4 },
     link: { fontSize: 12, fontWeight: semibold, color: colors.accent, marginTop: 4 },
     delta: { flexDirection: 'row', alignItems: 'center', gap: 5, alignSelf: 'flex-start', marginTop: 6, backgroundColor: colors.positiveSoft, borderRadius: 999, paddingVertical: 4, paddingHorizontal: 8 },
@@ -187,7 +187,7 @@ const makeStyles = (colors: ThemeColors) =>
     notch: { position: 'absolute', top: 0, bottom: 0, width: 2, marginLeft: -1, backgroundColor: colors.surface, opacity: 0.9 },
     notchOn: { opacity: 0.6 },
     foot: { marginTop: 12, paddingTop: 12, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line },
-    footText: { fontSize: 12, color: colors.muted },
+    footText: { fontSize: typeSize.supporting, color: colors.muted },
     updated: { fontSize: 11, color: colors.muted, marginTop: 6 },
     footStrong: { color: colors.positive, fontWeight: semibold },
   });

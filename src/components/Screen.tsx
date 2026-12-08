@@ -10,10 +10,9 @@ type Props = {
   style?: ViewStyle;
   // Extra content padding/layout, e.g. a chat screen with a pinned composer.
   contentStyle?: StyleProp<ViewStyle>;
-  // Drawn behind the content; every screen gets the warm top glow unless it
-  // passes its own (or sets its own ground through style).
+  // Optional decorative layer behind the content.
   background?: React.ReactNode;
-  // false: no glow, for a panel embedded under another screen's header.
+  // Opt in where the surface benefits from a warm top glow.
   glow?: boolean;
   // Pull-to-refresh (scrolling screens only).
   onRefresh?: () => Promise<void>;
@@ -37,8 +36,7 @@ export function useTopInset() {
 // the screen updates when the data arrives.
 const REFRESH_SPINNER_MAX_MS = 10000;
 
-// Room at the bottom of every screen so content clears the floating tab bar
-// (58 tall, sitting 40 above the edge on an iPhone with a home indicator).
+// Legacy name for clearance below scrolling tab content and its bottom inset.
 export const FLOATING_TAB_SPACE = 116;
 
 export function usePullToRefresh(onRefresh?: () => Promise<void>) {
@@ -62,7 +60,7 @@ export function usePullToRefresh(onRefresh?: () => Promise<void>) {
   return { refreshing, handleRefresh };
 }
 
-export function Screen({ children, scroll = true, style, contentStyle, background, glow = true, onRefresh, renderHeader }: Props) {
+export function Screen({ children, scroll = true, style, contentStyle, background, glow = false, onRefresh, renderHeader }: Props) {
   const { refreshing, handleRefresh } = usePullToRefresh(onRefresh);
   const topInset = useTopInset();
   const scrollY = useRef(new Animated.Value(0)).current;
@@ -77,7 +75,7 @@ export function Screen({ children, scroll = true, style, contentStyle, backgroun
         flex: { flex: 1 },
         page: { flex: 1, backgroundColor: colors.bg },
         container: { flex: 1, backgroundColor: 'transparent' },
-        content: { paddingHorizontal: 20, paddingBottom: FLOATING_TAB_SPACE, gap: 12 },
+        content: { paddingHorizontal: 20, paddingBottom: FLOATING_TAB_SPACE, gap: 16 },
         // Pinned over the content (its own background fades in as the page scrolls).
         header: { position: 'absolute', top: 0, left: 0, right: 0 },
       }),

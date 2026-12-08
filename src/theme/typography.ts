@@ -21,3 +21,14 @@ export const fonts = {
 // "normal" or "bold", and res/font/inter.xml maps bold to Inter SemiBold; iOS
 // picks SemiBold from 600 directly. Use this instead of a number.
 export const semibold = Platform.OS === 'ios' ? ('600' as const) : ('700' as const);
+
+export const typeSize = {
+  title: 26,
+  section: 19,
+  body: 16,
+  supporting: 14,
+  caption: 12,
+} as const;
+
+// A shared target that also meets Android's larger touch-target guidance.
+export const touchTarget = 48;

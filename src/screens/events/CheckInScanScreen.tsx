@@ -1,10 +1,10 @@
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { CircleCheck, CircleAlert, X } from 'lucide-react-native';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Linking, PermissionsAndroid, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, AppState, Linking, PermissionsAndroid, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import CameraKit, { Camera, CameraType } from 'react-native-camera-kit';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { ApiError, newIdempotencyKey } from '../../api/client';
+import { ApiError, INVALID_RESPONSE, newIdempotencyKey } from '../../api/client';
 import { coreApi } from '../../api/core';
 import { Button } from '../../components/Button';
 import { useEvents } from '../../context/EventsContext';
@@ -49,30 +49,44 @@ export function CheckInScanScreen({ navigation, route }: Props) {
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const insets = useSafeAreaInsets();
-  const { getEvent, refresh } = useEvents();
+  const { getEvent, confirmCheckIn } = useEvents();
   const event = getEvent(eventId);
   const [phase, setPhase] = useState<Phase>('asking');
   const [problem, setProblem] = useState<{ title: string; body: string; retry: boolean } | null>(null);
   const [hint, setHint] = useState<string | null>(null);
   const handled = useRef(false);
+  const returningFromSettings = useRef(false);
   // One key per token, so a retry of the same scan is the same check-in.
   const keys = useRef<Record<string, string>>({});
 
   // Android asks here; iOS asks the first time the camera opens.
   useEffect(() => {
     let live = true;
-    (async () => {
+    const checkCamera = async (request: boolean) => {
       let ok = true;
-      if (Platform.OS === 'android') {
-        const result = await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.CAMERA);
-        ok = result === PermissionsAndroid.RESULTS.GRANTED;
-      } else {
-        ok = await CameraKit.requestDeviceCameraAuthorization?.().catch(() => false) ?? true;
+      try {
+        if (Platform.OS === 'android') {
+          const permission = PermissionsAndroid.PERMISSIONS.CAMERA;
+          ok = request
+            ? (await PermissionsAndroid.request(permission)) === PermissionsAndroid.RESULTS.GRANTED
+            : await PermissionsAndroid.check(permission);
+        } else {
+          ok = await CameraKit.requestDeviceCameraAuthorization?.() ?? true;
+        }
+      } catch {
+        ok = false;
       }
       if (live) setPhase(ok ? 'scanning' : 'denied');
-    })();
+    };
+    void checkCamera(true);
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state !== 'active' || !returningFromSettings.current) return;
+      returningFromSettings.current = false;
+      void checkCamera(false);
+    });
     return () => {
       live = false;
+      subscription.remove();
     };
   }, []);
 
@@ -81,10 +95,13 @@ export function CheckInScanScreen({ navigation, route }: Props) {
       setPhase('checking');
       keys.current[token] ??= newIdempotencyKey();
       try {
-        await coreApi.checkInToEvent(eventId, token, { idempotencyKey: keys.current[token] });
+        const result = await coreApi.checkInToEvent(eventId, token, { idempotencyKey: keys.current[token], timeoutMs: 20000 });
+        if (result?.event_id !== eventId || result.status !== 'CHECKED_IN') {
+          throw new ApiError(200, INVALID_RESPONSE, 'Unexpected check-in response');
+        }
         haptics.success();
         setPhase('done');
-        refresh();
+        confirmCheckIn(eventId);
       } catch (e) {
         const line = e instanceof ApiError ? `Check-in failed (${e.code}), correlation_id=${e.correlationId}` : 'Check-in failed (network)';
         console.warn(line);
@@ -92,7 +109,7 @@ export function CheckInScanScreen({ navigation, route }: Props) {
         setPhase('failed');
       }
     },
-    [eventId, refresh]
+    [eventId, confirmCheckIn]
   );
 
   const onRead = (raw: string) => {
@@ -182,7 +199,15 @@ export function CheckInScanScreen({ navigation, route }: Props) {
         {phase === 'denied' && (
           <>
             <Text style={styles.text}>Ol-ga needs the camera to scan the check-in code. Allow it in Settings.</Text>
-            <Button label="Open Settings" variant="secondary" onPress={() => Linking.openSettings()} style={styles.settings} />
+            {hint && <Text style={styles.text} accessibilityLiveRegion="polite">{hint}</Text>}
+            <Button label="Open Settings" variant="secondary" style={styles.settings} onPress={() => {
+              returningFromSettings.current = true;
+              setHint(null);
+              Linking.openSettings().catch(() => {
+                returningFromSettings.current = false;
+                setHint("Couldn't open Settings. Open your phone’s Settings to allow camera access.");
+              });
+            }} />
           </>
         )}
         {phase === 'scanning' && <Text style={styles.text}>{hint ?? 'Point your camera at the venue’s check-in QR code.'}</Text>}

@@ -507,6 +507,12 @@ export type ChatMessage = {
   attachment?: ChatAttachment | null;
 };
 
+export type MessageHistoryPage = {
+  items: ChatMessage[];
+  next_cursor?: string;
+  has_more: boolean;
+};
+
 // media_type comes from the file's bytes on the server, not its name.
 export type ChatAttachment = {
   file_asset_id: string;

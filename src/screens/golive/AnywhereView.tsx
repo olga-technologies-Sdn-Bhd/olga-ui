@@ -16,7 +16,6 @@ import { AVATAR_INK, GoLiveRadar, pastelFor, RadarPerson, RadarPhase, useCountUp
 import { NearbyAvatar } from '../../components/NearbyAvatar';
 import { Pill } from '../../components/Pill';
 import { Screen } from '../../components/Screen';
-import { ToggleSwitch } from '../../components/ToggleSwitch';
 import { MATCH_LIMIT } from '../../config/env';
 import { useLive } from '../../context/LiveContext';
 import { GoLiveMode, useNearby } from '../../context/NearbyContext';
@@ -24,7 +23,7 @@ import type { NearbyRequest } from '../../nearby/types';
 import { GoLiveStackParamList } from '../../navigation/types';
 import { ThemeColors } from '../../theme/colors';
 import { useTheme } from '../../theme/ThemeContext';
-import { fonts, semibold } from '../../theme/typography';
+import { fonts, semibold, typeSize } from '../../theme/typography';
 import { haptics } from '../../utils/haptics';
 
 const MATCHING_MESSAGES: Record<MatchingFailure, string> = {
@@ -338,13 +337,16 @@ export function AnywhereView({ navigation, onSwitchMode }: Props) {
         people={people}
         disabled={searching}
         onHoldComplete={onHoldComplete}
+        confirmationMessage={offline
+          ? 'Nearby uses Bluetooth while Ol-ga is open. Your role and what you’re looking for may appear to people nearby.'
+          : `Your role and what you’re looking for may appear in matches for up to ${GENERAL_DURATIONS[durationIndex].label}. Nearby can also use Bluetooth while Ol-ga is open.`}
         onOpenMatches={openFound}
         headerAbove={HEADER_ABOVE_WITH_SWITCH}
       />
 
       {phase === 'idle' && (
         <>
-          <Text style={styles.lead}>Press and hold to Go Live</Text>
+          <Text style={styles.lead}>Tap or hold to review and Go Live</Text>
           <Text style={styles.center}>Use Go Live without an event to find matches anywhere and discover people nearby.</Text>
         </>
       )}
@@ -455,14 +457,13 @@ export function AnywhereView({ navigation, onSwitchMode }: Props) {
         </View>
       )}
 
-      {/* Switching this off is how you stop: sharing and close by together. */}
       {live && (
         <View style={[styles.visible, stopping && styles.dimmed]}>
-          <View style={styles.flex}>
+          <View>
             <Text style={styles.h3}>{sharing ? 'Sharing your intent' : 'Visible close by'}</Text>
             <Text style={styles.sub}>{visibleSub}</Text>
           </View>
-          <ToggleSwitch on={!stopping} onToggle={stop} label="Go Live anywhere" />
+          <Button label="End Go Live" variant="secondary" small loading={stopping} disabled={searching} onPress={stop} />
         </View>
       )}
 
@@ -542,8 +543,8 @@ const makeStyles = (colors: ThemeColors) =>
     status: { position: 'absolute', left: 0 },
     eyebrow: { fontFamily: fonts.monoBold, fontSize: 11, letterSpacing: 1.5, textTransform: 'uppercase', color: colors.muted, fontWeight: semibold },
     h3: { fontFamily: fonts.headingBold, fontSize: 14, fontWeight: semibold, color: colors.text },
-    lead: { fontFamily: fonts.bodyBold, fontSize: 14, fontWeight: semibold, color: colors.text, textAlign: 'center' },
-    center: { fontSize: 12, lineHeight: 18, color: colors.muted, textAlign: 'center', marginTop: -6, paddingHorizontal: 8 },
+    lead: { fontFamily: fonts.bodyBold, fontSize: typeSize.body, fontWeight: semibold, color: colors.text, textAlign: 'center' },
+    center: { fontSize: typeSize.supporting, lineHeight: 21, color: colors.muted, textAlign: 'center', marginTop: -6, paddingHorizontal: 8 },
     searching: { fontSize: 13, color: colors.muted, textAlign: 'center' },
     sub: { fontSize: 12, lineHeight: 17, color: colors.muted, marginTop: 2 },
     error: { color: colors.danger, fontSize: 12, lineHeight: 18, textAlign: 'center', paddingHorizontal: 8 },
@@ -574,7 +575,7 @@ const makeStyles = (colors: ThemeColors) =>
       paddingVertical: 12,
       paddingHorizontal: 14,
     },
-    visible: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 4, paddingVertical: 4 },
+    visible: { gap: 12, padding: 12, borderRadius: 14, backgroundColor: colors.surface },
     dimmed: { opacity: 0.5 },
     // As "Stay live for" on the event screen.
     duration: { gap: 8, paddingHorizontal: 4 },
@@ -582,7 +583,7 @@ const makeStyles = (colors: ThemeColors) =>
     durationTitle: { fontFamily: fonts.bodyBold, fontSize: 13, fontWeight: semibold, color: colors.text },
     durationValue: { fontFamily: fonts.bodyBold, fontSize: 14, fontWeight: semibold, color: colors.text },
     durationStops: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 6, marginTop: -4 },
-    durationStop: { width: 34, textAlign: 'center', fontSize: 11, color: colors.muted },
+    durationStop: { flex: 1, textAlign: 'center', fontSize: typeSize.caption, color: colors.muted },
     durationStopOn: { color: colors.text, fontWeight: semibold },
     found: {
       flexDirection: 'row',

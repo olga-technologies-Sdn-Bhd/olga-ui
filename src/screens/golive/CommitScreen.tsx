@@ -14,7 +14,7 @@ import { useLive } from '../../context/LiveContext';
 import { GoLiveStackParamList } from '../../navigation/types';
 import { radius, ThemeColors } from '../../theme/colors';
 import { useTheme } from '../../theme/ThemeContext';
-import { fonts, semibold } from '../../theme/typography';
+import { fonts, semibold, typeSize } from '../../theme/typography';
 import { commitErrorMessage, THEIR_CHOICE_LABEL, WHEN_LABELS } from '../../utils/commitText';
 import { MatchSummary } from './LiveMatchesScreen';
 import { haptics } from '../../utils/haptics';
@@ -176,13 +176,13 @@ const makeStyles = (colors: ThemeColors) =>
   StyleSheet.create({
     header: { flexDirection: 'row', alignItems: 'center', gap: 12 },
     eyebrow: { flex: 1, fontFamily: fonts.monoBold, fontSize: 11, letterSpacing: 1.5, textTransform: 'uppercase', color: colors.muted, fontWeight: semibold },
-    h2: { fontFamily: fonts.headingExtraBold, fontSize: 18, fontWeight: semibold, color: colors.text },
-    h3: { fontFamily: fonts.headingBold, fontSize: 14, fontWeight: semibold, color: colors.text, marginBottom: 4 },
-    sub: { fontSize: 12, lineHeight: 18, color: colors.muted, marginTop: 4 },
-    sectionTitle: { fontFamily: fonts.monoBold, fontSize: 11, letterSpacing: 1.5, textTransform: 'uppercase', color: colors.muted, fontWeight: semibold, marginTop: 6 },
+    h2: { fontFamily: fonts.headingExtraBold, fontSize: typeSize.title, fontWeight: semibold, color: colors.text },
+    h3: { fontFamily: fonts.headingBold, fontSize: typeSize.section, fontWeight: semibold, color: colors.text, marginBottom: 4 },
+    sub: { fontSize: typeSize.supporting, lineHeight: 21, color: colors.muted, marginTop: 4 },
+    sectionTitle: { fontFamily: fonts.bodyBold, fontSize: typeSize.body, color: colors.text, fontWeight: semibold, marginTop: 6 },
     tags: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
     consequence: { backgroundColor: colors.accentSoft, borderRadius: radius.md, padding: 14, marginTop: 6 },
-    consequenceText: { fontSize: 12, lineHeight: 18, color: colors.text },
+    consequenceText: { fontSize: typeSize.supporting, lineHeight: 21, color: colors.text },
     bold: { fontWeight: semibold },
     error: { fontSize: 12, color: colors.danger, textAlign: 'center' },
   });

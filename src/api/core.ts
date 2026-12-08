@@ -1,6 +1,6 @@
 import { CORE_API_URL } from '../config/env';
-import { imageHeaders, makeApiClient, RequestOptions, withEtag } from './client';
-import { cached } from './offlineCache';
+import { ApiError, imageHeaders, INVALID_RESPONSE, makeApiClient, RequestOptions, withEtag } from './client';
+import { cached, cachedWithStatus } from './offlineCache';
 import type {
   AcceptCommitResponse,
   AcceptInvitationResponse,
@@ -40,6 +40,7 @@ import type {
   SendCommitResponse,
   SyncPage,
   ChatMessage,
+  MessageHistoryPage,
   Conversation,
   ConversationPage,
   Device,
@@ -316,7 +317,11 @@ export const coreApi = {
     return withEtag(await client.send<ProfileBody>('GET', `/v1/members/${encodeURIComponent(memberId)}`));
   },
 
-  getEvents: (): Promise<CoreEvent[]> => cached('events', () => client.get<EventSummary[]>('/v1/events')),
+  getEvents: (options?: RequestOptions) => cachedWithStatus<CoreEvent[]>('events', async () => {
+    const events = await client.get<EventSummary[]>('/v1/events', options);
+    if (!Array.isArray(events)) throw new ApiError(200, INVALID_RESPONSE, 'Unexpected event list');
+    return events;
+  }),
   // Idempotent server-side: registering twice returns the same registration.
   registerForEvent: async (eventId: string, options?: RequestOptions) => {
     return client.post<EventRegistration>(`/v1/events/${eventId}/register`, undefined, options);
@@ -386,10 +391,12 @@ export const coreApi = {
       client.get<ConversationPage>(`/v1/conversations?limit=${limit}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`);
     return cursor ? load() : cached('conversations', load, `limit-${limit}`);
   },
-  getConversation: (conversationId: string) => client.get<Conversation>(conversationPath(conversationId)),
-  // Ascending server_sequence; there is no "before", so history pages forward.
-  listMessages: (conversationId: string, after: number, limit: number) =>
-    client.get<ChatMessage[]>(`${conversationPath(conversationId)}/messages?after=${after}&limit=${limit}`),
+  getConversation: (conversationId: string, options?: RequestOptions) => client.get<Conversation>(conversationPath(conversationId), options),
+  // Forward sync for messages newer than the last fetched sequence.
+  listMessages: (conversationId: string, after: number, limit: number, options?: RequestOptions) =>
+    client.get<ChatMessage[]>(`${conversationPath(conversationId)}/messages?after=${after}&limit=${limit}`, options),
+  listMessageHistory: (conversationId: string, limit: number, cursor?: string, options?: RequestOptions) =>
+    client.get<MessageHistoryPage>(`${conversationPath(conversationId)}/messages/history?limit=${limit}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`, options),
   sendMessage: (conversationId: string, body: SendMessageRequest, options?: RequestOptions) =>
     client.post<ChatMessage>(`${conversationPath(conversationId)}/messages`, body, options),
   // Marks the other member's messages up to and including this one as read.

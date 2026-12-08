@@ -5,6 +5,9 @@ import { useTheme } from '../theme/ThemeContext';
 import { Button } from './Button';
 import { semibold } from '../theme/typography';
 
+// Only copy authored by the verification flow should reach the screen.
+export class OtpFeedback extends Error {}
+
 type Props = {
   codeLength: number;
   // Resolves when verified; rejects with a message to show inline.
@@ -51,7 +54,7 @@ export function OtpEntry({
     try {
       await onSubmit(value);
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Something went wrong. Please try again.');
+      setError(e instanceof OtpFeedback ? e.message : "Couldn't verify the code. Try again.");
       setCode('');
     } finally {
       setBusy(false);
@@ -74,7 +77,7 @@ export function OtpEntry({
       await onResend();
       setCooldown(resendCooldownS);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Couldn't send a new code. Please try again.");
+      setError(e instanceof OtpFeedback ? e.message : "Couldn't send a new code. Try again.");
     } finally {
       setBusy(false);
     }
@@ -102,7 +105,7 @@ export function OtpEntry({
           <Text style={styles.sub}>{busyLabel}</Text>
         </View>
       )}
-      {error && <Text style={styles.error}>{error}</Text>}
+      {error && <Text style={styles.error} accessibilityRole="alert" accessibilityLiveRegion="polite">{error}</Text>}
       <Button label="Verify" onPress={() => submit(code)} disabled={busy || code.length !== codeLength} />
       <View style={styles.links}>
         <Pressable onPress={resend} disabled={busy || cooldown > 0} hitSlop={8}>

@@ -2,11 +2,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useFocusEffect, useIsFocused } from '@react-navigation/native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { BellOff, EllipsisVertical, Lock, ShieldAlert } from 'lucide-react-native';
-import { ActivityIndicator, Platform, Pressable, ScrollView, ScrollViewInstance, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, FlatList, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type ViewToken } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { ApiError, newIdempotencyKey } from '../../api/client';
+import { ApiError, getMemberId, INVALID_RESPONSE, newIdempotencyKey, REQUEST_CANCELLED } from '../../api/client';
+import { isOffline } from '../../api/offlineCache';
 import { coreApi } from '../../api/core';
-import type { ChatMessage, Conversation, ReportCategory } from '../../api/types';
+import type { ChatMessage, Conversation, MessageHistoryPage, ReportCategory } from '../../api/types';
 import { Avatar } from '../../components/Avatar';
 import { BackHeader } from '../../components/BackHeader';
 import { BottomSheet, SheetChoices, SheetGroup, SheetOption } from '../../components/BottomSheet';
@@ -31,6 +32,8 @@ import { useNearby } from '../../context/NearbyContext';
 import { useChatEvents } from '../../context/ChatRealtimeContext';
 import { MAX_NEARBY_BODY, NearbyReach, useOfflineChat } from '../../context/OfflineChatContext';
 import { isOffensive } from '../../chat/moderation';
+import { loadPendingText, patchPendingText, queuePendingAttachment, queuePendingText, removePendingText, type PendingText } from '../../chat/textOutbox';
+import { openStagedAttachment, StagedAttachmentUnavailable } from '../../chat/attachmentOutbox';
 import { attachmentError, checkFile, pickPdf, pickPhoto, rememberSent, retryDownloads, uploadAttachment, type LocalFile, type PickResult } from '../../chat/attachments';
 import { askMicrophone, cancelRecording, startRecording, stopPlayback, stopRecording } from '../../chat/voice';
 import { ChatAttachment } from '../../components/ChatAttachment';
@@ -39,6 +42,7 @@ import { FALLBACK_NAME } from './ChatsPanel';
 type Props = NativeStackScreenProps<ChatStackParamList, 'Conversation'>;
 
 const PAGE_SIZE = 100; // server max
+const HISTORY_PAGE_SIZE = 40;
 const MAX_BODY = 4000;
 const MAX_REPORT_NOTE = 2000;
 const HOUR_MS = 60 * 60 * 1000;
@@ -72,24 +76,15 @@ const REPORT_CATEGORIES: { value: ReportCategory; label: string }[] = [
 
 // Sent by me, not yet confirmed by the server. The same message_id, body and
 // Idempotency-Key are reused on every retry so the server never stores it twice.
-type Outgoing = {
-  message_id: string;
-  idempotencyKey: string;
-  body: string;
-  client_sent_at: string;
-  // pending: sending, or waiting to retry on the next poll.
-  status: 'pending' | 'failed';
-  attempts: number;
-  // false: retrying can't help (a client bug), so no "Tap to retry".
-  retryable: boolean;
+type Outgoing = PendingText & {
   // From the last error, for support; never shown.
   correlationId?: string;
-  // A photo, PDF or voice note (body is then the caption, maybe empty). It's
-  // uploaded first, with its own key; file_asset_id once that worked.
-  file?: { local: LocalFile; uploadKey: string; fileAssetId?: string; progress?: number };
-  // Shown instead of "Not sent" (e.g. "This file is too large").
-  errorText?: string;
 };
+const sending = new Set<string>();
+
+type ThreadRow =
+  | { kind: 'msg'; key: string; at: string; node: () => React.ReactNode }
+  | { kind: 'day'; key: string; label: string };
 
 // A 500 is retried a few times with the same key, then left to the user.
 const MAX_SERVER_ERROR_ATTEMPTS = 3;
@@ -146,7 +141,12 @@ function localStatus(m: { from: 'me' | 'them'; delivered: boolean; synced: boole
   return m.from === 'me' && !m.delivered && !m.synced ? 'Waiting to send' : formatClock(m.sentAt);
 }
 
-export function ConversationScreen({ route, navigation }: Props) {
+export function ConversationScreen(props: Props) {
+  const { conversationId, memberId } = props.route.params;
+  return <ConversationThread key={conversationId ?? memberId} {...props} />;
+}
+
+function ConversationThread({ route, navigation }: Props) {
   const chat = useOfflineChat();
   const { online } = useNearby();
   const givenPeer = route.params.memberId ? chat.peerFor(route.params.memberId) : undefined;
@@ -164,6 +164,7 @@ export function ConversationScreen({ route, navigation }: Props) {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [messages, setMessages] = useState<ChatMessage[] | null>(null);
   const [outbox, setOutbox] = useState<Outgoing[]>([]);
+  const [outboxError, setOutboxError] = useState<string | null>(null);
   const [draft, setDraft] = useState('');
   const [sheet, setSheet] = useState<Sheet | null>(null);
   const [sheetBusy, setSheetBusy] = useState(false);
@@ -194,22 +195,39 @@ export function ConversationScreen({ route, navigation }: Props) {
   // Highest server_sequence fetched with GET .../messages. Only fetches move
   // it: a sent message's sequence could skip past one still unseen.
   const lastSequence = useRef(0);
+  const [olderCursor, setOlderCursor] = useState<string>();
+  const [loadingOlder, setLoadingOlder] = useState(false);
+  const [olderError, setOlderError] = useState(false);
+  const olderRequest = useRef<AbortController | null>(null);
+  const reloadingHistory = useRef(false);
   const lastReadSequence = useRef(0);
-  // Re-fetch the whole history on focus: polling with after= can't see
-  // deletions of older messages.
+  // Forward-only paging can't see deletions of older messages. Refresh the
+  // history when a deletion or reconnect invalidates it.
   const needsFullReload = useRef(true);
   // Ticks: fetch the header again (it carries delivered/read through).
   const needsHeader = useRef(false);
-  const scrollRef = useRef<ScrollViewInstance>(null);
+  const syncRequest = useRef<AbortController | null>(null);
+  const syncAgain = useRef(false);
+  const activeConversation = useRef(conversationId);
+  activeConversation.current = conversationId;
+  const scrollRef = useRef<FlatList<ThreadRow>>(null);
+  const stickToLatest = useRef(true);
   // A message that looked abusive, waiting for "Edit" or "Send anyway".
   const [offensiveDraft, setOffensiveDraft] = useState<string | null>(null);
   // Their messages that looked abusive and were tapped open.
   const [revealed, setRevealed] = useState<Set<string>>(new Set());
   const reveal = (id: string) => setRevealed((current) => new Set(current).add(id));
   const hiddenFor = (id: string, from: 'me' | 'them', body?: string) => from === 'them' && !revealed.has(id) && isOffensive(body ?? '');
-  const dayOffsets = useRef<Record<string, { y: number; label: string }>>({});
+  const firstVisibleDay = useRef<string | null>(null);
+  const onViewableItemsChanged = useRef(({ viewableItems }: { viewableItems: ViewToken[] }) => {
+    const first = viewableItems[viewableItems.length - 1]?.item as ThreadRow | undefined;
+    firstVisibleDay.current = first?.kind === 'msg' ? formatDayLabel(first.at) : null;
+  }).current;
   const [floatingDay, setFloatingDay] = useState<string | null>(null);
   const floatTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => {
+    if (floatTimer.current) clearTimeout(floatTimer.current);
+  }, []);
 
   const handleUnavailable = useCallback((e: unknown) => {
     const code = errorCode(e);
@@ -222,11 +240,14 @@ export function ConversationScreen({ route, navigation }: Props) {
 
   // Pages forward from `after` until a short page.
   const fetchFrom = useCallback(
-    async (after: number) => {
+    async (after: number, signal: AbortSignal) => {
       const all: ChatMessage[] = [];
       let from = after;
       for (;;) {
-        const page = await coreApi.listMessages(conversationId, from, PAGE_SIZE);
+        const page = await coreApi.listMessages(conversationId, from, PAGE_SIZE, { signal });
+        if (!Array.isArray(page) || (page.length > 0 && !(page[page.length - 1].server_sequence > from))) {
+          throw new ApiError(200, INVALID_RESPONSE, 'Invalid chat page');
+        }
         all.push(...page);
         if (page.length > 0) from = page[page.length - 1].server_sequence;
         if (page.length < PAGE_SIZE) return { messages: all, last: from };
@@ -235,55 +256,173 @@ export function ConversationScreen({ route, navigation }: Props) {
     [conversationId]
   );
 
-  // Mirrors `outbox` for retries started from a poll; `sending` holds the
-  // message_ids with a request in flight.
+  const fetchHistory = useCallback(async (signal: AbortSignal, cursor?: string) => {
+    const page = await coreApi.listMessageHistory(conversationId, HISTORY_PAGE_SIZE, cursor, { signal });
+    if (!Array.isArray(page?.items) || typeof page.has_more !== 'boolean' ||
+        (page.has_more && (!page.next_cursor || page.next_cursor === cursor || !page.items.length)) ||
+        page.items.some((message, i, items) => message?.conversation_id !== conversationId ||
+          !(message.server_sequence > 0) || (i > 0 && items[i - 1].server_sequence <= message.server_sequence))) {
+      throw new ApiError(200, INVALID_RESPONSE, 'Invalid chat history page');
+    }
+    return page;
+  }, [conversationId]);
+
+  async function loadOlder() {
+    if (!olderCursor || olderRequest.current || reloadingHistory.current || needsFullReload.current || unavailable ||
+        !myId || getMemberId() !== myId) return;
+    const controller = new AbortController();
+    olderRequest.current = controller;
+    setLoadingOlder(true);
+    setOlderError(false);
+    try {
+      const page = await fetchHistory(controller.signal, olderCursor);
+      if (controller.signal.aborted || activeConversation.current !== conversationId || getMemberId() !== myId) return;
+      setMessages((current) => mergeMessages([...page.items].reverse(), current ?? []));
+      setOlderCursor(page.has_more ? page.next_cursor : undefined);
+    } catch (e) {
+      if (!controller.signal.aborted && activeConversation.current === conversationId && getMemberId() === myId &&
+          !handleUnavailable(e)) setOlderError(true);
+    } finally {
+      if (olderRequest.current === controller) {
+        olderRequest.current = null;
+        setLoadingOlder(false);
+      }
+    }
+  }
+
+  // Mirrors `outbox` for retries started from a poll.
   const outboxRef = useRef<Outgoing[]>([]);
   outboxRef.current = outbox;
-  const sending = useRef(new Set<string>());
   const deliverRef = useRef<(item: Outgoing) => void>(() => {});
+  const lastRetriedAttachment = useRef<string | null>(null);
+  const discarding = useRef(new Set<string>());
 
-  const sync = useCallback(async () => {
-    if (unavailable || !conversationId) return;
+  useEffect(() => {
+    if (!myId || !conversationId) return;
+    let mounted = true;
+    loadPendingText(myId, conversationId).then((saved) => {
+      if (!mounted) return;
+      setOutbox((current) => [...saved.filter((item) => !current.some((other) => other.message_id === item.message_id)), ...current]);
+    }).catch(() => {
+      if (mounted) setOutboxError("Couldn't restore messages waiting to send on this device.");
+    });
+    return () => { mounted = false; };
+  }, [myId, conversationId]);
+
+  const sync = useCallback(async (): Promise<void> => {
+    if (unavailable || !conversationId || !myId || getMemberId() !== myId) return;
+    if (syncRequest.current) {
+      syncAgain.current = true;
+      return;
+    }
+    const controller = new AbortController();
+    syncRequest.current = controller;
+    const reload = needsFullReload.current;
+    const refreshHeader = needsHeader.current;
+    needsHeader.current = false;
+    let received: ChatMessage[];
     try {
-      if (needsFullReload.current) {
-        const [header, history] = await Promise.all([coreApi.getConversation(conversationId), fetchFrom(0)]);
+      if (reload) {
         needsFullReload.current = false;
-        setConversation(header);
-        setMessages([...history.messages].sort(bySequence));
+        reloadingHistory.current = true;
+        olderRequest.current?.abort();
+        olderRequest.current = null;
+        setLoadingOlder(false);
+        setOlderError(false);
+        const historyRequest = fetchHistory(controller.signal).then((page: MessageHistoryPage) => ({
+          messages: [...page.items].reverse(),
+          last: page.items[0]?.server_sequence ?? 0,
+          cursor: page.has_more ? page.next_cursor : undefined,
+        })).catch(async (e) => {
+          // Older Core deployments only expose the forward endpoint.
+          if (e instanceof ApiError && e.code === 'HTTP_404') {
+            return { ...await fetchFrom(0, controller.signal), cursor: undefined };
+          }
+          throw e;
+        });
+        const headerRequest = coreApi.getConversation(conversationId, { signal: controller.signal }).then((header) => {
+          if (header?.conversation_id !== conversationId) throw new ApiError(200, INVALID_RESPONSE, 'Unexpected conversation');
+          if (!controller.signal.aborted && activeConversation.current === conversationId && getMemberId() === myId) {
+            setConversation(header);
+            const latest = header.last_message;
+            if (latest) setMessages((current) => current ?? [latest]);
+          }
+          return header;
+        });
+        const [, history] = await Promise.all([headerRequest, historyRequest]);
+        if (controller.signal.aborted || activeConversation.current !== conversationId || getMemberId() !== myId) return;
+        setMessages((current) => mergeMessages(
+          history.messages,
+          (current ?? []).filter((message) => message.server_sequence > history.last)
+        ));
         lastSequence.current = history.last;
+        setOlderCursor(history.cursor);
+        received = history.messages;
       } else {
-        const refreshHeader = needsHeader.current;
-        needsHeader.current = false;
         const [fresh, header] = await Promise.all([
-          fetchFrom(lastSequence.current),
-          refreshHeader ? coreApi.getConversation(conversationId) : Promise.resolve(null),
+          fetchFrom(lastSequence.current, controller.signal),
+          refreshHeader ? coreApi.getConversation(conversationId, { signal: controller.signal }) : Promise.resolve(null),
         ]);
+        if (controller.signal.aborted || activeConversation.current !== conversationId || getMemberId() !== myId) return;
         if (header) setConversation(header);
         lastSequence.current = fresh.last;
         if (fresh.messages.length > 0) setMessages((current) => mergeMessages(current ?? [], fresh.messages));
+        received = fresh.messages;
       }
       setLoadError(null);
       setNetworkDown(false);
       // Ol-ga answers again: send what's still waiting, same IDs and keys.
-      outboxRef.current.filter((o) => o.status === 'pending' && !sending.current.has(o.message_id)).forEach((o) => deliverRef.current(o));
+      const confirmed = new Set(received.map((message) => message.message_id));
+      const pending = outboxRef.current.filter((o) => o.status === 'pending' && !confirmed.has(o.message_id) &&
+        !discarding.current.has(o.message_id));
+      pending.filter((o) => !o.file).forEach((o) => deliverRef.current(o));
+      const attachments = pending.filter((o) => o.file);
+      if (attachments.length && !attachments.some((o) => sending.has(o.message_id))) {
+        const previous = attachments.findIndex((o) => o.message_id === lastRetriedAttachment.current);
+        const attachment = attachments[(previous + 1) % attachments.length];
+        lastRetriedAttachment.current = attachment.message_id;
+        deliverRef.current(attachment);
+      }
     } catch (e) {
+      if (controller.signal.aborted || activeConversation.current !== conversationId ||
+          getMemberId() !== myId || (e instanceof ApiError && e.code === REQUEST_CANCELLED)) return;
+      if (reload || lastSequence.current === 0) needsFullReload.current = true;
+      if (refreshHeader) needsHeader.current = true;
       if (handleUnavailable(e)) return;
       if (__DEV__) console.warn(`Conversation sync failed (${errorCode(e)})`);
-      const offline = !(e instanceof ApiError && e.status > 0);
+      const offline = isOffline(e);
       setNetworkDown(offline);
-      setLoadError(offline ? null : "Couldn't load messages.");
+      setLoadError(offline ? null : "Couldn't refresh messages.");
+    } finally {
+      if (syncRequest.current === controller) {
+        reloadingHistory.current = false;
+        syncRequest.current = null;
+        const again = syncAgain.current;
+        syncAgain.current = false;
+        const retry = again && !controller.signal.aborted && activeConversation.current === conversationId;
+        controller.abort();
+        if (retry) void sync();
+      }
     }
-  }, [conversationId, fetchFrom, handleUnavailable, unavailable]);
+  }, [conversationId, fetchFrom, fetchHistory, handleUnavailable, myId, unavailable]);
 
-  // Declared before the poll so it runs first on focus.
+  // Stop screen-owned reads when leaving the conversation.
   const { setActivePeer } = chat;
   useFocusEffect(
     useCallback(() => {
-      needsFullReload.current = true;
       setActivePeer(peerId);
       // Attachments still being scanned ("Processing…") are asked again.
       retryDownloads();
       return () => {
+        syncAgain.current = false;
+        if (reloadingHistory.current) needsFullReload.current = true;
+        else if (syncRequest.current) needsHeader.current = true;
+        syncRequest.current?.abort();
+        syncRequest.current = null;
+        olderRequest.current?.abort();
+        olderRequest.current = null;
+        reloadingHistory.current = false;
+        setLoadingOlder(false);
         setActivePeer(null);
         stopTypingRef.current();
         stopPlayback();
@@ -293,7 +432,7 @@ export function ConversationScreen({ route, navigation }: Props) {
           cancelRecording();
         }
       };
-    }, [setActivePeer, peerId])
+    }, [setActivePeer, peerId, conversationId])
   );
   // Nearby noticed Ol-ga answering again: catch up from the last sequence.
   const wasOnline = useRef(online);
@@ -309,16 +448,16 @@ export function ConversationScreen({ route, navigation }: Props) {
   // Realtime: something changed in this conversation, or the connection came
   // back (null). Fetch over REST; the event itself holds no message.
   useChatEvents((event) => {
-    if (!isFocused) return;
     if (event && event.data.conversation_id !== conversationId) return;
+    if (!event || event.event_type === 'MessageDeleted.v1') needsFullReload.current = true;
+    if (event?.event_type === 'ConversationRead.v1') needsHeader.current = true;
+    if (!isFocused) return;
     if (event?.event_type === 'TypingStarted.v1') {
       if (event.data.member_id && event.data.member_id !== myId) showTyping(event.data.expires_at);
       return;
     }
     // Their message is here: they've stopped typing.
     if (event?.event_type === 'MessageCreated.v1' && event.data.sender_member_id !== myId) stopTyping();
-    if (!event || event.event_type === 'MessageDeleted.v1') needsFullReload.current = true;
-    if (event?.event_type === 'ConversationRead.v1') needsHeader.current = true;
     sync();
   });
 
@@ -329,7 +468,12 @@ export function ConversationScreen({ route, navigation }: Props) {
     setOutbox((current) =>
       current.some((o) => confirmed.has(o.message_id)) ? current.filter((o) => !confirmed.has(o.message_id)) : current
     );
-  }, [messages]);
+    if (myId && conversationId && outboxRef.current.some((item) => confirmed.has(item.message_id))) {
+      void removePendingText(myId, conversationId, confirmed).catch(() => {
+        setOutboxError("Couldn't update this device’s message queue.");
+      });
+    }
+  }, [messages, myId, conversationId, outbox]);
 
   // Read: on open and whenever a new message from the other member shows
   // up, mark up to the newest visible message (no per-message receipts).
@@ -397,37 +541,75 @@ export function ConversationScreen({ route, navigation }: Props) {
     noteTimer.current = setTimeout(() => setComposerNote(null), NOTE_FOR_MS);
   }
 
-  const patchOutgoing = (id: string, change: Partial<Outgoing>) =>
+  const updateOutgoing = (id: string, change: Partial<Outgoing>) => {
     setOutbox((current) => current.map((o) => (o.message_id === id ? { ...o, ...change } : o)));
-  const dropOutgoing = (id: string) => setOutbox((current) => current.filter((o) => o.message_id !== id));
+  };
+  const patchOutgoing = (id: string, change: Partial<Outgoing>) => {
+    updateOutgoing(id, change);
+    if (myId && conversationId) {
+      void patchPendingText(myId, conversationId, id, change).catch(() => {
+        setOutboxError("Couldn't update this device’s message queue.");
+      });
+    }
+  };
+  const dropOutgoing = (id: string) => {
+    if (myId && conversationId) {
+      if (discarding.current.has(id)) return;
+      discarding.current.add(id);
+      void removePendingText(myId, conversationId, new Set([id])).then(() => {
+        setOutbox((current) => current.filter((o) => o.message_id !== id));
+      }).catch(() => setOutboxError("Couldn't remove the message from this device’s queue."))
+        .finally(() => discarding.current.delete(id));
+      return;
+    }
+    setOutbox((current) => current.filter((o) => o.message_id !== id));
+  };
 
   async function deliver(item: Outgoing) {
-    if (sending.current.has(item.message_id)) return;
-    sending.current.add(item.message_id);
+    if (!myId || getMemberId() !== myId || sending.has(item.message_id) || discarding.current.has(item.message_id)) return;
+    sending.add(item.message_id);
     patchOutgoing(item.message_id, { status: 'pending', errorText: undefined });
+    let uploading = false;
     try {
       let file = item.file;
       if (file && !file.fileAssetId) {
-        const upload = uploadAttachment(conversationId, file.local, file.uploadKey, (fraction) => {
-          // Re-render on whole percents only.
-          const pct = Math.round(fraction * 100);
-          if (lastProgress.current.get(item.message_id) === pct) return;
-          lastProgress.current.set(item.message_id, pct);
-          setOutbox((current) =>
-            current.map((o) => (o.message_id === item.message_id && o.file ? { ...o, file: { ...o.file, progress: fraction } } : o))
-          );
+        uploading = true;
+        let cancelled = false;
+        let abortUpload: (() => void) | undefined;
+        let staged: Awaited<ReturnType<typeof openStagedAttachment>> | undefined;
+        aborts.current.set(item.message_id, () => {
+          cancelled = true;
+          abortUpload?.();
         });
-        aborts.current.set(item.message_id, upload.abort);
         try {
+          staged = await openStagedAttachment(item.message_id, file.local, file.staging);
+          if (cancelled) throw new ApiError(0, 'ABORTED', 'Upload cancelled');
+          if (getMemberId() !== myId) return;
+          const upload = uploadAttachment(conversationId, staged.local, file.uploadKey, (fraction) => {
+            const pct = Math.round(fraction * 100);
+            if (lastProgress.current.get(item.message_id) === pct) return;
+            lastProgress.current.set(item.message_id, pct);
+            setOutbox((current) =>
+              current.map((o) => (o.message_id === item.message_id && o.file ? { ...o, file: { ...o.file, progress: fraction } } : o))
+            );
+          });
+          abortUpload = upload.abort;
           const uploaded = await upload.done;
-          rememberSent(uploaded.file_asset_id, file.local);
+          uploading = false;
+          if (cancelled) throw new ApiError(0, 'ABORTED', 'Upload cancelled');
+          if (file.local.uri && getMemberId() === myId) rememberSent(uploaded.file_asset_id, file.local);
           file = { ...file, fileAssetId: uploaded.file_asset_id, progress: 1 };
-          patchOutgoing(item.message_id, { file });
+          await patchPendingText(myId, conversationId, item.message_id, { file });
+          updateOutgoing(item.message_id, { file });
+          if (cancelled) throw new ApiError(0, 'ABORTED', 'Upload cancelled');
         } finally {
+          abortUpload = undefined;
           aborts.current.delete(item.message_id);
           lastProgress.current.delete(item.message_id);
+          await staged?.release();
         }
       }
+      if (getMemberId() !== myId) return;
       const sent = await coreApi.sendMessage(
         conversationId,
         file?.fileAssetId
@@ -447,10 +629,14 @@ export function ConversationScreen({ route, navigation }: Props) {
         { idempotencyKey: item.idempotencyKey }
       );
       // The 201 is authoritative: upsert by message_id.
-      setMessages((current) => mergeMessages(current ?? [], [sent]));
+      if (sent?.message_id !== item.message_id || sent.conversation_id !== conversationId) {
+        throw new ApiError(200, INVALID_RESPONSE, 'Unexpected sent message');
+      }
+      dropOutgoing(item.message_id);
+      if (activeConversation.current === conversationId) setMessages((current) => mergeMessages(current ?? [], [sent]));
     } catch (e) {
       if (__DEV__) console.warn(`Send failed (${errorCode(e)})`);
-      const status = e instanceof ApiError ? e.status : 0;
+      const status = e instanceof ApiError ? e.status : -1;
       const code = errorCode(e);
       const correlationId = e instanceof ApiError ? e.correlationId : undefined;
       if (item.file) {
@@ -459,9 +645,13 @@ export function ConversationScreen({ route, navigation }: Props) {
           dropOutgoing(item.message_id);
           return;
         }
-        // Sent before (a retry after a lost answer): fetch it.
+        if (e instanceof StagedAttachmentUnavailable) {
+          patchOutgoing(item.message_id, { status: 'failed', retryable: false, errorText: 'This attachment is no longer on this device. Attach it again to send.' });
+          return;
+        }
+        // Check for a matching message before clearing the queue.
         if (code === 'ATTACHMENT_ALREADY_USED') {
-          dropOutgoing(item.message_id);
+          patchOutgoing(item.message_id, { status: 'failed', retryable: false, errorText: "Couldn't confirm this attachment was sent." });
           sync();
           return;
         }
@@ -469,12 +659,18 @@ export function ConversationScreen({ route, navigation }: Props) {
         // Stays pending, so the next poll sends it.
         if (code === 'ATTACHMENT_NOT_AVAILABLE' || code === 'ATTACHMENT_NOT_FOUND') {
           const attempts = item.attempts + 1;
-          patchOutgoing(item.message_id, {
+          const change: Partial<Outgoing> = {
             attempts,
             correlationId,
             status: attempts < MAX_SERVER_ERROR_ATTEMPTS ? 'pending' : 'failed',
             file: { ...item.file, fileAssetId: undefined, uploadKey: newIdempotencyKey(), progress: undefined },
-          });
+          };
+          try {
+            await patchPendingText(myId, conversationId, item.message_id, change);
+            updateOutgoing(item.message_id, change);
+          } catch {
+            patchOutgoing(item.message_id, { status: 'failed', errorText: 'Couldn’t prepare this attachment to retry.' });
+          }
           return;
         }
         const refused = attachmentError(e);
@@ -485,9 +681,8 @@ export function ConversationScreen({ route, navigation }: Props) {
       }
       // No internet: the same message goes over Bluetooth (and to Ol-ga later).
       // Files can't go over Bluetooth: they wait for Ol-ga instead.
-      if (status === 0 && !item.file && peerId && chat.peerFor(peerId)) {
+      if (isOffline(e) && !item.file && item.body.length <= MAX_NEARBY_BODY && peerId && chat.peerFor(peerId)) {
         setNetworkDown(true);
-        dropOutgoing(item.message_id);
         chat.sendNearby(peerId, item.body, {
           id: item.message_id,
           key: item.idempotencyKey,
@@ -497,24 +692,21 @@ export function ConversationScreen({ route, navigation }: Props) {
       }
       // Timeout, no answer or Ol-ga starting up: stays pending, the next poll
       // sends it again unchanged.
-      if (status === 0 || status === 502 || status === 503 || status === 504) {
-        if (status === 0) setNetworkDown(true);
+      if (isOffline(e) || status === 502 || status === 503 || status === 504 || code === INVALID_RESPONSE) {
+        if (isOffline(e)) setNetworkDown(true);
         patchOutgoing(item.message_id, { correlationId });
         return;
       }
-      if (status === 500) {
+      // A concurrent upload can create the asset row first. Retry the same key.
+      if (status === 500 || (uploading && code === 'RESOURCE_CONFLICT')) {
         const attempts = item.attempts + 1;
         patchOutgoing(item.message_id, { attempts, correlationId, status: attempts < MAX_SERVER_ERROR_ATTEMPTS ? 'pending' : 'failed' });
         return;
       }
-      // The key already went with this message: it's saved. Fetch it.
+      // The key conflicts. Only an actual matching server message confirms delivery.
       if (code === 'IDEMPOTENCY_KEY_REUSED') {
-        dropOutgoing(item.message_id);
-        sync();
-        return;
-      }
-      if (status === 404) {
-        navigation.goBack(); // the list refreshes on focus
+        patchOutgoing(item.message_id, { status: 'failed', retryable: false, errorText: "Couldn't confirm this message." });
+        void sync();
         return;
       }
       patchOutgoing(item.message_id, { status: 'failed', correlationId, retryable: code !== 'IDEMPOTENCY_KEY_REQUIRED' });
@@ -526,7 +718,7 @@ export function ConversationScreen({ route, navigation }: Props) {
           .then(setConversation)
           .catch(() => {});
     } finally {
-      sending.current.delete(item.message_id);
+      sending.delete(item.message_id);
     }
   }
   deliverRef.current = deliver;
@@ -534,13 +726,15 @@ export function ConversationScreen({ route, navigation }: Props) {
   // A nudge, not a block: abusive-looking text asks first (works offline too).
   function send(body: string) {
     if (isOffensive(body)) setOffensiveDraft(body);
-    else sendNow(body);
+    else void sendNow(body);
   }
 
-  function sendNow(body: string) {
-    if (!canSendOnline) {
-      if (peerId) chat.sendNearby(peerId, body);
-      setDraft('');
+  async function sendNow(body: string) {
+    if (!conversationId) {
+      if (!peerId || !chat.sendNearby(peerId, body)) {
+        setDraft((current) => current || body);
+        showNote('This message couldn’t be queued. Try again when Nearby is available.');
+      }
       return;
     }
     const item: Outgoing = {
@@ -552,19 +746,30 @@ export function ConversationScreen({ route, navigation }: Props) {
       attempts: 0,
       retryable: true,
     };
+    try {
+      if (!myId || getMemberId() !== myId) throw new Error('No chat session');
+      await queuePendingText(myId, conversationId, item);
+    } catch {
+      setDraft((current) => current || body);
+      showNote('Couldn’t save this message to send. Your text is still here.');
+      return;
+    }
+    if (getMemberId() !== myId || activeConversation.current !== conversationId) return;
     setOutbox((current) => [...current, item]);
-    deliver(item);
+    if (canSendOnline) void deliver(item);
+    else if (peerId && body.length <= MAX_NEARBY_BODY) {
+      chat.sendNearby(peerId, body, { id: item.message_id, key: item.idempotencyKey, sentAt: item.client_sent_at });
+    }
   }
 
   // A photo, PDF or voice note; whatever is typed goes with it as the caption.
-  function sendFile(local: LocalFile) {
+  async function sendFile(local: LocalFile) {
     const problem = checkFile(local);
     if (problem) {
       showNote(problem);
       return;
     }
     const caption = local.type.startsWith('audio/') ? '' : draft.trim();
-    if (caption) setDraft('');
     const item: Outgoing = {
       message_id: newIdempotencyKey(),
       idempotencyKey: newIdempotencyKey(),
@@ -573,10 +778,18 @@ export function ConversationScreen({ route, navigation }: Props) {
       status: 'pending',
       attempts: 0,
       retryable: true,
-      file: { local, uploadKey: newIdempotencyKey(), progress: 0 },
     };
+    try {
+      if (!myId || getMemberId() !== myId || !conversationId) throw new Error('No chat session');
+      item.file = await queuePendingAttachment(myId, conversationId, item, local, newIdempotencyKey());
+    } catch {
+      showNote('Couldn’t save this attachment to send. Try attaching it again.');
+      return;
+    }
+    if (getMemberId() !== myId || activeConversation.current !== conversationId) return;
+    if (caption) setDraft((current) => current === draft ? '' : current);
     setOutbox((current) => [...current, item]);
-    deliver(item);
+    if (canSendOnline) void deliver(item);
   }
 
   function cancelUpload(item: Outgoing) {
@@ -752,12 +965,13 @@ export function ConversationScreen({ route, navigation }: Props) {
   // Polls also refresh the header while one of mine isn't seen yet.
   const unseen = (messages ?? []).some((m) => m.sender_member_id === myId && !m.deleted_at && m.server_sequence > readThrough);
   useEffect(() => {
-    needsHeader.current = unseen;
+    if (unseen) needsHeader.current = true;
   });
 
   // Bluetooth messages Ol-ga doesn't have (yet), shown with the rest.
   const onServer = new Set((messages ?? []).map((m) => m.message_id));
   const local = peerId ? chat.messagesWith(peerId).filter((m) => !onServer.has(m.id)) : [];
+  const nearbyIds = new Set(local.map((message) => message.id));
   const canSendOnline = Boolean(conversation?.can_send) && !networkDown;
   // Only connected members, and never where Ol-ga has closed the conversation.
   const canSendNearby = Boolean(peer) && !(conversation && !conversation.can_send);
@@ -768,16 +982,15 @@ export function ConversationScreen({ route, navigation }: Props) {
   // server_sequence only (`messages` is kept sorted), then Bluetooth-only
   // ones, then what's still sending, each of those by when it was written.
   // Never by clock across the groups: phone clocks drift.
-  type Row = { kind: 'msg'; key: string; at: string; node: React.ReactNode } | { kind: 'day'; key: string; label: string };
   const byWritten = (a: { at: string }, b: { at: string }) => a.at.localeCompare(b.at);
-  const rows: { at: string; key: string; node: React.ReactNode }[] = [
+  const rows: { at: string; key: string; node: () => React.ReactNode }[] = [
     ...(messages ?? []).map((m) => {
       const mine = m.sender_member_id === myId;
       const deleted = Boolean(m.deleted_at);
       return {
         at: m.created_at,
         key: m.message_id,
-        node: (
+        node: () => (
           <ChatBubble
             person
             key={m.message_id}
@@ -798,7 +1011,7 @@ export function ConversationScreen({ route, navigation }: Props) {
       .map((m) => ({
       at: m.sentAt,
       key: m.id,
-      node: (
+      node: () => (
         <ChatBubble
           key={m.id}
           person
@@ -831,17 +1044,18 @@ export function ConversationScreen({ route, navigation }: Props) {
       .sort(byWritten),
     // Until the server copy shows up; never both at once.
     ...outbox
-      .filter((o) => !onServer.has(o.message_id))
+      .filter((o) => !onServer.has(o.message_id) && !nearbyIds.has(o.message_id))
       .map((o) => ({
         at: o.client_sent_at,
         key: o.message_id,
-        node: (
+        node: () => (
           <ChatBubble
             key={o.message_id}
             person
             from="me"
             text={o.body}
             status={o.status}
+            pendingText={networkDown || !online ? 'Waiting for connection' : undefined}
             failedText={o.errorText}
             media={
               o.file ? (
@@ -860,19 +1074,16 @@ export function ConversationScreen({ route, navigation }: Props) {
       }))
       .sort(byWritten),
   ];
-  const thread: Row[] = [];
+  const thread: ThreadRow[] = [];
   rows.forEach((r, i) => {
-    if (i === 0 || dayKey(rows[i - 1].at) !== dayKey(r.at)) thread.push({ kind: 'day', key: `day-${dayKey(r.at)}-${i}`, label: formatDayLabel(r.at) });
+    if (i === 0 || dayKey(rows[i - 1].at) !== dayKey(r.at)) thread.push({ kind: 'day', key: `day-${r.key}`, label: formatDayLabel(r.at) });
     thread.push({ kind: 'msg', ...r });
   });
 
   // While scrolling, the day of what's at the top floats there.
   const onThreadScroll = (y: number) => {
-    const above = Object.values(dayOffsets.current)
-      // Only once its own section chip has scrolled out of view (no double chip).
-      .filter((d) => d.y + 28 < y)
-      .sort((a, b) => b.y - a.y)[0];
-    setFloatingDay(above ? above.label : null);
+    stickToLatest.current = y < 120;
+    setFloatingDay(firstVisibleDay.current);
     if (floatTimer.current) clearTimeout(floatTimer.current);
     floatTimer.current = setTimeout(() => setFloatingDay(null), 1500);
   };
@@ -880,7 +1091,9 @@ export function ConversationScreen({ route, navigation }: Props) {
   // Auto-scroll to the newest message when something is added.
   const itemCount = (messages?.length ?? 0) + outbox.length + local.length;
   useEffect(() => {
-    if (itemCount > 0) requestAnimationFrame(() => scrollRef.current?.scrollToEnd({ animated: true }));
+    if (!itemCount || !stickToLatest.current) return;
+    const frame = requestAnimationFrame(() => scrollRef.current?.scrollToOffset({ offset: 0, animated: true }));
+    return () => cancelAnimationFrame(frame);
   }, [itemCount]);
 
   const displayName = conversation?.display_name || peer?.name;
@@ -950,12 +1163,30 @@ export function ConversationScreen({ route, navigation }: Props) {
         <View style={styles.watermark} pointerEvents="none">
           <Text style={styles.watermarkText}>Ol-ga</Text>
         </View>
-        <ScrollView ref={scrollRef} style={styles.thread} contentContainerStyle={styles.threadContent} keyboardShouldPersistTaps="handled"
-          onScroll={(e) => onThreadScroll(e.nativeEvent.contentOffset.y)}
+        {loadError && (
+          <View>
+            <Text style={styles.error} accessibilityLiveRegion="polite">{loadError}</Text>
+            <Button label="Try again" variant="secondary" small onPress={sync} />
+          </View>
+        )}
+        {outboxError && <Text style={styles.error} accessibilityLiveRegion="polite">{outboxError}</Text>}
+        <FlatList ref={scrollRef} style={styles.thread} contentContainerStyle={styles.threadContent} keyboardShouldPersistTaps="handled"
+          data={thread.reverse()}
+          inverted
+          maintainVisibleContentPosition={{ minIndexForVisible: 0 }}
+          keyExtractor={(item) => item.key}
+          onViewableItemsChanged={onViewableItemsChanged}
+          onScroll={({ nativeEvent: { contentOffset } }) => onThreadScroll(contentOffset.y)}
           showsVerticalScrollIndicator={false}
           scrollEventThrottle={64}
-        >
-          {(conversation || peer) && (
+          ListFooterComponent={<>
+          {olderCursor && (
+            <View style={styles.connected}>
+              {olderError && <Text style={styles.error} accessibilityLiveRegion="polite">Couldn’t load older messages.</Text>}
+              <Button label={olderError ? 'Try again' : 'Load older messages'} accessibilityLabel={loadingOlder ? 'Loading older messages' : 'Load older messages'} loading={loadingOlder} variant="secondary" small onPress={loadOlder} />
+            </View>
+          )}
+          {!olderCursor && (conversation || peer) && (
             <View style={styles.connected}>
               <Text style={styles.eyebrow}>You're connected</Text>
               {(conversation?.headline || conversation?.role_category || peer?.headline) && (
@@ -969,30 +1200,28 @@ export function ConversationScreen({ route, navigation }: Props) {
           {messages === null && !loadError && !networkDown && conversationId !== '' && (
             <ActivityIndicator color={colors.brand} style={styles.loading} />
           )}
-          {loadError && <Text style={styles.error}>{loadError}</Text>}
           {(messages?.length ?? 0) === 0 &&
             outbox.length === 0 &&
             local.length === 0 &&
             (messages !== null || networkDown || !conversationId) && (
-              <Text style={[styles.sub, styles.center]}>No messages yet. Say hello to {firstName ?? 'your connection'}.</Text>
+              <Text style={[styles.sub, styles.center]}>
+                {networkDown && messages === null
+                  ? 'Message history isn’t available offline yet.'
+                  : `No messages yet. Say hello to ${firstName ?? 'your connection'}.`}
+              </Text>
             )}
 
-          {thread.map((item) =>
+          </>}
+          renderItem={({ item }) => (
             item.kind === 'day' ? (
-              <View
-                key={item.key}
-                style={styles.dayRow}
-                onLayout={(e) => {
-                  dayOffsets.current[item.key] = { y: e.nativeEvent.layout.y, label: item.label };
-                }}
-              >
+              <View style={styles.dayRow}>
                 <Text style={styles.dayChip}>{item.label}</Text>
               </View>
             ) : (
-              item.node
+              item.node()
             )
           )}
-        </ScrollView>
+        />
         {floatingDay && (
           <View style={styles.floatingDay} pointerEvents="none">
             <Text style={styles.dayChip}>{floatingDay}</Text>
@@ -1053,7 +1282,7 @@ export function ConversationScreen({ route, navigation }: Props) {
         onSecondary={() => {
           const body = offensiveDraft;
           setOffensiveDraft(null);
-          if (body) sendNow(body);
+          if (body) void sendNow(body);
         }}
         onDismiss={() => {
           setDraft(offensiveDraft ?? '');

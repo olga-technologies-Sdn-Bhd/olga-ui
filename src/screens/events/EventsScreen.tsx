@@ -8,7 +8,6 @@ import { ApiError } from '../../api/client';
 import { CoreEvent } from '../../api/core';
 import { Avatar } from '../../components/Avatar';
 import { SlidingUnderline } from '../../components/SlidingUnderline';
-import { TopGlow } from '../../components/TopGlow';
 import { Button } from '../../components/Button';
 import { DateBlock } from '../../components/DateBlock';
 import { FLOATING_TAB_SPACE, usePullToRefresh, useTopInset } from '../../components/Screen';
@@ -17,7 +16,7 @@ import { isRegistered, useEvents } from '../../context/EventsContext';
 import { EventsStackParamList, MainTabParamList } from '../../navigation/types';
 import { radius, ThemeColors } from '../../theme/colors';
 import { useTheme } from '../../theme/ThemeContext';
-import { fonts, semibold } from '../../theme/typography';
+import { fonts, semibold, touchTarget, typeSize } from '../../theme/typography';
 
 type Props = CompositeScreenProps<
   NativeStackScreenProps<EventsStackParamList, 'Events'>,
@@ -141,7 +140,6 @@ export function EventsScreen({ navigation }: Props) {
   return (
     <View style={styles.container}>
       <View style={[styles.top, { paddingTop: 12 + topInset }]}>
-        <TopGlow />
         <View style={styles.header}>
           <Text style={styles.title}>Events</Text>
           <Pressable
@@ -189,7 +187,12 @@ export function EventsScreen({ navigation }: Props) {
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleRefresh} />}
       >
         {events === null && !error && <Text style={styles.note}>Loading events…</Text>}
-        {error && <Text style={[styles.note, styles.error]}>{error}</Text>}
+        {error && (
+          <View>
+            <Text style={[styles.note, styles.error]} accessibilityLiveRegion="polite">{error}</Text>
+            <Button label="Try again" variant="secondary" small onPress={handleRefresh} loading={refreshing} />
+          </View>
+        )}
         {registerError && <Text style={[styles.note, styles.error]}>{registerError}</Text>}
 
         {events !== null && tab === 'upcoming' && (
@@ -201,7 +204,7 @@ export function EventsScreen({ navigation }: Props) {
               </>
             )}
             <Text style={styles.section}>Open for registration</Text>
-            {open.length > 0 ? open.map(renderEvent) : <Text style={styles.note}>No events are open for registration.</Text>}
+            {open.length > 0 ? open.map(renderEvent) : !error && <Text style={styles.note}>No events are open for registration.</Text>}
             <Text style={styles.footnote}>Events move to Past after they end.</Text>
           </>
         )}
@@ -209,7 +212,7 @@ export function EventsScreen({ navigation }: Props) {
         {events !== null && tab === 'past' && (
           <>
             {past.map(renderEvent)}
-            {past.length === 0 && <Text style={styles.note}>No past events to show.</Text>}
+            {past.length === 0 && !error && <Text style={styles.note}>No past events to show.</Text>}
           </>
         )}
       </ScrollView>
@@ -250,7 +253,7 @@ const makeStyles = (colors: ThemeColors) =>
     container: { flex: 1, backgroundColor: colors.surface },
     top: { borderBottomWidth: 1, borderBottomColor: colors.line },
     header: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 20 },
-    title: { flex: 1, fontFamily: fonts.bodyBold, fontSize: 18, fontWeight: semibold, color: colors.text },
+    title: { flex: 1, fontFamily: fonts.bodyBold, fontSize: typeSize.title, fontWeight: semibold, color: colors.text },
     locationButton: {
       flexDirection: 'row',
       alignItems: 'center',
@@ -264,11 +267,11 @@ const makeStyles = (colors: ThemeColors) =>
     },
     locationText: { flexShrink: 1, fontFamily: fonts.bodyBold, fontSize: 13, fontWeight: semibold, color: colors.text },
     tabs: { flexDirection: 'row', marginTop: 10 },
-    tab: { flex: 1, alignItems: 'center', paddingTop: 10, minHeight: 44 },
+    tab: { flex: 1, alignItems: 'center', paddingTop: 10, minHeight: touchTarget },
     tabText: { fontSize: 14, color: colors.muted, paddingBottom: 10 },
     tabTextActive: { fontFamily: fonts.bodyBold, fontWeight: semibold, color: colors.text },
     content: { paddingBottom: FLOATING_TAB_SPACE },
-    section: { fontFamily: fonts.bodyBold, fontSize: 17, fontWeight: semibold, color: colors.text, paddingHorizontal: 20, marginTop: 16 },
+    section: { fontFamily: fonts.bodyBold, fontSize: typeSize.section, fontWeight: semibold, color: colors.text, paddingHorizontal: 20, marginTop: 16 },
     // Rows run edge to edge, split by hairlines.
     row: {
       flexDirection: 'row',
@@ -281,8 +284,8 @@ const makeStyles = (colors: ThemeColors) =>
     },
     register: { alignSelf: 'flex-start', marginTop: 8 },
     h3: { fontFamily: fonts.bodyBold, fontSize: 15, lineHeight: 20, fontWeight: semibold, color: colors.text },
-    where: { fontSize: 13, lineHeight: 18, color: colors.muted, marginTop: 2 },
-    stat: { fontSize: 12, lineHeight: 18, color: colors.muted, marginTop: 2 },
+    where: { fontSize: typeSize.supporting, lineHeight: 21, color: colors.muted, marginTop: 2 },
+    stat: { fontSize: typeSize.supporting, lineHeight: 21, color: colors.muted, marginTop: 2 },
     // Green text token, never the green fill colour.
     registered: { fontFamily: fonts.bodyBold, fontWeight: semibold, color: colors.positive },
     live: { fontFamily: fonts.bodyBold, fontWeight: semibold, color: colors.positive },

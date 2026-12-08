@@ -23,10 +23,10 @@ type Props = NativeStackScreenProps<HomeStackParamList, 'AcceptInvitation'>;
 
 // Someone opened an invitation link. The token is read from memory (never from
 // navigation state) and accepting is the member's own tap.
-export function AcceptInvitationScreen({ navigation }: Props) {
+export function AcceptInvitationScreen({ navigation, route }: Props) {
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
-  const token = useRef(heldInviteToken()).current;
+  const token = useRef(heldInviteToken(route.params.revision)).current;
   // One key for this invitation: trying again after a lost answer is safe.
   const key = useRef(newIdempotencyKey()).current;
   const [busy, setBusy] = useState(false);
@@ -46,7 +46,7 @@ export function AcceptInvitationScreen({ navigation }: Props) {
         if (!live) return;
         setOpened(o);
         if (o.status === 'EXPIRED' || o.status === 'REVOKED') {
-          clearInviteToken();
+          clearInviteToken(token);
           setStuck(o.status === 'EXPIRED' ? EXPIRED_INVITATION : "This invitation isn't valid any more. Ask the person who sent it for a new one.");
         }
       })
@@ -56,7 +56,7 @@ export function AcceptInvitationScreen({ navigation }: Props) {
         if (line) console.warn(line);
         const problem = openProblem(e);
         if (problem) {
-          clearInviteToken();
+          clearInviteToken(token);
           setStuck(problem);
         }
       })
@@ -71,14 +71,14 @@ export function AcceptInvitationScreen({ navigation }: Props) {
     setBusy(true);
     try {
       const accepted = await withRetries((timeoutMs) => coreApi.acceptInvitation(token, { idempotencyKey: key, timeoutMs }));
-      clearInviteToken();
+      clearInviteToken(token);
       setConversationId(accepted.conversation_id);
     } catch (e) {
       const problem = acceptProblem(e);
       const line = safeLogLine('Accept invitation', e);
       if (line) console.warn(line);
       if (problem.final) {
-        clearInviteToken();
+        clearInviteToken(token);
         setStuck(problem.message);
       } else {
         showDialog("Couldn't accept", problem.message, undefined, { icon: CircleAlert, tone: 'danger' });
@@ -89,7 +89,7 @@ export function AcceptInvitationScreen({ navigation }: Props) {
   };
 
   const notNow = () => {
-    clearInviteToken();
+    clearInviteToken(token);
     navigation.goBack();
   };
 

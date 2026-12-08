@@ -4,7 +4,7 @@ import { launchCamera, launchImageLibrary, type ImagePickerResponse } from 'reac
 import { errorCodes, isErrorWithCode, keepLocalCopy, pick, types } from '@react-native-documents/picker';
 import ReactNativeBlobUtil from 'react-native-blob-util';
 import { CORE_API_URL } from '../config/env';
-import { ApiError, apiErrorFrom, imageHeaders, NETWORK_ERROR, TIMEOUT } from '../api/client';
+import { ApiError, apiErrorFrom, imageHeaders, INVALID_RESPONSE, NETWORK_ERROR, TIMEOUT } from '../api/client';
 import type { ChatAttachment } from '../api/types';
 
 // Chat attachments: a photo, a PDF or a voice note. Sending is two steps,
@@ -64,7 +64,7 @@ export function attachmentPreview(attachment: ChatAttachment) {
 export function attachmentError(e: unknown) {
   const code = e instanceof ApiError ? e.code : '';
   if (code === 'ATTACHMENT_TYPE_INVALID') return 'This file type isn’t supported';
-  if (code === 'ATTACHMENT_TOO_LONG') return 'Voice notes can be up to 2 minutes';
+  if (code === 'ATTACHMENT_TOO_LONG') return 'Voice messages can be up to 2 minutes';
   if (code === 'ATTACHMENT_TOO_LARGE') return 'This file is too large';
   return null;
 }
@@ -73,8 +73,8 @@ export function attachmentError(e: unknown) {
 export function checkFile(file: LocalFile): string | null {
   const kind = kindOf(file.type);
   if (kind === 'voice') {
-    if ((file.durationMs ?? 0) > MAX_VOICE_MS + 1000) return 'Voice notes can be up to 2 minutes';
-    if ((file.size ?? 0) > MAX_VOICE_BYTES) return 'This voice note is too large';
+    if ((file.durationMs ?? 0) > MAX_VOICE_MS + 1000) return 'Voice messages can be up to 2 minutes';
+    if ((file.size ?? 0) > MAX_VOICE_BYTES) return 'This voice message is too large. The limit is 5 MB';
     return null;
   }
   if (kind === 'image' && !IMAGE_TYPES.includes(file.type)) return 'This file type isn’t supported';
@@ -166,9 +166,11 @@ export function uploadAttachment(
     xhr.onload = () => {
       if (xhr.status >= 200 && xhr.status < 300) {
         try {
-          resolve(JSON.parse(xhr.responseText) as Uploaded);
+          const result = JSON.parse(xhr.responseText) as Uploaded;
+          if (typeof result?.file_asset_id !== 'string' || !result.file_asset_id) throw new Error('Missing file asset ID');
+          resolve(result);
         } catch {
-          reject(new ApiError(xhr.status, 'HTTP_INVALID_BODY', 'Unreadable upload response'));
+          reject(new ApiError(xhr.status, INVALID_RESPONSE, 'Unreadable upload response'));
         }
         return;
       }

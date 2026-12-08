@@ -121,7 +121,7 @@ export function SciBandBar({ parts, selected, onSelect, hideTrack, asLinks }: Pr
                 {asLinks ? (
                   <ChevronRight size={18} color={colors.muted} />
                 ) : (
-                  <View style={[styles.check, on && { backgroundColor: palette[b.tone], borderColor: palette[b.tone] }]}>{on && <Check size={12} color="#FFFFFF" strokeWidth={3} />}</View>
+                  <View style={[styles.check, on && styles.checkOn]}>{on && <Check size={12} color={colors.onBrand} strokeWidth={3} />}</View>
                 )}
               </PressScale>
             </View>
@@ -151,4 +151,5 @@ const makeStyles = (colors: ThemeColors) =>
     count: { fontSize: 15, fontWeight: semibold, color: colors.text, fontVariant: ['tabular-nums'] },
     share: { fontSize: 11, color: colors.muted, fontVariant: ['tabular-nums'] },
     check: { width: 20, height: 20, borderRadius: 10, borderWidth: 1.5, borderColor: colors.line, alignItems: 'center', justifyContent: 'center' },
+    checkOn: { backgroundColor: colors.brand, borderColor: colors.brand },
   });

@@ -16,14 +16,13 @@ import { Marquee } from '../../components/Marquee';
 import { AVATAR_INK, GoLiveRadar, pastelFor, RadarPerson, RadarPhase, useCountUp } from '../../components/GoLiveRadar';
 import { Pill } from '../../components/Pill';
 import { Screen } from '../../components/Screen';
-import { ToggleSwitch } from '../../components/ToggleSwitch';
 import { useNearby } from '../../context/NearbyContext';
 import { isRegistered, useEvents } from '../../context/EventsContext';
 import { ConsentPurpose, GoLiveBlocker, useLive } from '../../context/LiveContext';
 import { GoLiveStackParamList } from '../../navigation/types';
 import { ThemeColors } from '../../theme/colors';
 import { useTheme } from '../../theme/ThemeContext';
-import { fonts, semibold } from '../../theme/typography';
+import { fonts, semibold, typeSize } from '../../theme/typography';
 import { topMatches } from './LiveMatchesScreen';
 import { AnywhereView } from './AnywhereView';
 import { showDialog } from '../../components/DialogHost';
@@ -242,12 +241,12 @@ export function GoLiveScreen({ navigation }: Props) {
       }
     } catch (e) {
       setSearching(false);
-      const unreachable = !(e instanceof ApiError && e.status > 0);
+      const unreachable = e instanceof ApiError && e.code === 'NETWORK_ERROR';
       // No internet: Nearby still finds people close by, over Bluetooth.
       setError(
         unreachable
-          ? 'No internet. Switch to Nearby to find people around you over Bluetooth.'
-          : `Couldn't Go Live (${e instanceof ApiError ? e.status : 0})`
+          ? 'No internet. Switch to Anywhere to find people nearby over Bluetooth.'
+          : "We couldn’t confirm Go Live. Try again."
       );
       return;
     }
@@ -444,13 +443,14 @@ export function GoLiveScreen({ navigation }: Props) {
         people={people}
         disabled={searching}
         onHoldComplete={onHoldComplete}
+        confirmationMessage={`${liveDuration === 'event' ? 'Stay live until this event ends.' : `Go Live for up to ${LIVE_DURATIONS[durationIndex].label}.`} Your role and what you’re looking for may appear in event matches.`}
         onOpenMatches={openMatches}
         headerAbove={!isLive ? HEADER_ABOVE_WITH_SWITCH : undefined}
       />
 
       {phase === 'idle' && (
         <>
-          <Text style={styles.lead}>Press and hold to Go Live</Text>
+          <Text style={styles.lead}>Tap or hold to review and Go Live</Text>
           <Text style={styles.center}>Go Live to find matches and appear in their results at this event.</Text>
         </>
       )}
@@ -472,7 +472,7 @@ export function GoLiveScreen({ navigation }: Props) {
           <View style={styles.flex}>
             <Text style={styles.h3}>Matches found</Text>
             <Text style={styles.sub}>
-              {Math.max(1, counted)} great {counted <= 1 ? 'connection' : 'connections'}
+              {Math.max(1, counted)} {counted <= 1 ? 'match' : 'matches'}
             </Text>
           </View>
           <ChevronRight size={20} color={colors.muted} />
@@ -497,10 +497,9 @@ export function GoLiveScreen({ navigation }: Props) {
           }}
         />
       )}
-      {/* Switching this off is how you go invisible. */}
       {isLive && (
         <View style={[styles.visible, searching && styles.dimmed]}>
-          <View style={styles.flex}>
+          <View>
             <Text style={styles.h3}>Visible to relevant people</Text>
             <Text style={styles.sub}>
               {activeUntil ? `Live until ${String(activeUntil.getHours()).padStart(2, '0')}:${String(activeUntil.getMinutes()).padStart(2, '0')}. ` : ''}
@@ -513,7 +512,7 @@ export function GoLiveScreen({ navigation }: Props) {
               {LIVE_LINE}
             </Text>
           </View>
-          <ToggleSwitch on={!stopping} onToggle={handleGoInvisible} label="Visible to relevant people" />
+          <Button label="End Go Live" variant="secondary" small loading={stopping} disabled={searching} onPress={handleGoInvisible} />
         </View>
       )}
 
@@ -584,7 +583,7 @@ const makeStyles = (colors: ThemeColors) =>
       color: colors.muted,
     },
     // Room on both sides for the live pill ("● 12 LIVE"), so the name stays centred.
-    eventNameBox: { marginHorizontal: 92, flexDirection: 'row', alignItems: 'center', gap: 4 },
+    eventNameBox: { marginHorizontal: 68, flexDirection: 'row', alignItems: 'center', gap: 4 },
     centred: { textAlign: 'center' },
     // On the left, leaving the right-hand end for the wordmark when live.
     status: { position: 'absolute', left: 0 },
@@ -592,7 +591,7 @@ const makeStyles = (colors: ThemeColors) =>
     h2: { fontFamily: fonts.headingExtraBold, fontSize: 18, fontWeight: semibold, color: colors.text, marginTop: 4 },
     h3: { fontFamily: fonts.headingBold, fontSize: 14, fontWeight: semibold, color: colors.text },
     lead: { fontFamily: fonts.bodyBold, fontSize: 14, fontWeight: semibold, color: colors.text, textAlign: 'center' },
-    center: { fontSize: 12, lineHeight: 18, color: colors.muted, textAlign: 'center', marginTop: -6, paddingHorizontal: 8 },
+    center: { fontSize: typeSize.supporting, lineHeight: 21, color: colors.muted, textAlign: 'center', marginTop: -6, paddingHorizontal: 8 },
     searching: { fontSize: 13, color: colors.muted, textAlign: 'center' },
     sub: { fontSize: 12, lineHeight: 17, color: colors.muted, marginTop: 2 },
     extend: { fontFamily: fonts.bodyBold, fontWeight: semibold, color: colors.accent },
@@ -600,14 +599,14 @@ const makeStyles = (colors: ThemeColors) =>
     roomCard: { flexDirection: 'row', alignItems: 'center', gap: 12 },
     cardButton: { alignSelf: 'flex-start', marginTop: 12 },
     widen: { alignSelf: 'center' },
-    visible: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 4, paddingVertical: 4 },
+    visible: { gap: 12, padding: 12, borderRadius: 14, backgroundColor: colors.surface },
     duration: { gap: 8, paddingHorizontal: 4 },
     durationTitle: { fontFamily: fonts.bodyBold, fontSize: 13, fontWeight: semibold, color: colors.text },
     durationHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
     durationValue: { fontFamily: fonts.bodyBold, fontSize: 14, fontWeight: semibold, color: colors.text },
     // Labels line up under the slider's stops (the track is inset by the thumb's half-width).
     durationStops: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 6, marginTop: -4 },
-    durationStop: { width: 34, textAlign: 'center', fontSize: 11, color: colors.muted },
+    durationStop: { flex: 1, textAlign: 'center', fontSize: typeSize.caption, color: colors.muted },
     durationStopOn: { color: colors.text, fontWeight: semibold },
     dimmed: { opacity: 0.5 },
     found: {

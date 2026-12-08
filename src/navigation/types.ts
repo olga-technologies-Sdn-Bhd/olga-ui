@@ -26,14 +26,14 @@ export type HomeStackParamList = {
   // Pick people from the phone's contacts and send them invitation links.
   Invite: { ventureId?: string };
   // Someone opened an invitation link; the token is held in memory, not here.
-  AcceptInvitation: undefined;
+  AcceptInvitation: { revision: number };
   // The Olga agent (a preview); prompt: sent as the first message.
   OlgaAgent: { prompt?: string } | undefined;
 };
 
 export type GoLiveStackParamList = {
   GoLive: undefined;
-  Filters: undefined;
+  Filters: { draftGoal?: string } | undefined;
   LiveMatches: undefined;
   EmptyRoom: undefined;
   Commit: { memberId: string };
