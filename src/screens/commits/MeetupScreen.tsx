@@ -1,7 +1,7 @@
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { Check } from 'lucide-react-native';
 import { useMemo } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Avatar } from '../../components/Avatar';
 import { BackHeader } from '../../components/BackHeader';
 import { Button } from '../../components/Button';
@@ -33,13 +33,21 @@ export function MeetupScreen({ route, navigation }: Props) {
         <Text style={styles.sub}>You can both see each other's names now.</Text>
       </View>
 
-      <Card style={styles.row}>
-        <Avatar initials={name ? getInitials(name) : '?'} size="lg" memberId={memberId} />
-        <View style={styles.flex}>
-          <Text style={styles.h3}>{name ?? 'Your connection'}</Text>
-          {headline && <Text style={styles.sub}>{headline}</Text>}
-        </View>
-      </Card>
+      <Pressable
+        onPress={() => memberId && navigation.navigate('MemberProfile', { memberId, name, headline })}
+        disabled={!memberId}
+        accessibilityRole="button"
+        accessibilityHint="Opens their profile"
+        style={({ pressed }) => pressed && styles.pressed}
+      >
+        <Card style={styles.row}>
+          <Avatar initials={name ? getInitials(name) : '?'} size="lg" memberId={memberId} />
+          <View style={styles.flex}>
+            <Text style={styles.h3}>{name ?? 'Your connection'}</Text>
+            {headline && <Text style={styles.sub}>{headline}</Text>}
+          </View>
+        </Card>
+      </Pressable>
 
       <View style={styles.plan}>
         <Text style={styles.label}>The plan</Text>
@@ -68,6 +76,7 @@ export function MeetupScreen({ route, navigation }: Props) {
 const makeStyles = (colors: ThemeColors) =>
   StyleSheet.create({
     flex: { flex: 1 },
+    pressed: { opacity: 0.6 },
     eyebrow: { fontFamily: fonts.monoBold, fontSize: 11, letterSpacing: 1.5, textTransform: 'uppercase', color: colors.muted, fontWeight: semibold, marginBottom: 4 },
     h2: { fontFamily: fonts.headingExtraBold, fontSize: 18, lineHeight: 22, fontWeight: semibold, color: colors.text },
     h3: { fontFamily: fonts.headingBold, fontSize: 14, fontWeight: semibold, color: colors.text },

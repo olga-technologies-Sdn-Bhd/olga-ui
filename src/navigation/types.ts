@@ -6,8 +6,12 @@ export type AuthStackParamList = {
   SignUp: undefined;
 };
 
+// Another member's profile; name and headline show while it loads.
+export type MemberProfileParams = { memberId: string; name?: string; headline?: string };
+
 export type HomeStackParamList = {
   Home: undefined;
+  MemberProfile: MemberProfileParams;
   Profile: undefined;
   ProfileSetup: undefined;
   DeleteAccount: undefined;
@@ -66,6 +70,7 @@ export type ChatStackParamList = {
   // conversationId once Ol-ga has it; memberId alone for a connection made
   // nearby that hasn't synced yet (Bluetooth only).
   Conversation: { conversationId?: string; memberId?: string };
+  MemberProfile: MemberProfileParams;
   // picker: who chooses the spot when the plan is "Their choice" (the
   // receiver); unknown for meetings opened from the list.
   Meetup: { memberId?: string; name?: string; headline?: string; where: string; when: CommitWhen; eventName?: string; picker?: 'you' | 'them' };

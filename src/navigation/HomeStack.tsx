@@ -5,6 +5,7 @@ import { BlockedMembersScreen } from '../screens/profile/BlockedMembersScreen';
 import { DiscoveryScreen } from '../screens/profile/DiscoveryScreen';
 import { DeleteAccountScreen } from '../screens/profile/DeleteAccountScreen';
 import { HowYouAppearScreen } from '../screens/profile/HowYouAppearScreen';
+import { MemberProfileScreen } from '../screens/profile/MemberProfileScreen';
 import { ProfileScreen } from '../screens/profile/ProfileScreen';
 import { ProfileSetupScreen } from '../screens/profile/ProfileSetupScreen';
 import { AcceptInvitationScreen } from '../screens/sci/AcceptInvitationScreen';
@@ -23,6 +24,7 @@ export function HomeStack() {
     <Stack.Navigator screenOptions={STACK_OPTIONS}>
       <Stack.Screen name="Home" component={HomeScreen} />
       <Stack.Screen name="Profile" component={ProfileScreen} />
+      <Stack.Screen name="MemberProfile" component={MemberProfileScreen} />
       <Stack.Screen name="ProfileSetup" component={ProfileSetupScreen} />
       <Stack.Screen name="DeleteAccount" component={DeleteAccountScreen} />
       <Stack.Screen name="HowYouAppear" component={HowYouAppearScreen} />

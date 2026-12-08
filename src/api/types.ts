@@ -111,6 +111,8 @@ export type ProfileBody = {
   // /v1/members/mem_123/profile-picture?size=thumbnail. Null/absent: no picture.
   profile_image_url?: string | null;
   profile_image_status?: ProfileImageStatus | null;
+  // custom_name: the member's own wording when their industry isn't listed.
+  industries?: { code: string; name: string; is_primary: boolean; custom_name?: string | null }[] | null;
 };
 export type Profile = WithEtag<ProfileBody>;
 

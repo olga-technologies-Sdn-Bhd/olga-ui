@@ -1126,7 +1126,13 @@ function ConversationThread({ route, navigation }: Props) {
           chevron
         onBack={() => navigation.goBack()}
         left={
-          <View style={styles.header}>
+          <Pressable
+            style={styles.header}
+            onPress={() => peerId && navigation.navigate('MemberProfile', { memberId: peerId, name: displayName, headline: conversation?.headline || peer?.headline })}
+            disabled={!peerId}
+            accessibilityRole="button"
+            accessibilityHint="Opens their profile"
+          >
             <Avatar initials={displayName ? getInitials(displayName) : '?'} size="sm" light memberId={displayName && peerId ? peerId : undefined} />
             <View style={styles.headerText}>
               <Text style={styles.h3} numberOfLines={1}>
@@ -1141,7 +1147,7 @@ function ConversationThread({ route, navigation }: Props) {
                 </View>
               ) : null}
             </View>
-          </View>
+          </Pressable>
         }
         right={
           <Pressable

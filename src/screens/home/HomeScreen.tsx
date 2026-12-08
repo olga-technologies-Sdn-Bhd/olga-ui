@@ -365,7 +365,7 @@ export function HomeScreen({ navigation }: Props) {
           title: who,
           body: ` is in your network${m.headline ? `: ${m.headline}` : ''}.`,
           icon: <Text style={styles.initials}>{m.display_name ? initialsOf(m.display_name) : '?'}</Text>,
-          onPress: () => navigation.navigate('ChatTab'),
+          onPress: () => navigation.navigate('MemberProfile', { memberId: m.member_id, name: m.display_name, headline: m.headline }),
         };
       }),
     ...(events ?? [])

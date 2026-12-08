@@ -191,7 +191,7 @@ export function EventsScreen({ navigation }: Props) {
         {error && (
           <View>
             <Text style={[styles.note, styles.error]} accessibilityLiveRegion="polite">{error}</Text>
-            <Button label="Try again" variant="secondary" small onPress={handleRefresh} loading={refreshing} />
+            <Button label="Try again" variant="secondary" small onPress={handleRefresh} loading={refreshing} style={styles.retry} />
           </View>
         )}
         {registerError && <Text style={[styles.note, styles.error]}>{registerError}</Text>}
@@ -220,8 +220,14 @@ export function EventsScreen({ navigation }: Props) {
       <Modal visible={choosingLocation} transparent animationType="fade" onRequestClose={() => setChoosingLocation(false)}>
         <Pressable style={styles.backdrop} onPress={() => setChoosingLocation(false)} accessibilityLabel="Close">
           <Pressable style={[styles.menu, { marginTop: 64 + topInset }]}>
-            <ScrollView>
-              {[null, ...locations].map((option) => {
+            <ScrollView style={styles.menuScroll}>
+              {locations.length === 0 && (
+                <View style={styles.menuEmpty}>
+                  <Text style={[styles.menuText, styles.menuTextActive]}>No locations yet</Text>
+                  <Text style={styles.menuHint}>They'll appear here as events are added.</Text>
+                </View>
+              )}
+              {locations.length > 0 && [null, ...locations].map((option) => {
                 const selected = option === activeLocation;
                 return (
                   <Pressable
@@ -290,6 +296,7 @@ const makeStyles = (colors: ThemeColors) =>
     live: { fontFamily: fonts.bodyBold, fontWeight: semibold, color: colors.positive },
     note: { fontSize: 13, color: colors.muted, paddingHorizontal: 20, paddingVertical: 14 },
     error: { color: colors.danger },
+    retry: { marginHorizontal: 20 },
     backdrop: { flex: 1, backgroundColor: 'rgba(23,19,16,0.25)', alignItems: 'flex-end', paddingHorizontal: 20 },
     menu: {
       minWidth: 220,
@@ -304,4 +311,8 @@ const makeStyles = (colors: ThemeColors) =>
     menuRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, minHeight: 44, paddingHorizontal: 16 },
     menuText: { flexShrink: 1, fontSize: 14, color: colors.text },
     menuTextActive: { fontFamily: fonts.bodyBold, fontWeight: semibold },
+    // As tall as its rows, up to the menu's maxHeight.
+    menuScroll: { flexGrow: 0 },
+    menuEmpty: { paddingHorizontal: 16, paddingVertical: 10, gap: 4 },
+    menuHint: { fontSize: 12, lineHeight: 18, color: colors.muted },
   });
