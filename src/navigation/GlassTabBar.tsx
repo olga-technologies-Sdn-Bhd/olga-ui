@@ -1,7 +1,7 @@
 import type { BottomTabBarProps } from '@react-navigation/bottom-tabs';
 import { LucideIcon } from 'lucide-react-native';
 import { useMemo } from 'react';
-import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { TAB_BAR_HEIGHT } from '../components/Screen';
 import { ThemeColors } from '../theme/colors';
@@ -40,7 +40,7 @@ export function GlassTabBar({ state, navigation, tabs, hidden }: Props) {
             onLongPress={() => navigation.emit({ type: 'tabLongPress', target: route.key })}
             style={({ pressed }) => [styles.tab, pressed && styles.pressed]}
           >
-            <View style={[styles.icon, selected && styles.selected]}>
+            <View style={styles.icon}>
               <Icon size={21} color={color} strokeWidth={selected || tab.strong ? 2.3 : 1.8} />
               {tab.dot && <View style={styles.dot} importantForAccessibility="no" />}
             </View>
@@ -65,8 +65,7 @@ const makeStyles = (colors: ThemeColors) =>
       borderTopColor: colors.line,
     },
     tab: { flex: 1, minWidth: 0, minHeight: TAB_BAR_HEIGHT, alignItems: 'center', justifyContent: 'center', paddingVertical: 5, gap: 2 },
-    icon: { minWidth: touchTarget, height: 28, borderRadius: Platform.OS === 'android' ? 14 : 9, alignItems: 'center', justifyContent: 'center' },
-    selected: { backgroundColor: colors.accentWash },
+    icon: { minWidth: touchTarget, height: 28, alignItems: 'center', justifyContent: 'center' },
     label: { fontSize: typeSize.caption, textAlign: 'center' },
     labelSelected: { fontWeight: semibold },
     pressed: { backgroundColor: colors.surface2 },
