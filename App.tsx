@@ -4,8 +4,8 @@ import { StatusBar, Text, TextInput } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { warmUpApis } from './src/api/warmup';
 import { DialogHost } from './src/components/DialogHost';
-import { startEventLinks } from './src/navigation/eventLinks';
-import { startInviteLinks } from './src/navigation/inviteLinks';
+import { flushEventLinks, startEventLinks } from './src/navigation/eventLinks';
+import { flushInviteLinks, startInviteLinks } from './src/navigation/inviteLinks';
 import { AuthProvider } from './src/context/AuthContext';
 import { EventsProvider } from './src/context/EventsContext';
 import { LiveProvider } from './src/context/LiveContext';
@@ -53,7 +53,7 @@ function ThemedApp() {
               <NearbyProvider>
                 <OfflineChatProvider>
                   <ChatRealtimeProvider>
-                    <NavigationContainer ref={navigationRef} theme={navTheme}>
+                    <NavigationContainer ref={navigationRef} theme={navTheme} onReady={() => { flushEventLinks(); flushInviteLinks(); }}>
                       <RootNavigator />
                     </NavigationContainer>
                   </ChatRealtimeProvider>

@@ -3,21 +3,21 @@ import { useEffect, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Avatar } from '../../components/Avatar';
 import { SlidingUnderline } from '../../components/SlidingUnderline';
-import { TopGlow } from '../../components/TopGlow';
 import { useTopInset } from '../../components/Screen';
 import { useAuth } from '../../context/AuthContext';
+import { useInvitations } from '../../context/InvitationsContext';
 import { ChatStackParamList, ChatTabKey } from '../../navigation/types';
 import { ThemeColors } from '../../theme/colors';
 import { useTheme } from '../../theme/ThemeContext';
-import { fonts, semibold } from '../../theme/typography';
+import { fonts, semibold, touchTarget, typeSize } from '../../theme/typography';
 import { ChatsPanel } from './ChatsPanel';
 import { CommitsPanel } from './CommitsPanel';
 
 type Props = NativeStackScreenProps<ChatStackParamList, 'ChatHome'>;
 
 const TABS: { key: ChatTabKey; label: string }[] = [
-  { key: 'commits', label: 'Commits' },
   { key: 'chats', label: 'Chats' },
+  { key: 'commits', label: 'Commits' },
 ];
 
 // The Chat tab: Commits (requests to meet) and Chats (connected members).
@@ -27,7 +27,8 @@ export function ChatScreen({ navigation, route }: Props) {
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const topInset = useTopInset();
   const { name } = useAuth();
-  const [tab, setTab] = useState<ChatTabKey>(route.params?.tab ?? 'commits');
+  const { pending: invitations } = useInvitations();
+  const [tab, setTab] = useState<ChatTabKey>(route.params?.tab ?? (invitations.length ? 'commits' : 'chats'));
 
   // Opened with a tab (e.g. from a notification): show it.
   const asked = route.params?.tab;
@@ -38,7 +39,6 @@ export function ChatScreen({ navigation, route }: Props) {
   return (
     <View style={styles.container}>
       <View style={[styles.top, { paddingTop: 12 + topInset }]}>
-        <TopGlow />
         <View style={styles.header}>
           <Text style={styles.title}>Chat</Text>
           <Pressable
@@ -53,15 +53,17 @@ export function ChatScreen({ navigation, route }: Props) {
         <View style={styles.tabs}>
           {TABS.map(({ key, label }) => {
             const active = tab === key;
+            const inviteCount = key === 'commits' ? invitations.length : 0;
             return (
               <Pressable
                 key={key}
                 style={styles.tab}
                 onPress={() => setTab(key)}
                 accessibilityRole="tab"
+                accessibilityLabel={inviteCount ? `Commits, ${inviteCount} ${inviteCount === 1 ? 'invitation' : 'invitations'}` : label}
                 accessibilityState={{ selected: active }}
               >
-                <Text style={[styles.tabText, active && styles.tabTextActive]}>{label}</Text>
+                <Text style={[styles.tabText, active && styles.tabTextActive]}>{label}{inviteCount ? ` · ${inviteCount}` : ''}</Text>
               </Pressable>
             );
           })}
@@ -79,9 +81,9 @@ const makeStyles = (colors: ThemeColors) =>
     container: { flex: 1, backgroundColor: colors.bg },
     top: { backgroundColor: colors.bg, borderBottomWidth: 1, borderBottomColor: colors.line },
     header: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 20 },
-    title: { flex: 1, fontFamily: fonts.bodyBold, fontSize: 18, fontWeight: semibold, color: colors.text },
+    title: { flex: 1, fontFamily: fonts.bodyBold, fontSize: typeSize.title, fontWeight: semibold, color: colors.text },
     tabs: { flexDirection: 'row', marginTop: 10 },
-    tab: { flex: 1, alignItems: 'center', paddingTop: 10, minHeight: 44 },
+    tab: { flex: 1, alignItems: 'center', paddingTop: 10, minHeight: touchTarget },
     tabText: { fontSize: 14, color: colors.muted, paddingBottom: 10 },
     tabTextActive: { fontFamily: fonts.bodyBold, fontWeight: semibold, color: colors.text },
   });

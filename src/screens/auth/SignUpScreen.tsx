@@ -1,10 +1,9 @@
 import { CircleAlert, MailX, Phone, UserRound } from 'lucide-react-native';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Linking, StyleSheet, Text, View } from 'react-native';
-import { ChatBubble } from '../../components/ChatBubble';
 import { Button } from '../../components/Button';
 import { ChatComposer } from '../../components/ChatComposer';
-import { OtpEntry } from '../../components/OtpEntry';
+import { OtpEntry, OtpFeedback } from '../../components/OtpEntry';
 import { Screen } from '../../components/Screen';
 import { SocialSignInButton } from '../../components/SocialSignInButton';
 import { warmUpApis } from '../../api/warmup';
@@ -16,7 +15,7 @@ import { EntraProvider, isUserCancelledLogin } from '../../auth/useEntraLogin';
 import { useAuth } from '../../context/AuthContext';
 import { ThemeColors } from '../../theme/colors';
 import { useTheme } from '../../theme/ThemeContext';
-import { fonts, semibold } from '../../theme/typography';
+import { fonts, semibold, typeSize } from '../../theme/typography';
 import { showDialog } from '../../components/DialogHost';
 
 type Step = 'email' | 'verifying' | 'otp' | 'name' | 'mobile' | 'phone' | 'sendingCode' | 'phoneOtp' | 'registering';
@@ -144,12 +143,12 @@ export function SignUpScreen() {
         setStep('email');
         return;
       }
-      if (isInvalidCode(error)) throw new Error("That code didn't work. Check it, or resend a new one.");
-      if (isExpiredSession(error)) throw new Error('That code has expired. Tap Resend code for a new one.');
+      if (isInvalidCode(error)) throw new OtpFeedback("That code didn't work. Check it, or resend a new one.");
+      if (isExpiredSession(error)) throw new OtpFeedback('That code has expired. Tap Resend code for a new one.');
       if (error instanceof NativeAuthError && error.code === 'network_error') {
-        throw new Error('No connection. Check your internet and try again.');
+        throw new OtpFeedback('No connection. Check your internet and try again.');
       }
-      throw new Error('Something went wrong. Please try again.');
+      throw new OtpFeedback("Couldn't verify the code. Try again.");
     }
   }
 
@@ -157,7 +156,7 @@ export function SignUpScreen() {
     try {
       setCodeLength(await resendEmailCode());
     } catch {
-      throw new Error("Couldn't send a new code. Please try again.");
+      throw new OtpFeedback("Couldn't send a new code. Try again.");
     }
   }
 
@@ -249,7 +248,7 @@ export function SignUpScreen() {
         showDialog('Verify your number again', problem.message, undefined, { icon: Phone });
         return;
       }
-      throw new Error(problem.message);
+      throw new OtpFeedback(problem.message);
     }
   }
 
@@ -257,7 +256,7 @@ export function SignUpScreen() {
     try {
       await resendPhoneCode();
     } catch (error) {
-      throw new Error(phoneProblem(error).message);
+      throw new OtpFeedback(phoneProblem(error).message);
     }
   }
 
@@ -308,9 +307,21 @@ export function SignUpScreen() {
     }
   }
 
-  // The name question (and the mobile one, for an email sign-in) is on screen.
-  const onboarding =
-    step === 'name' || step === 'registering' || (!viaPhone && (step === 'mobile' || step === 'sendingCode' || step === 'phoneOtp'));
+  const stepCopy: Record<Step, { title: string; body: string }> = {
+    email: { title: 'Welcome to Ol-ga', body: 'Enter your email to sign in or create an account.' },
+    verifying: {
+      title: 'Signing you in',
+      body: slowVerify ? 'This is taking longer than usual. Keep this screen open.' : 'We’re checking your sign-in method.',
+    },
+    otp: { title: 'Check your email', body: email ? `Enter the verification code we sent to ${email}.` : 'Enter the verification code we sent.' },
+    phone: { title: 'Use your mobile number', body: 'Include the country code. We’ll text you a verification code.' },
+    name: { title: 'Set up your profile', body: 'Enter the name you use professionally.' },
+    mobile: { title: 'Verify your mobile number', body: 'Include the country code. We’ll text you a verification code.' },
+    sendingCode: { title: 'Sending your code', body: 'Keep this screen open while we send the code.' },
+    phoneOtp: { title: 'Check your messages', body: `Enter the ${PHONE_CODE_LENGTH}-digit code we sent to ${phoneShown}.` },
+    registering: { title: 'Setting up your profile', body: 'Your profile will open when it’s ready.' },
+  };
+  const { title, body } = stepCopy[step];
 
   return (
     // No tab bar before sign-in: no room reserved for it under the input.
@@ -320,60 +331,17 @@ export function SignUpScreen() {
         <Text style={styles.eyebrow}>Professional networking</Text>
       </View>
 
-      <Text style={styles.h1}>Welcome to Ol-ga</Text>
-      <Text style={styles.sub}>Sign in or create an account.</Text>
-
-      <View style={styles.chatStack}>
-        {notice !== null && step === 'email' && <ChatBubble from="them" text={notice} />}
-        <ChatBubble
-          from="them"
-          text="Enter your email to get a verification code."
-        />
-        {email !== '' && <ChatBubble from="me" text={email} />}
-
-        {step === 'verifying' && <ChatBubble from="them" text="One moment while I check that…" />}
-        {step === 'verifying' && slowVerify && (
-          <ChatBubble from="them" text="Still with you. I'm just waking things up, which can take up to a minute…" />
-        )}
-        {step === 'otp' && <ChatBubble from="them" text="Enter the code we sent to your email." />}
-
-        {viaPhone && (
-          <ChatBubble from="them" text="Enter your mobile number with the country code. We’ll text you a verification code." />
-        )}
-        {viaPhone && phoneShown !== '' && <ChatBubble from="me" text={phoneShown} />}
-
-        {onboarding && (
-          <>
-            <ChatBubble
-              from="them"
-              text={
-                viaPhone
-                  ? "Your mobile number is verified. Let’s set up your profile."
-                  : "Let’s set up your profile."
-              }
-            />
-            <ChatBubble from="them" text="What should I call you?" />
-          </>
-        )}
-        {name !== '' && <ChatBubble from="me" text={name} />}
-
-        {!viaPhone && name !== '' && (step === 'mobile' || step === 'sendingCode' || step === 'phoneOtp') && (
-          <ChatBubble
-            from="them"
-            text={`Lovely to meet you, ${name}. What's the best number to reach you on? I'll text you a code to check it, and only use it to arrange your meetings.`}
-          />
-        )}
-        {!viaPhone && phoneShown !== '' && <ChatBubble from="me" text={phoneShown} />}
-
-        {step === 'sendingCode' && <ChatBubble from="them" text="Sending your code…" />}
-        {step === 'phoneOtp' && (
-          <ChatBubble from="them" text={`Enter the ${PHONE_CODE_LENGTH}-digit code we sent to ${phoneShown}.`} />
+      <View style={styles.intro}>
+        <Text style={styles.h1} accessibilityRole="header">{title}</Text>
+        <Text style={styles.sub} accessibilityLiveRegion="polite">{body}</Text>
+        {notice !== null && step === 'email' && (
+          <Text style={styles.notice} accessibilityLiveRegion="polite">{notice}</Text>
         )}
       </View>
 
       {step === 'email' && (
         <>
-          <ChatComposer placeholder="you@example.com" keyboardType="email-address" onSubmit={handleEmailSubmit} />
+          <ChatComposer placeholder="you@example.com" submitLabel="Send code" inputLabel="Email address" keyboardType="email-address" onSubmit={handleEmailSubmit} />
           <View style={styles.dividerRow}>
             <View style={styles.dividerLine} />
             <Text style={styles.dividerText}>or</Text>
@@ -406,7 +374,7 @@ export function SignUpScreen() {
       )}
       {step === 'phone' && (
         <>
-          <ChatComposer placeholder="+60 12 345 6789" keyboardType="phone-pad" onSubmit={handlePhoneSubmit} />
+          <ChatComposer placeholder="+60 12 345 6789" submitLabel="Send code" inputLabel="Mobile number" keyboardType="phone-pad" onSubmit={handlePhoneSubmit} />
           <Text style={styles.legal}>
             <Text style={styles.legalLink} onPress={handleUseEmail} accessibilityRole="link">
               Use email instead
@@ -425,9 +393,8 @@ export function SignUpScreen() {
           busyLabel="Checking your code…"
         />
       )}
-      {step === 'registering' && <Text style={styles.sub}>Setting up your profile…</Text>}
-      {step === 'name' && <ChatComposer placeholder="Type your name…" onSubmit={handleNameSubmit} />}
-      {step === 'mobile' && <ChatComposer placeholder="+60 12 345 6789" keyboardType="phone-pad" onSubmit={handlePhoneSubmit} />}
+      {step === 'name' && <ChatComposer placeholder="Your name" submitLabel="Continue" inputLabel="Your name" onSubmit={handleNameSubmit} />}
+      {step === 'mobile' && <ChatComposer placeholder="+60 12 345 6789" submitLabel="Send code" inputLabel="Mobile number" keyboardType="phone-pad" onSubmit={handlePhoneSubmit} />}
     </Screen>
   );
 }
@@ -445,9 +412,10 @@ const makeStyles = (colors: ThemeColors) =>
       color: colors.muted,
       fontWeight: semibold,
     },
-    h1: { fontFamily: fonts.headingExtraBold, fontSize: 22, fontWeight: semibold, color: colors.text, marginTop: 8 },
-    sub: { fontSize: 13, lineHeight: 19, color: colors.muted },
-    chatStack: { gap: 10, marginTop: 6 },
+    h1: { fontFamily: fonts.headingExtraBold, fontSize: typeSize.title, fontWeight: semibold, color: colors.text, marginTop: 8 },
+    sub: { fontSize: typeSize.body, lineHeight: 24, color: colors.muted },
+    intro: { gap: 8, marginTop: 12 },
+    notice: { color: colors.text, backgroundColor: colors.surface2, padding: 12, borderRadius: 12, fontSize: typeSize.supporting },
     dividerRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 4 },
     dividerLine: { flex: 1, height: 1, backgroundColor: colors.line },
     dividerText: { fontSize: 12, color: colors.muted },

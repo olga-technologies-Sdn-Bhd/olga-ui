@@ -3,9 +3,13 @@ import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { ChevronLeft, Mic, Paperclip, SendHorizontal } from 'lucide-react-native';
 import { formatDuration } from '../chat/attachments';
 import { useTheme } from '../theme/ThemeContext';
+import { touchTarget, typeSize } from '../theme/typography';
+import { Button } from './Button';
 
 type Props = {
   placeholder: string;
+  inputLabel?: string;
+  submitLabel?: string;
   onSubmit: (value: string) => void;
   keyboardType?: 'default' | 'phone-pad' | 'email-address';
   // Controlled text (e.g. quick replies fill it); uncontrolled when omitted.
@@ -13,8 +17,6 @@ type Props = {
   onChangeText?: (value: string) => void;
   disabled?: boolean;
   maxLength?: number;
-  // A mic in place of send while the box is empty (voice isn't built yet).
-  voice?: boolean;
   // A paperclip on the left (photo, PDF).
   onAttach?: () => void;
   // Hold the mic to record a voice note: start on press, finish on release
@@ -30,13 +32,14 @@ const CANCEL_SLIDE = 90;
 // Matches the prototype's `.chat-composer` pill input + send button.
 export function ChatComposer({
   placeholder,
+  inputLabel,
+  submitLabel,
   onSubmit,
   keyboardType = 'default',
   value: controlledValue,
   onChangeText,
   disabled,
   maxLength,
-  voice,
   onAttach,
   onRecordStart,
   onRecordEnd,
@@ -50,6 +53,8 @@ export function ChatComposer({
     () =>
       StyleSheet.create({
         wrap: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+        form: { gap: 12 },
+        formInput: { flex: 0, minHeight: touchTarget, borderRadius: 12 },
         disabled: { opacity: 0.5 },
         input: {
           flex: 1,
@@ -59,23 +64,22 @@ export function ChatComposer({
           paddingVertical: 12,
           paddingHorizontal: 14,
           backgroundColor: colors.surface,
-          fontSize: 15,
+          fontSize: typeSize.body,
           color: colors.text,
         },
         // A soft, deliberate near-black rather than the brand accent — a
         // distinct "send" affordance, not another brand-colored button.
         send: {
-          width: 44,
-          height: 44,
-          borderRadius: 22,
+          width: touchTarget,
+          height: touchTarget,
+          borderRadius: touchTarget / 2,
           backgroundColor: colors.ink,
           alignItems: 'center',
           justifyContent: 'center',
         },
         // The paper plane, nudged right so it looks centred.
         sendIcon: { marginLeft: 2 },
-        mic: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
-        attach: { width: 36, height: 44, alignItems: 'center', justifyContent: 'center', marginRight: -4 },
+        attach: { width: touchTarget, height: touchTarget, alignItems: 'center', justifyContent: 'center' },
         recordMic: { transform: [{ scale: 1.25 }] },
         recording: {
           flex: 1,
@@ -112,9 +116,9 @@ export function ChatComposer({
   }
 
   return (
-    <View style={[styles.wrap, disabled && styles.disabled]}>
+    <View style={[submitLabel ? styles.form : styles.wrap, disabled && styles.disabled]}>
       {onAttach && recordingMs === null && (
-        <Pressable style={styles.attach} onPress={onAttach} hitSlop={8} disabled={disabled} accessibilityLabel="Attach a photo or file">
+        <Pressable style={styles.attach} onPress={onAttach} disabled={disabled} accessibilityRole="button" accessibilityLabel="Attach a photo or file">
           <Paperclip size={21} color={colors.muted} strokeWidth={1.9} />
         </Pressable>
       )}
@@ -138,18 +142,21 @@ export function ChatComposer({
           value={value}
           onChangeText={setValue}
           placeholder={placeholder}
+          accessibilityLabel={inputLabel}
           placeholderTextColor={colors.muted}
           keyboardType={keyboardType}
           autoCapitalize={keyboardType === 'email-address' ? 'none' : 'sentences'}
           autoCorrect={keyboardType !== 'email-address'}
-          style={styles.input}
+          style={[styles.input, submitLabel && styles.formInput]}
           onSubmitEditing={handleSend}
-          returnKeyType="send"
+          returnKeyType={submitLabel ? 'go' : 'send'}
           editable={!disabled}
           maxLength={maxLength}
         />
       )}
-      {canRecord && (!value.trim() || recordingMs !== null) ? (
+      {submitLabel ? (
+        <Button label={submitLabel} onPress={handleSend} disabled={disabled || !value.trim()} />
+      ) : canRecord && (!value.trim() || recordingMs !== null) ? (
         // A plain responder view, not a Pressable: it has to follow the
         // finger sliding left while held.
         <View
@@ -176,12 +183,8 @@ export function ChatComposer({
         >
           <Mic size={20} color={colors.onInk} strokeWidth={2.1} />
         </View>
-      ) : voice && !value.trim() ? (
-        <View style={styles.mic} accessibilityLabel="Voice (coming soon)">
-          <Mic size={20} color={colors.muted} strokeWidth={1.8} />
-        </View>
       ) : (
-        <Pressable style={styles.send} onPress={handleSend} hitSlop={12} disabled={disabled} accessibilityLabel="Send">
+        <Pressable style={styles.send} onPress={handleSend} disabled={disabled || !value.trim()} accessibilityRole="button" accessibilityLabel="Send message">
           <SendHorizontal size={19} color={colors.onInk} strokeWidth={2.2} style={styles.sendIcon} />
         </Pressable>
       )}

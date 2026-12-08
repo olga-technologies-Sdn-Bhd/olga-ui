@@ -1,12 +1,13 @@
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { CalendarDays, TrendingUp, UsersRound, X } from 'lucide-react-native';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { LayoutAnimation, Pressable, ScrollView, ScrollViewInstance, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, ScrollViewInstance, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Avatar } from '../../components/Avatar';
 import { ChatBubble } from '../../components/ChatBubble';
 import { ChatComposer } from '../../components/ChatComposer';
 import { ChatWallpaper } from '../../components/ChatWallpaper';
+import { Button } from '../../components/Button';
 import { Screen } from '../../components/Screen';
 import { useAuth } from '../../context/AuthContext';
 import { HomeStackParamList } from '../../navigation/types';
@@ -16,7 +17,8 @@ import { fonts, semibold } from '../../theme/typography';
 
 type Props = NativeStackScreenProps<HomeStackParamList, 'OlgaAgent'>;
 
-type Message = { id: number; from: 'olga' | 'me'; text: string };
+type Suggestion = { label: string; destination: 'events' | 'goal' };
+type Message = { id: number; from: 'olga' | 'me'; text: string; suggestions?: Suggestion[]; goal?: string };
 
 // Starter prompts, shown until the member sends something.
 export const OLGA_PROMPTS = [
@@ -25,14 +27,7 @@ export const OLGA_PROMPTS = [
   { icon: UsersRound, label: 'Explore strategic partners in SEA' },
 ];
 
-// Not built yet: Olga answers every message with the same short note.
-const NOT_YET =
-  "This is a preview. To find matches now, use Go Live.";
-
-// The Olga agent (Req1): a chat with Olga about what the member wants to
-// achieve. A preview only: nothing is sent anywhere, and the replies are fixed.
-// It uses the app's one chat look (ChatBubble, ChatComposer, the white
-// wallpaper), the same as conversations, sign-up and your introduction.
+// The preview offers local shortcuts into actions members can review and take.
 export function OlgaAgentScreen({ navigation, route }: Props) {
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
@@ -42,28 +37,36 @@ export function OlgaAgentScreen({ navigation, route }: Props) {
   const [messages, setMessages] = useState<Message[]>([]);
   const nextId = useRef(1);
   const scroll = useRef<ScrollViewInstance>(null);
-  const replyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   function send(text: string) {
     const body = text.trim();
     if (!body) return;
-    LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
-    setMessages((list) => [...list, { id: nextId.current++, from: 'me', text: body }]);
-    if (replyTimer.current) clearTimeout(replyTimer.current);
-    // A short pause, so the reply reads as an answer.
-    replyTimer.current = setTimeout(() => {
-      LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
-      setMessages((list) => [...list, { id: nextId.current++, from: 'olga', text: NOT_YET }]);
-    }, 700);
+    const eventQuestion = /\b(event|events|conference|conferences|venue|venues|check-in|check in)\b/i.test(body);
+    const events: Suggestion = { label: 'Browse events', destination: 'events' };
+    const goal: Suggestion = { label: 'Review goal draft', destination: 'goal' };
+    const question: Message = { id: nextId.current++, from: 'me', text: body };
+    const reply: Message = {
+      id: nextId.current++,
+      from: 'olga',
+      text: eventQuestion
+        ? 'Browse upcoming events, or review a draft of who you’d like to meet.'
+        : 'You can use this as a draft for what you’re looking for. Review it before saving, then use Go Live to find matches.',
+      suggestions: eventQuestion ? [events, goal] : [goal, events],
+      goal: body,
+    };
+    setMessages((list) => [...list, question, reply]);
+  }
+
+  function openSuggestion(suggestion: Suggestion, goal?: string) {
+    const tabs = navigation.getParent();
+    if (suggestion.destination === 'events') tabs?.navigate('EventsTab', { screen: 'Events' });
+    else tabs?.navigate('GoLiveTab', { screen: 'Filters', params: { draftGoal: goal }, initial: false });
   }
 
   // A prompt picked on Home arrives as the first message.
   const prompt = route.params?.prompt;
   useEffect(() => {
     if (prompt) send(prompt);
-    return () => {
-      if (replyTimer.current) clearTimeout(replyTimer.current);
-    };
     // Only once, for the prompt this screen opened with.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -114,12 +117,22 @@ export function OlgaAgentScreen({ navigation, route }: Props) {
           )}
 
           {messages.map((m) => (
-            <ChatBubble key={m.id} from={m.from === 'me' ? 'me' : 'them'} text={m.text} />
+            <View key={m.id}>
+              <ChatBubble from={m.from === 'me' ? 'me' : 'them'} text={m.text} />
+              {m.id === messages[messages.length - 1]?.id && m.suggestions && (
+                <View style={styles.prompts}>
+                  {m.suggestions.map((suggestion) => (
+                    <Button key={suggestion.destination} label={suggestion.label} variant="secondary" small
+                      onPress={() => openSuggestion(suggestion, m.goal)} />
+                  ))}
+                </View>
+              )}
+            </View>
           ))}
         </ScrollView>
       </View>
 
-      <ChatComposer placeholder="Message Ol-ga…" onSubmit={send} maxLength={500} voice />
+      <ChatComposer placeholder="Message Ol-ga…" inputLabel="Message Ol-ga" onSubmit={send} maxLength={500} />
     </Screen>
   );
 }

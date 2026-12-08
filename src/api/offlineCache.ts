@@ -1,6 +1,6 @@
 import * as Keychain from 'react-native-keychain';
 import { keychainService } from '../config/env';
-import { ApiError, getMemberId } from './client';
+import { ApiError, getMemberId, REQUEST_CANCELLED } from './client';
 
 // Offline first: what the member has already seen is kept on the phone and
 // shown when there's no network, then refreshed as soon as Ol-ga answers.
@@ -19,6 +19,18 @@ export type CachedName = (typeof CACHED)[number];
 type Entry<T> = { savedAt: number; key: string; value: T };
 
 const service = (memberId: string, name: CachedName) => keychainService(`olga.cache.${memberId}.${name}`);
+const generations = new Map<string, number>();
+const writes = new Map<string, Promise<unknown>>();
+
+function serialize(memberId: string, operation: () => Promise<unknown>) {
+  const next = (writes.get(memberId) ?? Promise.resolve()).then(operation);
+  const settled = next.catch(() => {});
+  writes.set(memberId, settled);
+  void settled.then(() => {
+    if (writes.get(memberId) === settled) writes.delete(memberId);
+  });
+  return settled;
+}
 
 async function read<T>(memberId: string, name: CachedName, key: string): Promise<T | undefined> {
   try {
@@ -32,35 +44,48 @@ async function read<T>(memberId: string, name: CachedName, key: string): Promise
   }
 }
 
-function write<T>(memberId: string, name: CachedName, key: string, value: T) {
+function write<T>(memberId: string, generation: number | undefined, name: CachedName, key: string, value: T) {
   const entry: Entry<T> = { savedAt: Date.now(), key, value };
-  Keychain.setGenericPassword(name, JSON.stringify(entry), {
-    service: service(memberId, name),
-    accessible: Keychain.ACCESSIBLE.WHEN_UNLOCKED_THIS_DEVICE_ONLY,
-  }).catch(() => {});
+  void serialize(memberId, async () => {
+    if (generations.get(memberId) !== generation || getMemberId() !== memberId) return;
+    await Keychain.setGenericPassword(name, JSON.stringify(entry), {
+      service: service(memberId, name),
+      accessible: Keychain.ACCESSIBLE.WHEN_UNLOCKED_THIS_DEVICE_ONLY,
+    });
+  });
 }
 
 // No network or a timeout: worth falling back to what's on the phone. A real
 // answer from Ol-ga (an error included) never is.
-export const isOffline = (e: unknown) => e instanceof ApiError && e.status === 0;
+export const isOffline = (e: unknown) => e instanceof ApiError && e.status === 0 && e.code !== REQUEST_CANCELLED;
 
 // Runs fetch; keeps a good answer; with no network, answers from the phone
 // (key tells apart, say, two events' attendee lists: only the latest is kept).
 export async function cached<T>(name: CachedName, fetch: () => Promise<T>, key: string = name): Promise<T> {
+  return (await cachedWithStatus(name, fetch, key)).value;
+}
+
+export async function cachedWithStatus<T>(name: CachedName, fetch: () => Promise<T>, key: string = name): Promise<{ value: T; fromCache: boolean }> {
   const memberId = getMemberId();
+  const generation = memberId ? generations.get(memberId) : undefined;
+  const sameSession = () => getMemberId() === memberId && (!memberId || generations.get(memberId) === generation);
   try {
     const value = await fetch();
-    if (memberId) write(memberId, name, key, value);
-    return value;
+    if (!sameSession()) throw new ApiError(0, REQUEST_CANCELLED, 'Member session changed');
+    if (memberId) write(memberId, generation, name, key, value);
+    return { value, fromCache: false };
   } catch (e) {
-    if (memberId && isOffline(e)) {
+    if (memberId && sameSession() && isOffline(e)) {
       const saved = await read<T>(memberId, name, key);
-      if (saved !== undefined) return saved;
+      if (saved !== undefined && sameSession()) return { value: saved, fromCache: true };
     }
     throw e;
   }
 }
 
 export async function clearCache(memberId: string) {
-  await Promise.all(CACHED.map((name) => Keychain.resetGenericPassword({ service: service(memberId, name) }).catch(() => false)));
+  generations.set(memberId, (generations.get(memberId) ?? 0) + 1);
+  await serialize(memberId, () =>
+    Promise.all(CACHED.map((name) => Keychain.resetGenericPassword({ service: service(memberId, name) }).catch(() => false)))
+  );
 }

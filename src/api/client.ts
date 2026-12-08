@@ -7,6 +7,8 @@ const DEFAULT_TIMEOUT_MS = 60000;
 // Client-side error codes, used when the server never returned a problem body.
 export const NETWORK_ERROR = 'NETWORK_ERROR';
 export const TIMEOUT = 'TIMEOUT';
+export const INVALID_RESPONSE = 'INVALID_RESPONSE';
+export const REQUEST_CANCELLED = 'REQUEST_CANCELLED';
 
 export class ApiError extends Error {
   status: number; // 0 when the request never got an HTTP response
@@ -88,6 +90,7 @@ export type RequestOptions = {
   // key at all (the typing signal must not carry one).
   idempotencyKey?: string | null;
   timeoutMs?: number;
+  signal?: AbortSignal;
 };
 
 export type ApiResponse<T> = {
@@ -96,11 +99,13 @@ export type ApiResponse<T> = {
   headers: Headers;
 };
 
-async function toApiError(response: Response): Promise<ApiError> {
-  const text = await response.text().catch(() => '');
+function toApiError(response: Response, text: string): ApiError {
   const error = apiErrorFrom(response.status, response.statusText, text, response.headers.get('X-Correlation-Id') ?? undefined);
-  const retryAfter = Number(response.headers.get('Retry-After'));
-  if (Number.isFinite(retryAfter) && retryAfter > 0) error.retryAfterSeconds = retryAfter;
+  const header = response.headers.get('Retry-After');
+  const retryAfter = header && /^\d+$/.test(header)
+    ? Number(header)
+    : header ? Math.ceil((Date.parse(header) - Date.now()) / 1000) : NaN;
+  if (Number.isFinite(retryAfter) && retryAfter >= 0) error.retryAfterSeconds = retryAfter;
   return error;
 }
 
@@ -132,7 +137,7 @@ async function send<T>(
   body: unknown,
   options: RequestOptions = {}
 ): Promise<ApiResponse<T>> {
-  const { headers = {}, idempotencyKey, timeoutMs = DEFAULT_TIMEOUT_MS } = options;
+  const { headers = {}, idempotencyKey, timeoutMs = DEFAULT_TIMEOUT_MS, signal } = options;
 
   // A FormData body (a picture upload) must not get a Content-Type: the
   // network layer adds multipart/form-data with its boundary.
@@ -145,13 +150,16 @@ async function send<T>(
   Object.assign(finalHeaders, headers);
 
   const controller = new AbortController();
+  if (signal?.aborted) throw new ApiError(0, REQUEST_CANCELLED, 'Request cancelled');
+  const cancel = () => controller.abort();
+  signal?.addEventListener('abort', cancel);
   let timedOut = false;
   const timer = setTimeout(() => {
     timedOut = true;
     controller.abort();
   }, timeoutMs);
 
-  let response: Response;
+  let response: Response | undefined;
   try {
     response = await fetch(`${baseUrl}${path}`, {
       method,
@@ -159,30 +167,35 @@ async function send<T>(
       body: body === undefined ? undefined : isForm ? (body as FormData) : JSON.stringify(body),
       signal: controller.signal,
     });
+    const text = response.status === 204 ? '' : await response.text();
+    if (!response.ok) throw toApiError(response, text);
+    let data: T;
+    try {
+      data = (text ? JSON.parse(text) : undefined) as T;
+    } catch {
+      throw new ApiError(response.status, INVALID_RESPONSE, 'Unexpected response from Ol-ga', response.headers.get('X-Correlation-Id') ?? undefined);
+    }
+    return { data, status: response.status, headers: response.headers };
   } catch (e) {
-    throw timedOut
-      ? new ApiError(0, TIMEOUT, `Request timed out after ${timeoutMs} ms`)
-      : new ApiError(0, NETWORK_ERROR, e instanceof Error ? e.message : 'Network request failed');
+    if (signal?.aborted) throw new ApiError(0, REQUEST_CANCELLED, 'Request cancelled');
+    if (timedOut) throw new ApiError(0, TIMEOUT, `Request timed out after ${timeoutMs} ms`);
+    if (e instanceof ApiError) throw e;
+    if (response) {
+      if (!response.ok) throw toApiError(response, '');
+      throw new ApiError(response.status, INVALID_RESPONSE, 'Could not read the response from Ol-ga', response.headers.get('X-Correlation-Id') ?? undefined);
+    }
+    throw new ApiError(0, NETWORK_ERROR, 'Network request failed');
   } finally {
     clearTimeout(timer);
+    signal?.removeEventListener('abort', cancel);
   }
-
-  if (!response.ok) {
-    throw await toApiError(response);
-  }
-
-  const text = response.status === 204 ? '' : await response.text();
-  return {
-    data: (text ? JSON.parse(text) : undefined) as T,
-    status: response.status,
-    headers: response.headers,
-  };
 }
 
 // No answer yet (no network, timed out) or the gateway says the app is still
 // starting: worth asking again. A real answer (4xx, 500) is not.
 export function isTransient(error: unknown): boolean {
-  return error instanceof ApiError && (error.status === 0 || error.status === 502 || error.status === 503 || error.status === 504);
+  return error instanceof ApiError && error.code !== REQUEST_CANCELLED &&
+    (error.status === 0 || error.status === 502 || error.status === 503 || error.status === 504);
 }
 
 // Dev Core scales to zero when idle, and its first answer can take over a

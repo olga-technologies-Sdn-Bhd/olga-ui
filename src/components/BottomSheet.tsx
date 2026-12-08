@@ -4,7 +4,7 @@ import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleShee
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { radius, ThemeColors } from '../theme/colors';
 import { useTheme } from '../theme/ThemeContext';
-import { fonts, semibold } from '../theme/typography';
+import { fonts, semibold, touchTarget, typeSize } from '../theme/typography';
 
 type Props = {
   visible: boolean;
@@ -60,7 +60,7 @@ export function SheetOption({ label, onPress, danger, selected }: OptionProps) {
       accessibilityState={{ selected }}
     >
       <Text style={[styles.optionText, danger && styles.optionDanger]}>{label}</Text>
-      {selected && <Text style={styles.check}>✓</Text>}
+      {selected && <Check size={18} color={colors.accent} strokeWidth={2.6} />}
     </Pressable>
   );
 }
@@ -109,7 +109,7 @@ export function SheetChoices<T extends string>({
             accessibilityState={{ selected }}
           >
             <Text style={styles.choiceText}>{o.label}</Text>
-            {selected && <Check size={18} color={colors.danger} strokeWidth={2.6} />}
+            {selected && <Check size={18} color={colors.accent} strokeWidth={2.6} />}
           </Pressable>
         );
       })}
@@ -130,28 +130,27 @@ const makeStyles = (colors: ThemeColors) =>
       paddingTop: 10,
     },
     handle: { alignSelf: 'center', width: 40, height: 4, borderRadius: 2, backgroundColor: colors.line, marginBottom: 10 },
-    title: { fontFamily: fonts.headingExtraBold, fontSize: 19, fontWeight: semibold, color: colors.text },
-    subtitle: { fontSize: 13.5, lineHeight: 19, color: colors.muted, marginTop: 3 },
+    title: { fontFamily: fonts.headingExtraBold, fontSize: typeSize.section, fontWeight: semibold, color: colors.text },
+    subtitle: { fontSize: typeSize.supporting, lineHeight: 21, color: colors.muted, marginTop: 3 },
     bodyScroll: { flexShrink: 1, marginTop: 12 },
     body: { gap: 8 },
     option: {
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'space-between',
-      minHeight: 44,
+      minHeight: touchTarget,
       paddingVertical: 8,
       paddingHorizontal: 14,
       backgroundColor: colors.surface,
     },
-    // Selected: no fill, just the red tick.
+    // Selected: an accent check, distinct from destructive actions.
     optionSelected: {},
     optionPressed: { backgroundColor: colors.surface2 },
-    optionText: { flexShrink: 1, fontSize: 14.5, color: colors.text },
+    optionText: { flexShrink: 1, fontSize: typeSize.body, color: colors.text },
     optionDanger: { color: colors.danger },
-    check: { fontSize: 15, fontWeight: semibold, color: colors.danger },
     choices: { borderWidth: 1, borderColor: colors.line, borderRadius: radius.md, overflow: 'hidden' },
-    choice: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 44, paddingVertical: 8, paddingHorizontal: 14 },
+    choice: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: touchTarget, paddingVertical: 8, paddingHorizontal: 14 },
     groupDivider: { height: StyleSheet.hairlineWidth, backgroundColor: colors.line },
     choiceDivider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line },
-    choiceText: { flexShrink: 1, fontSize: 14.5, color: colors.text },
+    choiceText: { flexShrink: 1, fontSize: typeSize.body, color: colors.text },
   });

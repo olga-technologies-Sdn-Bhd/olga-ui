@@ -12,6 +12,7 @@ type Props = {
   person?: boolean;
   time?: string; // the prototype's `.chat-time` line under the bubble
   status?: 'pending' | 'failed';
+  pendingText?: string;
   // My message on Ol-ga: ✓ sent, ✓✓ delivered, coloured ✓✓ seen.
   tick?: 'sent' | 'delivered' | 'read';
   deleted?: boolean;
@@ -28,7 +29,7 @@ type Props = {
 
 // Ol-ga's messages sit on the left with her sparkle mark; the member's on the
 // right. In a conversation (person), the other member's bubbles have no avatar.
-export function ChatBubble({ from, text, person, time, status, tick, deleted, hidden, onPress, onLongPress, onRetry, failedText, media }: Props) {
+export function ChatBubble({ from, text, person, time, status, pendingText = 'Sending…', tick, deleted, hidden, onPress, onLongPress, onRetry, failedText, media }: Props) {
   const { colors } = useTheme();
   const styles = useMemo(
     () =>
@@ -84,7 +85,7 @@ export function ChatBubble({ from, text, person, time, status, tick, deleted, hi
       </View>
     );
   }
-  const meta = status === 'pending' ? 'Sending…' : time;
+  const meta = status === 'pending' ? pendingText : time;
   return (
     <View style={[styles.wrap, from === 'me' && styles.wrapMe]}>
       <Pressable onPress={onPress} onLongPress={onLongPress} disabled={!onLongPress && !onPress} delayLongPress={350}>

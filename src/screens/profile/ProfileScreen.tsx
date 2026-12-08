@@ -17,7 +17,7 @@ import { clearPictureError, PictureSource, pickMyPicture, removeMyPicture, useMy
 import { HomeStackParamList } from '../../navigation/types';
 import { ThemeColors } from '../../theme/colors';
 import { useTheme } from '../../theme/ThemeContext';
-import { fonts, semibold } from '../../theme/typography';
+import { fonts, semibold, typeSize } from '../../theme/typography';
 import { showDialog } from '../../components/DialogHost';
 
 type Props = NativeStackScreenProps<HomeStackParamList, 'Profile'>;
@@ -315,7 +315,7 @@ function RowIcon({ icon: Icon, styles, colors }: { icon: LucideIcon; styles: Ret
 
 const makeStyles = (colors: ThemeColors) => StyleSheet.create({
   identity: { alignItems: 'center', gap: 6, marginTop: 4 },
-  h2: { fontFamily: fonts.headingExtraBold, fontSize: 18, fontWeight: semibold, color: colors.text, marginTop: 8 },
+  h2: { fontFamily: fonts.headingExtraBold, fontSize: typeSize.title, fontWeight: semibold, color: colors.text, marginTop: 8 },
   sub: { fontSize: 12, color: colors.muted, textAlign: 'center' },
   cameraBadge: {
     position: 'absolute',
@@ -331,15 +331,15 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
     justifyContent: 'center',
   },
   photoError: { fontSize: 12, color: colors.danger, textAlign: 'center' },
-  sectionTitle: { fontFamily: fonts.monoBold, fontSize: 11, letterSpacing: 1.5, textTransform: 'uppercase', color: colors.muted, fontWeight: semibold, marginTop: 10 },
+  sectionTitle: { fontFamily: fonts.bodyBold, fontSize: typeSize.section, color: colors.text, fontWeight: semibold, marginTop: 10 },
   list: { paddingVertical: 4 },
   row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, paddingVertical: 10 },
   rowText: { flex: 1 },
   themeCard: { gap: 14 },
-  rowSub: { fontSize: 12, color: colors.muted, marginTop: 2 },
+  rowSub: { fontSize: typeSize.supporting, color: colors.muted, marginTop: 2 },
   rowIcon: { width: 22, alignItems: 'center' },
   pressed: { opacity: 0.7 },
-  label: { fontFamily: fonts.bodyBold, fontSize: 13, fontWeight: semibold, color: colors.text },
+  label: { fontFamily: fonts.bodyBold, fontSize: typeSize.body, fontWeight: semibold, color: colors.text },
   // Takes the rest of the row, so the label stays beside its icon.
   value: { flex: 1, fontSize: 13, color: colors.muted, textAlign: 'right' },
   valueSmall: { fontSize: 11 },

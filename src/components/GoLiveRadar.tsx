@@ -16,6 +16,7 @@ import {
 } from 'react-native';
 import LinearGradient from 'react-native-linear-gradient';
 import Svg, { Circle, Defs, RadialGradient, Stop } from 'react-native-svg';
+import { showDialog } from './DialogHost';
 import { ThemeColors } from '../theme/colors';
 import { useTheme } from '../theme/ThemeContext';
 import { fonts, semibold } from '../theme/typography';
@@ -32,6 +33,7 @@ type Props = {
   people: RadarPerson[];
   disabled?: boolean;
   onHoldComplete: () => void;
+  confirmationMessage: string;
   // Tapping the live button once matches are in.
   onOpenMatches?: () => void;
   // How far above this component the centre of the screen's header row sits.
@@ -291,7 +293,7 @@ const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 
 // The Go Live control: press and hold, then it rises to the middle of a quiet
 // radar and breathes, and matches appear as initials travelling round it.
-export const GoLiveRadar = memo(function GoLiveRadar({ phase, people, disabled, onHoldComplete, onOpenMatches, headerAbove = 27 }: Props) {
+export const GoLiveRadar = memo(function GoLiveRadar({ phase, people, disabled, onHoldComplete, confirmationMessage, onOpenMatches, headerAbove = 27 }: Props) {
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const focused = useIsFocused();
@@ -331,12 +333,13 @@ export const GoLiveRadar = memo(function GoLiveRadar({ phase, people, disabled, 
   const hold = useRef(new Animated.Value(0)).current; // 0..1 around the ring
   const press = useRef(new Animated.Value(0)).current; // 0..1 pressed in
   const fired = useRef(false);
+  const confirming = useRef(false);
 
   // keepOpen: the hold completed, so the stage stays open while Go Live starts.
-  function release(keepOpen = false) {
+  function release() {
     tickTimers.current.forEach(clearTimeout);
     tickTimers.current = [];
-    if (!keepOpen) setHolding(false);
+    setHolding(false);
     hold.stopAnimation();
     Animated.timing(hold, { toValue: 0, duration: 220, useNativeDriver: false }).start();
     // Let go: the button springs back up, overshooting a touch, like a real key.
@@ -353,20 +356,31 @@ export const GoLiveRadar = memo(function GoLiveRadar({ phase, people, disabled, 
     tickTimers.current = ticks;
     // Press: the button sinks in with a quick, soft spring.
     Animated.spring(press, { toValue: 1, damping: 15, stiffness: 320, mass: 0.7, useNativeDriver: true }).start();
-    Animated.timing(hold, { toValue: 1, duration: HOLD_MS, easing: Easing.linear, useNativeDriver: false }).start(({ finished }) => {
-      if (!finished || fired.current) return;
-      fired.current = true;
-      haptics.success();
-      onHoldComplete();
-      release(true);
-      // Done: a small pop as it springs back past its rest size.
-      press.setValue(-0.9);
-      Animated.spring(press, { toValue: 0, damping: 7, stiffness: 200, mass: 0.8, useNativeDriver: true }).start();
-    });
+    Animated.timing(hold, { toValue: 1, duration: HOLD_MS, easing: Easing.linear, useNativeDriver: false }).start();
+  }
+
+  function completeHold() {
+    if (phase !== 'idle' || disabled || fired.current) return;
+    fired.current = true;
+    haptics.success();
+    release();
+    confirmGoLive();
   }
 
   function handlePressOut() {
     if (!fired.current) release();
+  }
+
+  function confirmGoLive() {
+    if (phase !== 'idle' || disabled || confirming.current) return;
+    confirming.current = true;
+    showDialog('Go Live?', confirmationMessage, [
+      { text: 'Go Live', onPress: () => {
+        confirming.current = false;
+        onHoldComplete();
+      } },
+      { text: 'Cancel', style: 'cancel', onPress: () => { confirming.current = false; } },
+    ]);
   }
 
   // ---- rise when live, settle back when not
@@ -618,16 +632,19 @@ export const GoLiveRadar = memo(function GoLiveRadar({ phase, people, disabled, 
                 <Pressable
                   onPressIn={handlePressIn}
                   onPressOut={handlePressOut}
-                  onPress={canOpen ? onOpenMatches : undefined}
+                  onPress={canOpen ? onOpenMatches : phase === 'idle' ? confirmGoLive : undefined}
+                  onLongPress={phase === 'idle' ? completeHold : undefined}
+                  delayLongPress={HOLD_MS}
                   disabled={disabled || (live && !canOpen)}
                   accessibilityRole="button"
                   accessibilityLabel={
                     phase === 'idle'
-                      ? 'Go Live. Press and hold'
+                      ? 'Go Live'
                       : canOpen
                         ? `You're live, ${people.length} relevant people. Open the list`
                         : "You're live"
                   }
+                  accessibilityHint={phase === 'idle' ? 'Opens a confirmation before you become visible' : undefined}
                   style={styles.button}
                 >
                   {/* The sunrise: the theme's own gradient (coral into pink on Sunrise). */}
@@ -659,7 +676,7 @@ export const GoLiveRadar = memo(function GoLiveRadar({ phase, people, disabled, 
                     <>
                       <Radio size={26} color={colors.onLive} strokeWidth={1.8} />
                       <Text style={styles.label}>GO LIVE</Text>
-                      <Text style={styles.caption}>PRESS & HOLD</Text>
+                      <Text style={styles.caption}>TAP OR HOLD</Text>
                     </>
                   )}
                 </Pressable>
@@ -714,6 +731,6 @@ const makeStyles = (colors: ThemeColors) =>
     pressShade: { backgroundColor: 'rgba(90,20,30,0.16)' },
     charge: { position: 'absolute', width: CHARGE, height: CHARGE },
     label: { fontFamily: fonts.headingBold, fontSize: 21, fontWeight: semibold, letterSpacing: 1, color: colors.onLive, marginTop: 3 },
-    caption: { fontFamily: fonts.bodyBold, fontSize: 10, fontWeight: semibold, letterSpacing: 2, color: colors.onLive, opacity: 0.78 },
+    caption: { fontFamily: fonts.bodyBold, fontSize: 12, fontWeight: semibold, letterSpacing: 1, color: colors.onLive },
     labelLive: { fontSize: 19 },
   });

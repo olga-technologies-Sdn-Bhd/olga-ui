@@ -74,7 +74,8 @@ export function ChatAttachment({ mine, messageId, attachment, local, progress, o
   const kind = kindOf(attachment?.media_type ?? local?.type ?? '');
   // Photos and voice notes load straight away; a PDF when it's opened.
   const fetched = useDownload(messageId, attachment, kind !== 'pdf');
-  const uri = local?.uri ?? (fetched.state === 'ready' ? fetched.uri : null);
+  const uri = local?.uri || (fetched.state === 'ready' ? fetched.uri : null);
+  const restored = Boolean(local && !uri);
   const [aspect, setAspect] = useState(4 / 3);
   const [opening, setOpening] = useState(false);
   const playback = usePlayback(uri);
@@ -125,12 +126,12 @@ export function ChatAttachment({ mine, messageId, attachment, local, progress, o
       </Pressable>
     ) : (
       <Pressable style={styles.placeholder} onPress={fetched.state === 'failed' ? open : undefined} accessibilityLabel={status ?? 'Photo'}>
-        {fetched.state === 'loading' || fetched.state === 'idle' ? (
+        {!restored && (fetched.state === 'loading' || fetched.state === 'idle') ? (
           <ActivityIndicator color={colors.muted} />
         ) : (
           <>
             <Clock size={20} color={colors.muted} />
-            <Text style={styles.meta}>{status}</Text>
+            <Text style={styles.meta}>{restored ? 'Photo' : status}</Text>
           </>
         )}
       </Pressable>
@@ -147,7 +148,7 @@ export function ChatAttachment({ mine, messageId, attachment, local, progress, o
           disabled={!uri && fetched.state !== 'failed'}
           accessibilityLabel={playback.playing ? 'Pause voice message' : 'Play voice message'}
         >
-          {!uri && (fetched.state === 'loading' || fetched.state === 'idle') ? (
+          {!restored && !uri && (fetched.state === 'loading' || fetched.state === 'idle') ? (
             <ActivityIndicator color={colors.onInk} size="small" />
           ) : playback.playing ? (
             <Pause size={18} color={colors.onInk} fill={colors.onInk} />
@@ -165,7 +166,7 @@ export function ChatAttachment({ mine, messageId, attachment, local, progress, o
     );
   } else {
     body = (
-      <Pressable style={styles.card} onPress={open} disabled={opening || fetched.state === 'loading'} accessibilityRole="button" accessibilityLabel={`Open ${name}`}>
+      <Pressable style={styles.card} onPress={open} disabled={restored || opening || fetched.state === 'loading'} accessibilityRole="button" accessibilityLabel={restored ? name : `Open ${name}`}>
         <View style={styles.cardIcon}>
           {opening || fetched.state === 'loading' ? <ActivityIndicator color={colors.brand} size="small" /> : <FileText size={20} color={colors.brand} />}
         </View>
@@ -188,7 +189,7 @@ export function ChatAttachment({ mine, messageId, attachment, local, progress, o
             <View style={[styles.uploadFill, { width: `${Math.round(progress * 100)}%` }]} />
           </View>
           {onCancel && (
-            <Pressable onPress={onCancel} hitSlop={10} style={styles.cancel} accessibilityLabel="Cancel upload">
+            <Pressable onPress={onCancel} hitSlop={14} style={styles.cancel} accessibilityRole="button" accessibilityLabel="Cancel attachment">
               <X size={14} color={colors.muted} />
             </Pressable>
           )}

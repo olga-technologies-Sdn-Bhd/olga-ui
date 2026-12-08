@@ -26,7 +26,7 @@ export const sunriseColors = {
   // Sunrise coral (the Go Live button's colour, from the photos) is the one
   // accent: primary buttons, selected chips, progress fill. Text stays a warm
   // near-black.
-  brand: '#EC6A55',
+  brand: '#B94335',
   // Text/icons on a brand (primary) button.
   onBrand: '#ffffff',
   // Outline button border.
@@ -38,7 +38,7 @@ export const sunriseColors = {
   // Avatar/icon backgrounds, soft pill tint, chat "me" bubble.
   accentSoft: '#F2EEE8',
   // Buttons like chat "send", the mic, icon circles: the same coral as brand.
-  ink: '#EC6A55',
+  ink: '#B94335',
   onInk: '#FFFFFF',
   // Green TEXT: match scores and counts. Never used as a fill/icon color.
   positive: '#147A3A',
@@ -51,7 +51,7 @@ export const sunriseColors = {
   amberSoft: '#F4ECDC',
   amberText: '#6B5220',
   // The one large accent element (default Go Live button, dark avatars): coral.
-  charcoal: '#EC6A55',
+  charcoal: '#2B2825',
   // Text/icons on the charcoal fill.
   onCharcoal: '#FFFFFF',
   // Dark cards: a slow diagonal fade within the same warm ink.
@@ -71,7 +71,7 @@ export const sunriseColors = {
   // icons on it.
   liveFrom: '#FF8A5B',
   liveTo: '#F2668B',
-  onLive: '#FFFFFF',
+  onLive: '#1A1917',
   // The soft sunrise wash at the top of tab screens (TopGlow), to clear.
   glowTop: '#FDF0E6',
   glowTopClear: 'rgba(253,240,230,0)',
@@ -82,13 +82,14 @@ export const sunriseColors = {
   glassHighlight: 'rgba(255,255,255,0.95)',
   glassLine: 'rgba(26,25,23,0.08)',
   // Selected chip / active tab underline, and the text on it.
-  selected: '#EC6A55',
+  selected: '#B94335',
   onSelected: '#ffffff',
-  danger: '#D64555',
+  danger: '#B93648',
+  onDanger: '#FFFFFF',
   dangerSoft: 'rgba(214,69,85,0.12)',
   // Active states (menu icons, links): coral. accentFill: a clean light grey
   // for avatars and icon circles.
-  accent: '#EC6A55',
+  accent: '#B94335',
   accentFill: '#F1F1F3',
   // A light coral wash: the selected tab's pill, event and tip icon circles.
   accentWash: '#FDECE7',
@@ -157,7 +158,7 @@ export const harborColors: ThemeColors = {
   glowRing2: '#D9C9E8',
   orbHalo: '#8EB8EA',
   // Mid blue into navy: the Go Live gradient in cool tones.
-  liveFrom: '#2A7BCB',
+  liveFrom: '#206CB6',
   liveTo: '#0B52A3',
   onLive: '#FFFFFF',
   glowTop: '#E3EDF8',
@@ -168,7 +169,8 @@ export const harborColors: ThemeColors = {
   glassLine: 'rgba(15,27,45,0.08)',
   selected: '#0B52A3',
   onSelected: '#ffffff',
-  danger: '#D64555',
+  danger: '#B93648',
+  onDanger: '#FFFFFF',
   dangerSoft: 'rgba(214,69,85,0.12)',
   accent: '#0B52A3',
   accentFill: '#EDF1F6',
@@ -240,6 +242,7 @@ export const midnightColors: ThemeColors = {
   selected: '#E3B66B',
   onSelected: '#101624',
   danger: '#ff7a86',
+  onDanger: '#101624',
   dangerSoft: 'rgba(255,122,134,0.16)',
   accent: '#E3B66B',
   accentFill: 'rgba(255,255,255,0.1)',

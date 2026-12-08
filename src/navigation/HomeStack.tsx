@@ -33,7 +33,7 @@ export function HomeStack() {
       <Stack.Screen name="Sci" component={SciScreen} />
       <Stack.Screen name="SciPeople" component={SciPeopleScreen} />
       <Stack.Screen name="Invite" component={InviteScreen} />
-      <Stack.Screen name="AcceptInvitation" component={AcceptInvitationScreen} />
+      <Stack.Screen name="AcceptInvitation" component={AcceptInvitationScreen} getId={({ params }) => String(params.revision)} />
       {/* Olga rises from the bottom, like a sheet you close with X. */}
       <Stack.Screen name="OlgaAgent" component={OlgaAgentScreen} options={{ animation: 'slide_from_bottom' }} />
     </Stack.Navigator>

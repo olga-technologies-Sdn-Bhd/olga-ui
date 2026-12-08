@@ -3,7 +3,7 @@ import { useMemo } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { ThemeColors } from '../theme/colors';
 import { useTheme } from '../theme/ThemeContext';
-import { fonts, semibold } from '../theme/typography';
+import { fonts, semibold, touchTarget, typeSize } from '../theme/typography';
 
 type Props = {
   onBack: () => void;
@@ -27,7 +27,6 @@ export function BackHeader({ onBack, title, left, right, chevron }: Props) {
         onPress={onBack}
         accessibilityRole="button"
         accessibilityLabel="Back"
-        hitSlop={8}
         style={({ pressed }) => [styles.back, pressed && styles.pressed]}
       >
         {chevron ? (
@@ -39,7 +38,7 @@ export function BackHeader({ onBack, title, left, right, chevron }: Props) {
       {left ? (
         <View style={styles.fill}>{left}</View>
       ) : title ? (
-        <Text style={styles.title} numberOfLines={1}>
+        <Text style={styles.title} accessibilityRole="header">
           {title}
         </Text>
       ) : (
@@ -53,8 +52,7 @@ export function BackHeader({ onBack, title, left, right, chevron }: Props) {
 const makeStyles = (colors: ThemeColors) => StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   fill: { flex: 1 },
-  title: { flex: 1, fontFamily: fonts.bodyBold, fontSize: 17, fontWeight: semibold, color: colors.text },
-  // The arrow sits flush left with the content; the tap area stays 38 x 38.
-  back: { width: 38, height: 38, marginLeft: -7, alignItems: 'center', justifyContent: 'center' },
+  title: { flex: 1, fontFamily: fonts.bodyBold, fontSize: typeSize.section, fontWeight: semibold, color: colors.text },
+  back: { width: touchTarget, height: touchTarget, marginLeft: -12, alignItems: 'center', justifyContent: 'center' },
   pressed: { opacity: 0.5 },
 });

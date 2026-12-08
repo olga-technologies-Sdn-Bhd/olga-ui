@@ -2,14 +2,13 @@ import { BottomTabScreenProps } from '@react-navigation/bottom-tabs';
 import { CompositeScreenProps } from '@react-navigation/native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useFocusEffect } from '@react-navigation/native';
-import { Check, ChevronRight, SlidersHorizontal, Sparkles, Ticket, TrendingUp } from 'lucide-react-native';
+import { Check, ChevronRight, SlidersHorizontal, Ticket, TrendingUp } from 'lucide-react-native';
 import { ElementRef, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Animated, AppState, Platform, Pressable, RefreshControl, ScrollView, StatusBar, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, Animated, AppState, Platform, Pressable, RefreshControl, StatusBar, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import LinearGradient from 'react-native-linear-gradient';
 import { coreApi } from '../../api/core';
 import type { Meeting, SciSummary } from '../../api/types';
 import { Avatar } from '../../components/Avatar';
-import { CapitalOrb } from '../../components/CapitalOrb';
 import { countOrNull, formatCount, isRecalculating } from '../../sci/score';
 import { GoLiveMark } from '../../components/GoLiveMark';
 import { TEAM_TOOLS } from '../../config/env';
@@ -17,14 +16,14 @@ import { FLOATING_TAB_SPACE, usePullToRefresh, useTopInset } from '../../compone
 import { SlidingUnderline } from '../../components/SlidingUnderline';
 import { useAuth } from '../../context/AuthContext';
 import { isRegistered, useEvents } from '../../context/EventsContext';
+import { useInvitations } from '../../context/InvitationsContext';
 import { useNearby } from '../../context/NearbyContext';
 import { TipKey, usePrefs } from '../../context/PrefsContext';
 import { HomeStackParamList, MainTabParamList } from '../../navigation/types';
 import { radius, ThemeColors } from '../../theme/colors';
 import { useTheme } from '../../theme/ThemeContext';
-import { fonts, semibold } from '../../theme/typography';
+import { fonts, semibold, touchTarget, typeSize } from '../../theme/typography';
 import { OlgaMark } from '../../components/OlgaMark';
-import { OLGA_PROMPTS } from './OlgaAgentScreen';
 
 type Props = CompositeScreenProps<NativeStackScreenProps<HomeStackParamList, 'Home'>, BottomTabScreenProps<MainTabParamList>>;
 
@@ -45,7 +44,6 @@ const PERIODS: Period[] = ['morning', 'noon', 'evening', 'night'];
 // Shown after "Hey <name>," in the small header greeting once scrolled (the
 // big greeting at rest stays plain, as Sree asked). Night says evening:
 // "good night" reads as a goodbye.
-const WISHES: Record<Period, string> = { morning: 'good morning', noon: 'good afternoon', evening: 'good evening', night: 'good evening' };
 // Morning 5-11, noon 11-16, evening 16-19, night after that.
 function periodAt(hour: number): Period {
   if (hour >= 5 && hour < 11) return 'morning';
@@ -63,12 +61,12 @@ const BRAND_SIZE = 30;
 const BRAND_MIN_SCALE = 0.7;
 // The Ask bar's band (bar + its padding). Once settled, the photo above it
 // stays as a short banner whose bottom fades softly into the white below.
-const ASK_BAND = 66;
+const MIN_ASK_BAND = 66;
 const BANNER_FADE = 28;
 // The Updates tabs' height (pinned under the banner once they reach it).
 const TABS_H = 39;
 // Side margin of the top section (header, greeting, Ask bar, prompts, card).
-const SIDE = 14;
+const SIDE = 20;
 // Android cannot pull the page past its top the way iOS can, so it gets a pull zone: an empty
 // strip above the page that the finger scrolls into. The photo stretches over it and the page
 // moves down with the finger, as on iOS. Pull past PULL_TRIGGER and let go to refresh.
@@ -109,7 +107,6 @@ type Update = {
   onPress?: () => void;
 };
 
-const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
@@ -151,9 +148,12 @@ export function HomeScreen({ navigation }: Props) {
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const topInset = useTopInset();
   const { width, height: screenHeight } = useWindowDimensions();
+  const [askHeight, setAskHeight] = useState(0);
+  const askBand = Math.max(MIN_ASK_BAND, askHeight + 12);
   const { prefs } = usePrefs();
   // Shared, admin-managed list (soonest first): always the latest data.
   const { events, refresh: refreshEvents, refreshIfStale } = useEvents();
+  const { pending: invitations } = useInvitations();
   // The Social Capital Index from Ol-ga (null until loaded).
   const [sci, setSci] = useState<SciSummary | null>(null);
   const [meetings, setMeetings] = useState<Meeting[]>([]);
@@ -293,13 +293,10 @@ export function HomeScreen({ navigation }: Props) {
   // As it shrinks, the wordmark lifts a little and a small "Hey <name>,"
   // rises in beneath it.
   const brandLift = scrollY.interpolate({ inputRange: [0, span], outputRange: [0, -8], extrapolate: clamp });
-  const helloIn = scrollY.interpolate({ inputRange: [span * 0.55, span], outputRange: [0, 1], extrapolate: clamp });
-  const helloRise = scrollY.interpolate({ inputRange: [span * 0.55, span], outputRange: [8, 0], extrapolate: clamp });
   // The big greeting drifts up slower than the page and fades.
   const greetFade = scrollY.interpolate({ inputRange: [0, span * 0.75], outputRange: [1, 0], extrapolate: clamp });
   const greetShift = scrollY.interpolate({ inputRange: [0, span], outputRange: [0, span * 0.4], extrapolate: clamp });
   // The date under the avatar lifts as it fades (it sits in the fixed header).
-  const dateLift = scrollY.interpolate({ inputRange: [0, span * 0.75], outputRange: [0, -12], extrapolate: clamp });
   // The Ask bar moves with the page until it reaches the header, then stays.
   // Pulled down (scrollY below 0) it keeps following the page, so it is not left behind.
   const askY = scrollY.interpolate({ inputRange: [0, span], outputRange: [span, 0], extrapolateLeft: 'extend', extrapolateRight: clamp });
@@ -314,9 +311,9 @@ export function HomeScreen({ navigation }: Props) {
   const cardFade = scrollY.interpolate({ inputRange: [span - 20, span + 260], outputRange: [1, 0], extrapolate: clamp });
   // The tabs move with the page until they reach the banner, then pin there.
   const tabsAt = sheetAt + tabsInSheet - PULL_ZONE;
-  const tabsTravel = Math.max(1, tabsAt - ASK_BAND);
+  const tabsTravel = Math.max(1, tabsAt - askBand);
   // Pulled down (scrollY below 0) they keep following the page too.
-  const tabsY = scrollY.interpolate({ inputRange: [0, tabsTravel], outputRange: [tabsAt, ASK_BAND], extrapolateLeft: 'extend', extrapolateRight: clamp });
+  const tabsY = scrollY.interpolate({ inputRange: [0, tabsTravel], outputRange: [tabsAt, askBand], extrapolateLeft: 'extend', extrapolateRight: clamp });
 
   function tipIcon(key: TipKey) {
     if (key === 'wentLive') return <GoLiveMark size={20} color={colors.accent} />;
@@ -401,19 +398,30 @@ export function HomeScreen({ navigation }: Props) {
   ];
   const shown = filter === 'all' ? updates : updates.filter(u => u.kind === filter);
   const headerHeight = topInset + HEADER_H;
-  // The pills under Ask Ol-ga: general matching (Go Live > Anywhere, no
-  // event needed) first, then the Olga agent's starter prompts.
-  const prompts = [
-    {
-      icon: Sparkles,
-      label: 'Find matches',
-      onPress: () => {
-        setGoLiveMode('anywhere');
-        navigation.navigate('GoLiveTab', { screen: 'GoLive' });
-      },
-    },
-    ...OLGA_PROMPTS.map(({ icon, label }) => ({ icon, label, onPress: () => navigation.navigate('OlgaAgent', { prompt: label }) })),
-  ];
+  const activeRegistration = events?.find((event) =>
+    isRegistered(event) && new Date(event.starts_at).getTime() <= now && new Date(event.ends_at).getTime() > now
+  );
+  const findMatches = () => {
+    setGoLiveMode('anywhere');
+    navigation.navigate('GoLiveTab', { screen: 'GoLive' });
+  };
+  const incomingNearby = nearbyRequests.find((request) => request.direction === 'in' && request.status === 'pending');
+  const nextAction = activeRegistration ? {
+    label: 'Happening now',
+    title: activeRegistration.name,
+    detail: 'View event details',
+    open: () => navigation.navigate('EventsTab', { screen: 'EventDetail', params: { eventId: activeRegistration.event_id }, initial: false }),
+  } : incomingNearby ? {
+    label: 'Needs your response',
+    title: 'Nearby Commit',
+    detail: 'Review request',
+    open: () => navigation.navigate('GoLiveTab', { screen: 'NearbyRequest', params: { requestId: incomingNearby.id } }),
+  } : invitations.length ? {
+    label: 'Needs your response',
+    title: invitations.length === 1 ? '1 invitation' : `${invitations.length} invitations`,
+    detail: 'Review invitations',
+    open: () => navigation.navigate('ChatTab', { screen: 'ChatHome', params: { tab: 'commits' } }),
+  } : { title: 'Find matches', open: findMatches, label: undefined, detail: undefined };
   const onPhoto = photo.lightText ? styles.onPhotoLight : styles.onPhotoDark;
   const imageHeight = Math.round(width * HERO_RATIO);
   // The photo sits in a layer behind the page, pinned to the top of the screen. Scrolling up
@@ -476,35 +484,29 @@ export function HomeScreen({ navigation }: Props) {
         <View style={styles.hero} onLayout={e => setAskAt(e.nativeEvent.layout.height)}>
           <Animated.View style={{ opacity: greetFade, transform: [{ translateY: greetShift }] }}>
             {/* Sree: a simple "Hey <first name>", no time-of-day wishes. */}
-            <Text style={[styles.greeting, onPhoto]} numberOfLines={1} adjustsFontSizeToFit>
+            <Text style={[styles.greeting, onPhoto]} accessibilityRole="header">
               Hey {firstName || 'there'},
             </Text>
-            <Text style={[styles.achieve, onPhoto]}>What do you want to achieve today?</Text>
           </Animated.View>
         </View>
 
         {/* Room for the Ask bar, which floats above the page (see below). */}
-        <View style={{ height: ASK_BAND }} />
+        <View style={{ height: askBand }} />
 
         {/* Prompts and the Social Capital card (fade as the page scrolls). */}
         <Animated.View style={[styles.body, { opacity: cardFade }]}>
-          {/* Two rows of small pills that scroll sideways together. */}
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipsBleed} contentContainerStyle={styles.chips}>
-            {[0, 1].map((row) => (
-              <View key={row} style={styles.chipRow}>
-                {prompts
-                  .filter((_, i) => i % 2 === row)
-                  .map(({ icon: Icon, label, onPress }) => (
-                    <Pressable key={label} onPress={onPress} accessibilityRole="button" style={({ pressed }) => [styles.chip, pressed && styles.pressed]}>
-                      <View style={styles.chipIcon}>
-                        <Icon size={11} color={colors.text} strokeWidth={2} />
-                      </View>
-                      <Text style={styles.chipText}>{label}</Text>
-                    </Pressable>
-                  ))}
-              </View>
-            ))}
-          </ScrollView>
+          <Pressable
+            style={({ pressed }) => [styles.nextAction, pressed && styles.pressed]}
+            accessibilityRole="button"
+            onPress={nextAction.open}
+          >
+            <View style={styles.flex}>
+              {nextAction.label && <Text style={styles.nextLabel}>{nextAction.label}</Text>}
+              <Text style={styles.nextTitle}>{nextAction.title}</Text>
+              {nextAction.detail && <Text style={styles.nextLabel}>{nextAction.detail}</Text>}
+            </View>
+            <ChevronRight size={20} color={colors.accent} />
+          </Pressable>
 
           <Pressable
             style={({ pressed }) => [styles.capital, pressed && styles.pressed]}
@@ -518,7 +520,6 @@ export function HomeScreen({ navigation }: Props) {
               <ChevronRight size={20} color={colors.muted} />
             </View>
             <View style={styles.capitalRow}>
-              <CapitalOrb size={76} />
               <View style={styles.flex} collapsable={false}>
                 <View style={styles.countRow}>
                   <Text style={styles.count}>{shownCount === null ? '–' : formatCount(shownCount)}</Text>
@@ -551,7 +552,7 @@ export function HomeScreen({ navigation }: Props) {
 
         {/* The updates, on a white sheet. */}
         <View
-          style={[styles.sheet, { minHeight: screenHeight - headerHeight - ASK_BAND }]}
+          style={[styles.sheet, { minHeight: screenHeight - headerHeight - askBand }]}
           onLayout={e => setSheetAt(e.nativeEvent.layout.y)}
         >
           <View style={styles.updatesHead}>
@@ -618,7 +619,7 @@ export function HomeScreen({ navigation }: Props) {
           <Animated.View style={[stretchFromTop, { transform: [{ translateY: photoShift }, { scale: photoStretch }] }]}>{photoImage}</Animated.View>
         </View>
         {/* The banner: the photo behind the header and the settled bar. */}
-        <Animated.View style={[styles.clip, { height: headerHeight + ASK_BAND, opacity: bannerIn }]} pointerEvents="none">
+        <Animated.View style={[styles.clip, { height: headerHeight + askBand, opacity: bannerIn }]} pointerEvents="none">
           <Animated.View style={[stretchFromTop, { transform: [{ translateY: photoShift }, { scale: photoStretch }] }]}>{photoImage}</Animated.View>
           <LinearGradient colors={[colors.bgClear, colors.bg]} style={styles.bannerFade} />
         </Animated.View>
@@ -660,37 +661,27 @@ export function HomeScreen({ navigation }: Props) {
             >
               Ol-ga
             </Animated.Text>
-            <Animated.Text
-              style={[styles.hello, onPhoto, { opacity: helloIn, transform: [{ translateY: helloRise }] }]}
-              numberOfLines={1}
-            >
-              Hey {firstName || 'there'}, {WISHES[period]}
-            </Animated.Text>
           </Pressable>
           <View style={styles.me}>
             <Pressable onPress={() => navigation.navigate('Profile')} hitSlop={8} accessibilityRole="button" accessibilityLabel="Your account">
               <Avatar own initials={(firstName || '?').slice(0, 1).toUpperCase()} size="sm" dark />
             </Pressable>
-            {/* Today, under the avatar ("MONDAY / 26 Oct"); it fades and lifts
-                away with the greeting as the page scrolls. */}
-            <Animated.View style={[styles.today, { opacity: greetFade, transform: [{ translateY: dateLift }] }]} pointerEvents="none">
-              <Text style={[styles.todayDay, onPhoto]}>{WEEKDAYS[today.getDay()].toUpperCase()}</Text>
-              <Text style={[styles.todayDate, onPhoto]}>
-                {today.getDate()} {MONTHS[today.getMonth()].slice(0, 3)}
-              </Text>
-            </Animated.View>
           </View>
         </View>
 
-        <Animated.View style={[styles.askWrap, { top: headerHeight, transform: [{ translateY: askY }] }]} pointerEvents="box-none">
+        <Animated.View style={[styles.askWrap, { height: askBand, top: headerHeight, transform: [{ translateY: askY }] }]} pointerEvents="box-none">
           <Pressable
             onPress={() => navigation.navigate('OlgaAgent')}
             accessibilityRole="button"
-            accessibilityLabel="Ask Ol-ga anything"
+            accessibilityLabel="Ask Ol-ga anything, preview"
+            onLayout={(event) => setAskHeight(event.nativeEvent.layout.height)}
             style={({ pressed }) => [styles.ask, pressed && styles.pressed]}
           >
             <OlgaMark size={32} />
-            <Text style={styles.askText}>Ask Ol-ga anything</Text>
+            <View style={styles.flex}>
+              <Text style={styles.askText}>Ask Ol-ga anything</Text>
+              <Text style={styles.preview}>Preview</Text>
+            </View>
           </Pressable>
         </Animated.View>
       </View>
@@ -709,30 +700,23 @@ const makeStyles = (colors: ThemeColors) =>
     scrim: { position: 'absolute', top: 0, left: 0, right: 0 },
     header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, paddingHorizontal: SIDE },
     brand: { fontFamily: fonts.headingBold, fontSize: BRAND_SIZE, fontWeight: semibold, letterSpacing: -0.6, color: colors.text },
-    // Small, under the shrunk wordmark once the big greeting has scrolled away.
-    hello: { position: 'absolute', left: 0, top: 26, width: 280, fontSize: 13, color: colors.text },
     photo: { position: 'absolute', left: 0, right: 0 },
     photoFade: { position: 'absolute', left: 0, right: 0 },
     content: { paddingBottom: FLOATING_TAB_SPACE },
     hero: { paddingHorizontal: SIDE, paddingTop: 2, paddingBottom: 2 },
-    // The avatar, with today's date under it (right-aligned, over the photo).
     me: { alignItems: 'flex-end' },
-    today: { position: 'absolute', top: 42, right: 0, alignItems: 'flex-end', width: 120 },
-    todayDay: { fontFamily: fonts.monoBold, fontSize: 10, letterSpacing: 1.4, fontWeight: semibold, color: colors.text, opacity: 0.7 },
-    todayDate: { fontFamily: fonts.bodyBold, fontSize: 15, fontWeight: semibold, color: colors.text, marginTop: 1 },
-    greeting: { fontFamily: fonts.headingBold, fontSize: 36, lineHeight: 42, fontWeight: semibold, letterSpacing: -1, color: colors.text },
-    achieve: { fontSize: 16, lineHeight: 21, color: colors.text, opacity: 0.92 },
+    greeting: { fontFamily: fonts.headingBold, fontSize: typeSize.title, lineHeight: 34, fontWeight: semibold, letterSpacing: -1, color: colors.text },
     // The title over the photo: ink with a soft light halo on a bright sky,
     // white with a soft shadow on a dark one.
     onPhotoDark: { color: '#14110F', textShadowColor: 'rgba(255,255,255,0.55)', textShadowRadius: 10 },
     onPhotoLight: { color: '#FFFFFF', textShadowColor: 'rgba(0,0,0,0.35)', textShadowRadius: 12, textShadowOffset: { width: 0, height: 1 } },
-    askWrap: { position: 'absolute', left: 0, right: 0, height: ASK_BAND, paddingHorizontal: SIDE, justifyContent: 'center' },
-    // Ask Olga: a crisp white pill (hairline, no shadow) with Olga's mark and a round ink mic.
+    askWrap: { position: 'absolute', left: 0, right: 0, paddingHorizontal: SIDE, justifyContent: 'center' },
     ask: {
       flexDirection: 'row',
       alignItems: 'center',
       gap: 10,
-      height: 52,
+      minHeight: 52,
+      paddingVertical: 7,
       paddingLeft: 9,
       paddingRight: 7,
       borderRadius: 999,
@@ -740,26 +724,12 @@ const makeStyles = (colors: ThemeColors) =>
       borderWidth: StyleSheet.hairlineWidth,
       borderColor: colors.line,
     },
-    askText: { flex: 1, fontSize: 15, color: colors.muted },
+    askText: { fontSize: typeSize.body, fontWeight: semibold, color: colors.text },
+    preview: { fontSize: typeSize.caption, color: colors.muted },
     body: { paddingHorizontal: SIDE, paddingTop: 0, paddingBottom: 12, gap: 10 },
-    // Prompts scroll sideways, edge to edge.
-    chipsBleed: { marginHorizontal: -SIDE },
-    chips: { gap: 6, paddingHorizontal: SIDE, flexDirection: 'column' },
-    chipRow: { flexDirection: 'row', gap: 6 },
-    chip: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 6,
-      height: 30,
-      paddingLeft: 4,
-      paddingRight: 11,
-      borderRadius: 999,
-      backgroundColor: colors.surface,
-      borderWidth: StyleSheet.hairlineWidth,
-      borderColor: colors.line,
-    },
-    chipIcon: { width: 22, height: 22, borderRadius: 11, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.accentFill },
-    chipText: { fontSize: 12, color: colors.text },
+    nextAction: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: touchTarget, padding: 14, borderRadius: 14, backgroundColor: colors.accentWash },
+    nextTitle: { fontSize: typeSize.body, color: colors.text, fontWeight: semibold },
+    nextLabel: { fontSize: typeSize.supporting, color: colors.muted },
     // A quiet line, not a call to action: no box, small muted text.
     setup: { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 22, alignSelf: 'flex-start' },
     // No font padding and a fixed line height, so the chevron sits on the text's centre.
@@ -775,7 +745,7 @@ const makeStyles = (colors: ThemeColors) =>
     },
     capitalTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
     capitalTitle: { flex: 1, fontFamily: fonts.bodyBold, fontSize: 15, fontWeight: semibold, color: colors.text },
-    capitalRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginLeft: -16, marginTop: 4 },
+    capitalRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 8 },
     countRow: { flexDirection: 'row', alignItems: 'center', gap: 10, flexWrap: 'wrap' },
     count: { fontFamily: fonts.headingBold, fontSize: 44, lineHeight: 48, fontWeight: semibold, letterSpacing: -1.5, color: colors.text },
     delta: { flexDirection: 'row', alignItems: 'center', gap: 5, alignSelf: 'flex-start', marginTop: 6, backgroundColor: colors.positiveSoft, borderRadius: 999, paddingVertical: 4, paddingHorizontal: 8 },

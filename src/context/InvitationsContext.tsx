@@ -1,4 +1,4 @@
-import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import { coreApi } from '../api/core';
 import type { PendingInvitation } from '../api/types';
@@ -19,18 +19,26 @@ const InvitationsContext = createContext<InvitationsValue>({ pending: [], refres
 
 export function InvitationsProvider({ children }: { children: ReactNode }) {
   const [pending, setPending] = useState<PendingInvitation[]>([]);
+  const refreshing = useRef(false);
+  const revision = useRef(0);
 
   const refresh = useCallback(async () => {
+    if (refreshing.current) return;
+    refreshing.current = true;
+    const startedAt = revision.current;
     try {
       const list = await coreApi.listPendingInvitations();
-      setPending(Array.isArray(list) ? list : []);
+      if (startedAt === revision.current && Array.isArray(list)) setPending(list);
     } catch (e) {
       const line = safeLogLine('Load pending invitations', e);
       if (line) console.warn(line);
+    } finally {
+      refreshing.current = false;
     }
   }, []);
 
   const remove = useCallback((invitationId: string) => {
+    revision.current++;
     setPending((prev) => prev.filter((p) => p.invitation_id !== invitationId));
   }, []);
 

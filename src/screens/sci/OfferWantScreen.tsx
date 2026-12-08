@@ -30,7 +30,7 @@ import {
 import { safeLogLine } from '../../sci/problems';
 import { radius, ThemeColors } from '../../theme/colors';
 import { useTheme } from '../../theme/ThemeContext';
-import { fonts, semibold } from '../../theme/typography';
+import { fonts, semibold, typeSize } from '../../theme/typography';
 
 type Props = NativeStackScreenProps<HomeStackParamList, 'OfferWant'>;
 
@@ -200,7 +200,7 @@ export function OfferWantScreen({ navigation, route }: Props) {
 
 const makeStyles = (colors: ThemeColors) =>
   StyleSheet.create({
-    lead: { fontSize: 14, lineHeight: 20, color: colors.text },
+    lead: { fontSize: typeSize.body, lineHeight: 24, color: colors.text },
     label: {
       fontFamily: fonts.monoBold,
       fontSize: 11,
@@ -223,7 +223,7 @@ const makeStyles = (colors: ThemeColors) =>
       textAlignVertical: 'top',
     },
     tags: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-    note: { fontSize: 12, lineHeight: 17, color: colors.muted },
+    note: { fontSize: typeSize.supporting, lineHeight: 21, color: colors.muted },
     gap: { marginTop: 8 },
     action: { marginTop: 8, alignSelf: 'flex-start' },
     sub: { fontSize: 12, color: colors.muted },

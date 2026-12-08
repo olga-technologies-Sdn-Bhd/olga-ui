@@ -4,6 +4,7 @@ import { clearCache } from '../api/offlineCache';
 import { coreApi } from '../api/core';
 import { clearNearby } from '../nearby/store';
 import { registerDevice, removeDevice } from '../chat/device';
+import { clearPendingText } from '../chat/textOutbox';
 import {
   AccountDeletionPendingError,
   activateMember,
@@ -128,7 +129,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const latest = await loadMemberStore();
       const cached = latest.members[forEmail];
       if (cached) {
+        if (memberRef.current?.member_id === cached.member_id) memberRef.current = null;
         await clearCache(cached.member_id);
+        await clearPendingText(cached.member_id).catch(() => false);
         await clearNearby(cached.member_id);
       }
       await entraLogOut();
@@ -396,7 +399,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     // Before the member is cleared: the call needs X-Member-Id.
     await removeDevice().catch(() => {});
     // What was kept on the phone for offline use goes with the session.
-    if (member?.member_id) await clearCache(member.member_id);
+    memberRef.current = null;
+    if (member?.member_id) await Promise.all([clearCache(member.member_id), clearPendingText(member.member_id).catch(() => false)]);
     await entraLogOut();
     // Keep the member records so the same email signs straight back in.
     const latest = await loadMemberStore();
@@ -419,7 +423,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         if (!alreadyOpen) {
           // Not a member any more: back to sign-up, as at app start.
           if (error instanceof ApiError && error.status === 404 && error.code === 'MEMBER_NOT_REGISTERED') {
+            if (memberRef.current?.member_id === memberId) memberRef.current = null;
             await clearCache(memberId);
+            await clearPendingText(memberId).catch(() => false);
             await persist(withoutMember(await loadMemberStore(), memberKey));
             applyMember(null);
           }
@@ -427,7 +433,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         }
       }
       // Requested: nothing of this member stays on the phone.
+      if (memberRef.current?.member_id === memberId) memberRef.current = null;
       await clearCache(memberId);
+      await clearPendingText(memberId).catch(() => false);
       await clearNearby(memberId);
       await entraLogOut();
       const latest = await loadMemberStore();

@@ -92,10 +92,10 @@ export function ChatWallpaper() {
   };
 
   return (
-    <View style={styles.fill} pointerEvents="none" onLayout={onLayout}>
+    <View style={styles.fill} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" onLayout={onLayout}>
       {doodles.map(({ Icon, left, top, size: iconSize, rotate, key }) => (
         <View key={key} style={[styles.doodle, { left, top, transform: [{ rotate }] }]}>
-          <Icon size={iconSize} color={colors.text} strokeWidth={1.3} opacity={0.3} />
+          <Icon size={iconSize} color={colors.text} strokeWidth={1.3} opacity={0.08} />
         </View>
       ))}
     </View>
