@@ -181,7 +181,7 @@ export function ProfileScreen({ navigation }: Props) {
         </Pressable>
       </Card>
 
-      <Text style={styles.sectionTitle}>Account</Text>
+      <Text style={styles.sectionTitle}>Account details</Text>
       <Card style={styles.list}>
         <Row icon={Mail} label="Email" value={email} styles={styles} colors={colors} />
         <View style={styles.divider} />
@@ -346,5 +346,5 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
   divider: { height: 1, backgroundColor: colors.line, marginLeft: 34 },
   logout: { marginTop: 8 },
   delete: { alignSelf: 'center', paddingVertical: 10 },
-  deleteLabel: { fontFamily: fonts.bodyBold, fontSize: 13, fontWeight: semibold, color: colors.danger },
+  deleteLabel: { fontFamily: fonts.bodyBold, fontSize: typeSize.supporting, fontWeight: semibold, color: colors.text },
 });

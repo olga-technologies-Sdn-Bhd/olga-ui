@@ -10,7 +10,7 @@ import { useNearby } from '../../context/NearbyContext';
 import { GoLiveStackParamList } from '../../navigation/types';
 import { radius, ThemeColors } from '../../theme/colors';
 import { useTheme } from '../../theme/ThemeContext';
-import { fonts, semibold } from '../../theme/typography';
+import { fonts, semibold, typeSize } from '../../theme/typography';
 import { NearbyPersonSummary } from './NearbyPeopleScreen';
 
 type Props = NativeStackScreenProps<GoLiveStackParamList, 'NearbyCommit'>;
@@ -105,9 +105,9 @@ export function NearbyCommitScreen({ route, navigation }: Props) {
 
 const makeStyles = (colors: ThemeColors) =>
   StyleSheet.create({
-    h2: { fontFamily: fonts.headingExtraBold, fontSize: 18, fontWeight: semibold, color: colors.text },
+    h2: { fontFamily: fonts.headingExtraBold, fontSize: typeSize.title, fontWeight: semibold, color: colors.text },
     h3: { fontFamily: fonts.headingBold, fontSize: 14, fontWeight: semibold, color: colors.text, marginBottom: 4 },
-    sub: { fontSize: 12, lineHeight: 18, color: colors.muted, marginTop: 4 },
+    sub: { fontSize: typeSize.supporting, lineHeight: 21, color: colors.muted, marginTop: 4 },
     small: { fontSize: 11, lineHeight: 16, color: colors.muted, marginTop: 6 },
     consequence: { backgroundColor: colors.accentSoft, borderRadius: radius.md, padding: 14, marginTop: 6 },
     consequenceText: { fontSize: 12, lineHeight: 18, color: colors.text },

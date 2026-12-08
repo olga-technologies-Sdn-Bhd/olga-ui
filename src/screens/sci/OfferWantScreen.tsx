@@ -176,7 +176,7 @@ export function OfferWantScreen({ navigation, route }: Props) {
           {preview && (
             <>
               <Card>
-                <Text style={styles.title}>This is what Ol-ga will use</Text>
+                <Text style={styles.title}>Draft for review</Text>
                 <Text style={styles.body}>{preview.preview_text}</Text>
               </Card>
               <Button label="Save changes" loading={busy === 'save'} onPress={save} />
@@ -228,5 +228,5 @@ const makeStyles = (colors: ThemeColors) =>
     action: { marginTop: 8, alignSelf: 'flex-start' },
     sub: { fontSize: 12, color: colors.muted },
     title: { fontSize: 16, fontWeight: semibold, color: colors.text, marginBottom: 6 },
-    body: { fontSize: 13, lineHeight: 19, color: colors.text },
+    body: { fontSize: typeSize.supporting, lineHeight: 21, color: colors.text },
   });

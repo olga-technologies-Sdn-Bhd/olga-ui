@@ -15,7 +15,7 @@ import { discoveryProblem } from '../../sci/discovery';
 import { safeLogLine } from '../../sci/problems';
 import { ThemeColors } from '../../theme/colors';
 import { useTheme } from '../../theme/ThemeContext';
-import { semibold } from '../../theme/typography';
+import { semibold, typeSize } from '../../theme/typography';
 
 type Props = NativeStackScreenProps<HomeStackParamList, 'Discovery'>;
 
@@ -104,7 +104,7 @@ const makeStyles = (colors: ThemeColors) =>
   StyleSheet.create({
     lead: { fontSize: 14, lineHeight: 20, color: colors.text },
     body: { fontSize: 13, lineHeight: 19, color: colors.text },
-    sub: { fontSize: 12, color: colors.muted },
+    sub: { fontSize: typeSize.supporting, lineHeight: 20, color: colors.muted },
     label: { fontSize: 15, fontWeight: semibold, color: colors.text },
     action: { marginTop: 10, alignSelf: 'flex-start' },
     row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 6 },

@@ -10,7 +10,7 @@ import { Avatar } from '../../components/Avatar';
 import { SlidingUnderline } from '../../components/SlidingUnderline';
 import { Button } from '../../components/Button';
 import { DateBlock } from '../../components/DateBlock';
-import { FLOATING_TAB_SPACE, usePullToRefresh, useTopInset } from '../../components/Screen';
+import { usePullToRefresh, useTabContentBottom, useTopInset } from '../../components/Screen';
 import { useAuth } from '../../context/AuthContext';
 import { isRegistered, useEvents } from '../../context/EventsContext';
 import { EventsStackParamList, MainTabParamList } from '../../navigation/types';
@@ -37,6 +37,7 @@ export function isEventLive(event: CoreEvent, now = Date.now()) {
 // venue.
 export function EventsScreen({ navigation }: Props) {
   const { colors } = useTheme();
+  const paddingBottom = useTabContentBottom();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const topInset = useTopInset();
   const { name } = useAuth();
@@ -183,7 +184,7 @@ export function EventsScreen({ navigation }: Props) {
       </View>
 
       <ScrollView
-        contentContainerStyle={styles.content}
+        contentContainerStyle={{ paddingBottom }}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleRefresh} />}
       >
         {events === null && !error && <Text style={styles.note}>Loading events…</Text>}
@@ -205,7 +206,6 @@ export function EventsScreen({ navigation }: Props) {
             )}
             <Text style={styles.section}>Open for registration</Text>
             {open.length > 0 ? open.map(renderEvent) : !error && <Text style={styles.note}>No events are open for registration.</Text>}
-            <Text style={styles.footnote}>Events move to Past after they end.</Text>
           </>
         )}
 
@@ -270,7 +270,6 @@ const makeStyles = (colors: ThemeColors) =>
     tab: { flex: 1, alignItems: 'center', paddingTop: 10, minHeight: touchTarget },
     tabText: { fontSize: 14, color: colors.muted, paddingBottom: 10 },
     tabTextActive: { fontFamily: fonts.bodyBold, fontWeight: semibold, color: colors.text },
-    content: { paddingBottom: FLOATING_TAB_SPACE },
     section: { fontFamily: fonts.bodyBold, fontSize: typeSize.section, fontWeight: semibold, color: colors.text, paddingHorizontal: 20, marginTop: 16 },
     // Rows run edge to edge, split by hairlines.
     row: {
@@ -291,7 +290,6 @@ const makeStyles = (colors: ThemeColors) =>
     live: { fontFamily: fonts.bodyBold, fontWeight: semibold, color: colors.positive },
     note: { fontSize: 13, color: colors.muted, paddingHorizontal: 20, paddingVertical: 14 },
     error: { color: colors.danger },
-    footnote: { fontSize: 12, lineHeight: 17, color: colors.muted, paddingHorizontal: 20, paddingTop: 16 },
     backdrop: { flex: 1, backgroundColor: 'rgba(23,19,16,0.25)', alignItems: 'flex-end', paddingHorizontal: 20 },
     menu: {
       minWidth: 220,

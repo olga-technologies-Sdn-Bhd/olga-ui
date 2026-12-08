@@ -6,14 +6,13 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Avatar } from '../../components/Avatar';
 import { ChatBubble } from '../../components/ChatBubble';
 import { ChatComposer } from '../../components/ChatComposer';
-import { ChatWallpaper } from '../../components/ChatWallpaper';
 import { Button } from '../../components/Button';
 import { Screen } from '../../components/Screen';
 import { useAuth } from '../../context/AuthContext';
 import { HomeStackParamList } from '../../navigation/types';
 import { ThemeColors } from '../../theme/colors';
 import { useTheme } from '../../theme/ThemeContext';
-import { fonts, semibold } from '../../theme/typography';
+import { fonts, semibold, typeSize } from '../../theme/typography';
 
 type Props = NativeStackScreenProps<HomeStackParamList, 'OlgaAgent'>;
 
@@ -86,7 +85,6 @@ export function OlgaAgentScreen({ navigation, route }: Props) {
 
       {/* The chat area: the same white wallpaper as a conversation. */}
       <View style={styles.thread}>
-        <ChatWallpaper />
         <ScrollView
           ref={scroll}
           style={styles.flex}
@@ -145,7 +143,7 @@ const makeStyles = (colors: ThemeColors) =>
     header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingBottom: 4 },
     titleWrap: { alignItems: 'center' },
     wordmark: { fontFamily: fonts.bodyBold, fontSize: 21, fontWeight: semibold, color: colors.text },
-    preview: { fontSize: 11, color: colors.muted, letterSpacing: 0.4 },
+    preview: { fontSize: typeSize.caption, color: colors.muted },
     thread: { flex: 1, marginHorizontal: -20 },
     threadContent: { gap: 12, paddingHorizontal: 20, paddingTop: 10, paddingBottom: 16 },
     // Prompts line up with Ol-ga's bubble (past her mark).

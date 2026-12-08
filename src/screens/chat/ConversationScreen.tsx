@@ -14,7 +14,6 @@ import { BottomSheet, SheetChoices, SheetGroup, SheetOption } from '../../compon
 import { Button } from '../../components/Button';
 import { ChatBubble } from '../../components/ChatBubble';
 import { ChatComposer } from '../../components/ChatComposer';
-import { ChatWallpaper } from '../../components/ChatWallpaper';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { Pill } from '../../components/Pill';
 import { ReportMemberSheet } from '../../components/ReportMemberSheet';
@@ -1159,7 +1158,6 @@ function ConversationThread({ route, navigation }: Props) {
       {/* The chat area only: doodles and a faint Ol-ga mark behind the
           messages (never over the header or composer, never take a touch). */}
       <View style={styles.thread}>
-        <ChatWallpaper />
         <View style={styles.watermark} pointerEvents="none">
           <Text style={styles.watermarkText}>Ol-ga</Text>
         </View>
@@ -1302,7 +1300,7 @@ function ConversationThread({ route, navigation }: Props) {
         )}
         {sheet?.kind === 'confirmDelete' && (
           <>
-            <Button label="Delete" loading={sheetBusy} onPress={() => deleteMessage(sheet.message, sheet.idempotencyKey)} />
+            <Button label="Delete" variant="danger" loading={sheetBusy} onPress={() => deleteMessage(sheet.message, sheet.idempotencyKey)} />
             <Button label="Cancel" variant="secondary" disabled={sheetBusy} onPress={closeSheet} />
           </>
         )}
@@ -1341,7 +1339,7 @@ function ConversationThread({ route, navigation }: Props) {
         )}
         {sheet?.kind === 'confirmBlock' && (
           <>
-            <Button label="Block" loading={sheetBusy} onPress={block} />
+            <Button label="Block" variant="danger" loading={sheetBusy} onPress={block} />
             <Button label="Cancel" variant="secondary" disabled={sheetBusy} onPress={closeSheet} />
           </>
         )}

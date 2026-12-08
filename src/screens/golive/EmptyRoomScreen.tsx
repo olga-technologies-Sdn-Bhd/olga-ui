@@ -10,7 +10,7 @@ import { useLive } from '../../context/LiveContext';
 import { GoLiveStackParamList } from '../../navigation/types';
 import { ThemeColors } from '../../theme/colors';
 import { useTheme } from '../../theme/ThemeContext';
-import { fonts, semibold } from '../../theme/typography';
+import { fonts, semibold, typeSize } from '../../theme/typography';
 
 type Props = NativeStackScreenProps<GoLiveStackParamList, 'EmptyRoom'>;
 
@@ -49,7 +49,7 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
   topline: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   h2Header: { flexShrink: 1, fontFamily: fonts.headingExtraBold, fontSize: 18, fontWeight: semibold, color: colors.text },
   center: { alignItems: 'center', marginTop: 40, gap: 10 },
-  h2: { fontFamily: fonts.headingExtraBold, fontSize: 17, fontWeight: semibold, color: colors.text, marginTop: 8, textAlign: 'center' },
-  sub: { fontSize: 12, color: colors.muted, textAlign: 'center', maxWidth: 280 },
+  h2: { fontFamily: fonts.headingExtraBold, fontSize: typeSize.title, fontWeight: semibold, color: colors.text, marginTop: 8, textAlign: 'center' },
+  sub: { fontSize: typeSize.supporting, lineHeight: 21, color: colors.muted, textAlign: 'center', maxWidth: 280 },
   actions: { width: '100%', gap: 10, marginTop: 20 },
 });

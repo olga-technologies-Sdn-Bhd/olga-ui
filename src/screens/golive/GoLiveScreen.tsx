@@ -448,6 +448,25 @@ export function GoLiveScreen({ navigation }: Props) {
         headerAbove={!isLive ? HEADER_ABOVE_WITH_SWITCH : undefined}
       />
 
+      {isLive && (
+        <View style={[styles.visible, searching && styles.dimmed]}>
+          <View>
+            <Text style={styles.h3}>Visible to relevant people</Text>
+            <Text style={styles.sub}>
+              {activeUntil ? `Live until ${String(activeUntil.getHours()).padStart(2, '0')}:${String(activeUntil.getMinutes()).padStart(2, '0')}. ` : ''}
+              {activeUntil && (
+                <Text style={styles.extend} onPress={() => setExtendOpen(true)} accessibilityRole="button" suppressHighlighting>
+                  Extend
+                </Text>
+              )}
+              {activeUntil ? '\n' : ''}
+              {LIVE_LINE}
+            </Text>
+          </View>
+          <Button label="End Go Live" variant="secondary" small loading={stopping} disabled={searching} onPress={handleGoInvisible} />
+        </View>
+      )}
+
       {phase === 'idle' && (
         <>
           <Text style={styles.lead}>Tap or hold to review and Go Live</Text>
@@ -497,25 +516,6 @@ export function GoLiveScreen({ navigation }: Props) {
           }}
         />
       )}
-      {isLive && (
-        <View style={[styles.visible, searching && styles.dimmed]}>
-          <View>
-            <Text style={styles.h3}>Visible to relevant people</Text>
-            <Text style={styles.sub}>
-              {activeUntil ? `Live until ${String(activeUntil.getHours()).padStart(2, '0')}:${String(activeUntil.getMinutes()).padStart(2, '0')}. ` : ''}
-              {activeUntil && (
-                <Text style={styles.extend} onPress={() => setExtendOpen(true)} accessibilityRole="button" suppressHighlighting>
-                  Extend
-                </Text>
-              )}
-              {activeUntil ? '\n' : ''}
-              {LIVE_LINE}
-            </Text>
-          </View>
-          <Button label="End Go Live" variant="secondary" small loading={stopping} disabled={searching} onPress={handleGoInvisible} />
-        </View>
-      )}
-
       {/* How long to stay live (GOL-02), chosen before going live. */}
       {!isLive && (
         <View style={styles.duration}>
@@ -593,13 +593,13 @@ const makeStyles = (colors: ThemeColors) =>
     lead: { fontFamily: fonts.bodyBold, fontSize: 14, fontWeight: semibold, color: colors.text, textAlign: 'center' },
     center: { fontSize: typeSize.supporting, lineHeight: 21, color: colors.muted, textAlign: 'center', marginTop: -6, paddingHorizontal: 8 },
     searching: { fontSize: 13, color: colors.muted, textAlign: 'center' },
-    sub: { fontSize: 12, lineHeight: 17, color: colors.muted, marginTop: 2 },
+    sub: { fontSize: typeSize.supporting, lineHeight: 21, color: colors.muted, marginTop: 2 },
     extend: { fontFamily: fonts.bodyBold, fontWeight: semibold, color: colors.accent },
     error: { color: colors.danger, fontSize: 12, textAlign: 'center' },
     roomCard: { flexDirection: 'row', alignItems: 'center', gap: 12 },
     cardButton: { alignSelf: 'flex-start', marginTop: 12 },
     widen: { alignSelf: 'center' },
-    visible: { gap: 12, padding: 12, borderRadius: 14, backgroundColor: colors.surface },
+    visible: { gap: 12, padding: 16, borderRadius: 16, backgroundColor: colors.surface, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line },
     duration: { gap: 8, paddingHorizontal: 4 },
     durationTitle: { fontFamily: fonts.bodyBold, fontSize: 13, fontWeight: semibold, color: colors.text },
     durationHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },

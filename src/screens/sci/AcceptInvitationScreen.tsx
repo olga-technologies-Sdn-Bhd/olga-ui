@@ -17,7 +17,7 @@ import { acceptProblem, EXPIRED_INVITATION, openProblem } from '../../sci/invita
 import { safeLogLine } from '../../sci/problems';
 import { ThemeColors } from '../../theme/colors';
 import { useTheme } from '../../theme/ThemeContext';
-import { semibold } from '../../theme/typography';
+import { semibold, typeSize } from '../../theme/typography';
 
 type Props = NativeStackScreenProps<HomeStackParamList, 'AcceptInvitation'>;
 
@@ -134,7 +134,7 @@ export function AcceptInvitationScreen({ navigation, route }: Props) {
 
 const makeStyles = (colors: ThemeColors) =>
   StyleSheet.create({
-    title: { fontSize: 16, fontWeight: semibold, color: colors.text, marginBottom: 6 },
+    title: { fontSize: typeSize.section, fontWeight: semibold, color: colors.text, marginBottom: 6 },
     body: { fontSize: 13, lineHeight: 19, color: colors.text },
     note: { fontSize: 12, lineHeight: 17, color: colors.muted, marginBottom: 6 },
   });

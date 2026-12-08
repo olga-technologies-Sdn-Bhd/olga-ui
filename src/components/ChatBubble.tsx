@@ -3,7 +3,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Check, CheckCheck } from 'lucide-react-native';
 import { useTheme } from '../theme/ThemeContext';
 import { OlgaMark } from './OlgaMark';
-import { semibold } from '../theme/typography';
+import { semibold, typeSize } from '../theme/typography';
 
 type Props = {
   from: 'them' | 'me';
@@ -68,11 +68,11 @@ export function ChatBubble({ from, text, person, time, status, pendingText = 'Se
           color: colors.muted,
           fontStyle: 'italic',
         },
-        meta: { fontSize: 9, color: colors.muted, marginTop: 3 },
+        meta: { fontSize: typeSize.caption, color: colors.muted, marginTop: 4 },
         metaMe: { textAlign: 'right' },
         metaRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 3, marginTop: 3 },
         metaInRow: { marginTop: 0 },
-        failed: { fontSize: 11, color: colors.danger, marginTop: 4, textAlign: 'right', fontWeight: semibold },
+        failed: { fontSize: typeSize.caption, color: colors.danger, marginTop: 4, textAlign: 'right', fontWeight: semibold },
       }),
     [colors]
   );

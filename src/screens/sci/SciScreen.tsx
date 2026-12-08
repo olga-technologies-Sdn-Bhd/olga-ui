@@ -36,7 +36,7 @@ import { QuickInviteState, useQuickInvite } from '../../sci/useQuickInvite';
 import { BandKey, bandParts, goalView, initialsOf } from '../../sci/visual';
 import { ThemeColors } from '../../theme/colors';
 import { useTheme } from '../../theme/ThemeContext';
-import { fonts, semibold } from '../../theme/typography';
+import { fonts, semibold, typeSize } from '../../theme/typography';
 
 type Props = NativeStackScreenProps<HomeStackParamList, 'Sci'>;
 
@@ -287,7 +287,7 @@ export function SciScreen({ navigation, route }: Props) {
                   )}
                 </View>
               )}
-              <Button label="Invite more people" variant="secondary" small onPress={invite} style={styles.cta} />
+              {!items.length && <Button label="Invite more people" variant="secondary" small onPress={invite} style={styles.cta} />}
             </Card>
           </Reveal>
         )}
@@ -326,7 +326,7 @@ export function SciScreen({ navigation, route }: Props) {
           <Reveal>
             <Card>
               <View style={styles.peopleHead}>
-                <SectionHead title="Best fits" hint="The people who fit your business best" styles={styles} />
+                <SectionHead title="Best fits" styles={styles} />
               </View>
               <SciPeopleList people={top} onPress={setPerson} />
               <PressScale
@@ -491,7 +491,7 @@ const makeStyles = (colors: ThemeColors) =>
     topTitle: { position: 'absolute', left: 64, right: 64, bottom: 20, textAlign: 'center', fontSize: 15, fontWeight: semibold, color: colors.text },
     topRight: { marginLeft: 'auto' },
     titleBlock: { gap: 2, marginTop: -4 },
-    heading: { fontFamily: fonts.headingBold, fontSize: 22, fontWeight: semibold, color: colors.text, letterSpacing: -0.3 },
+    heading: { fontFamily: fonts.headingBold, fontSize: typeSize.title, fontWeight: semibold, color: colors.text, letterSpacing: -0.3 },
     lead: { fontSize: 13, lineHeight: 18, color: colors.muted },
     link: { fontSize: 13, fontWeight: semibold, color: colors.accent },
     textLink: { alignSelf: 'center', paddingVertical: 8 },

@@ -13,7 +13,7 @@ import { useEvents } from '../../context/EventsContext';
 import { EventsStackParamList } from '../../navigation/types';
 import { ThemeColors } from '../../theme/colors';
 import { useTheme } from '../../theme/ThemeContext';
-import { fonts, semibold } from '../../theme/typography';
+import { fonts, semibold, typeSize } from '../../theme/typography';
 
 type Props = NativeStackScreenProps<EventsStackParamList, 'WhosGoing'>;
 
@@ -178,7 +178,7 @@ const makeStyles = (colors: ThemeColors) =>
       borderBottomColor: colors.line,
     },
     headline: { fontFamily: fonts.bodyBold, fontSize: 14, lineHeight: 19, fontWeight: semibold, color: colors.text },
-    sub: { fontSize: 12, color: colors.muted, marginTop: 2 },
+    sub: { fontSize: typeSize.supporting, color: colors.muted, marginTop: 2 },
     more: { alignSelf: 'center', minHeight: 40, justifyContent: 'center', paddingHorizontal: 12 },
     moreText: { fontFamily: fonts.bodyBold, fontSize: 13, fontWeight: semibold, color: colors.text, textDecorationLine: 'underline' },
   });

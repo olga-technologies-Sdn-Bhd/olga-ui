@@ -13,7 +13,7 @@ import { useNearby } from '../../context/NearbyContext';
 import { HomeStackParamList } from '../../navigation/types';
 import { radius, ThemeColors } from '../../theme/colors';
 import { useTheme } from '../../theme/ThemeContext';
-import { fonts, semibold } from '../../theme/typography';
+import { fonts, semibold, typeSize } from '../../theme/typography';
 import { MatchSummary } from '../golive/LiveMatchesScreen';
 import { NearbyPersonSummary } from '../golive/NearbyPeopleScreen';
 
@@ -92,7 +92,7 @@ export function HowYouAppearScreen({ navigation }: Props) {
 
 const makeStyles = (colors: ThemeColors) =>
   StyleSheet.create({
-    lead: { fontSize: 13, lineHeight: 19, color: colors.muted },
+    lead: { fontSize: typeSize.supporting, lineHeight: 21, color: colors.muted },
     hidden: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: colors.accentSoft, borderRadius: radius.md, padding: 12 },
     hiddenText: { flex: 1, fontSize: 12, lineHeight: 17, color: colors.text },
     sectionTitle: {
