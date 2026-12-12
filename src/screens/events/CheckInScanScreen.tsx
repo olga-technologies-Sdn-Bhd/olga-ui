@@ -1,7 +1,8 @@
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { CircleCheck, CircleAlert, X } from 'lucide-react-native';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, AppState, Linking, PermissionsAndroid, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { AppState, Linking, PermissionsAndroid, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { OlgaSpinner } from '../../components/OlgaSpinner';
 import CameraKit, { Camera, CameraType } from 'react-native-camera-kit';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ApiError, INVALID_RESPONSE, newIdempotencyKey } from '../../api/client';
@@ -216,7 +217,7 @@ export function CheckInScanScreen({ navigation, route }: Props) {
         {phase === 'scanning' && <Text style={styles.text}>{hint ?? 'Scan the Ol-ga code at the entrance.'}</Text>}
         {phase === 'checking' && (
           <View style={styles.checking}>
-            <ActivityIndicator color="#FFFFFF" />
+            <OlgaSpinner color="#FFFFFF" />
             <Text style={styles.text}>Checking you in…</Text>
           </View>
         )}

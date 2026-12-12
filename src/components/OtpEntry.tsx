@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { OlgaSpinner } from './OlgaSpinner';
 import { ThemeColors } from '../theme/colors';
 import { useTheme } from '../theme/ThemeContext';
 import { Button } from './Button';
@@ -101,7 +102,7 @@ export function OtpEntry({
       />
       {busy && (
         <View style={styles.row}>
-          <ActivityIndicator color={colors.text} />
+          <OlgaSpinner color={colors.text} />
           <Text style={styles.sub}>{busyLabel}</Text>
         </View>
       )}

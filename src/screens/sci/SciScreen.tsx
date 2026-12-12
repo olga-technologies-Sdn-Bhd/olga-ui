@@ -2,7 +2,8 @@ import { useFocusEffect } from '@react-navigation/native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { ArrowLeft, Briefcase, Check, ChevronRight, UserPlus } from 'lucide-react-native';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Animated, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
+import { OlgaSpinner } from '../../components/OlgaSpinner';
 import { coreApi } from '../../api/core';
 import type { SciContact, SciReachOut, SciSummary } from '../../api/types';
 import { Avatar } from '../../components/Avatar';
@@ -440,7 +441,7 @@ function ReachAction({
         accessibilityLabel={`Invite ${name} to Ol-ga`}
         accessibilityState={{ busy: state === 'sending' }}
       >
-        {state === 'sending' ? <ActivityIndicator size="small" color={colors.onBrand} /> : <Text style={styles.inviteText}>Invite</Text>}
+        {state === 'sending' ? <OlgaSpinner color={colors.onBrand} /> : <Text style={styles.inviteText}>Invite</Text>}
       </PressScale>
     );
   }

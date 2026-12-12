@@ -1,7 +1,8 @@
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { Ban, CircleAlert } from 'lucide-react-native';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, LayoutAnimation, Pressable, StyleSheet, Text } from 'react-native';
+import { LayoutAnimation, Pressable, StyleSheet, Text } from 'react-native';
+import { OlgaSpinner } from '../../components/OlgaSpinner';
 import { ApiError } from '../../api/client';
 import { coreApi } from '../../api/core';
 import type { BlockedMember } from '../../api/types';
@@ -77,7 +78,7 @@ export function BlockedMembersScreen({ navigation }: Props) {
       <BackHeader onBack={() => navigation.goBack()} title="Blocked members" />
       <Text style={styles.lead}>Blocked members can't see you or message you, and they aren't told.</Text>
 
-      {blocked === null && !failed && <ActivityIndicator color={colors.accent} style={styles.loading} />}
+      {blocked === null && !failed && <OlgaSpinner color={colors.accent} style={styles.loading} />}
 
       {failed && (
         <Card style={styles.empty}>
@@ -111,7 +112,7 @@ export function BlockedMembersScreen({ navigation }: Props) {
                   style={({ pressed }) => [styles.unblock, pressed && styles.pressed]}
                 >
                   {busy === m.member_id ? (
-                    <ActivityIndicator size="small" color={colors.accent} />
+                    <OlgaSpinner color={colors.accent} />
                   ) : (
                     <Text style={styles.unblockLabel}>Unblock</Text>
                   )}

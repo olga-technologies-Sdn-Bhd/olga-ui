@@ -2,7 +2,8 @@ import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { Ban, Check } from 'lucide-react-native';
 import { useCallback, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { OlgaSpinner } from '../../components/OlgaSpinner';
 import { usePollWhileFocused } from '../../utils/usePollWhileFocused';
 import { newIdempotencyKey } from '../../api/client';
 import { coreApi } from '../../api/core';
@@ -190,7 +191,7 @@ export function CommitsPanel() {
 
       <Text style={styles.sectionTitle}>Incoming requests{incoming ? ` · ${incoming.length}` : ''}</Text>
       <Text style={styles.sub}>Commits are requests to meet. Connection requests also appear here.</Text>
-      {incoming === null && !loadError && <ActivityIndicator color={colors.brand} />}
+      {incoming === null && !loadError && <OlgaSpinner color={colors.brand} />}
       {loadError && <Text style={styles.error}>{loadError}</Text>}
       {notice && <Text style={styles.sub}>{notice}</Text>}
       {incoming?.length === 0 && (

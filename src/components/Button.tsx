@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, ViewStyle } from 'react-native';
+import { Pressable, StyleSheet, Text, ViewStyle } from 'react-native';
+import { OlgaSpinner } from './OlgaSpinner';
 import { useTheme } from '../theme/ThemeContext';
 import { radius } from '../theme/colors';
 import { fonts, semibold, touchTarget, typeSize } from '../theme/typography';
@@ -84,7 +85,7 @@ export function Button({ label, accessibilityLabel = label, onPress, variant = '
       ]}
     >
       {loading ? (
-        <ActivityIndicator
+        <OlgaSpinner
           color={variant === 'primary' ? colors.onBrand : variant === 'charcoal' ? colors.onCharcoal : variant === 'danger' ? colors.onDanger : colors.brand}
         />
       ) : (

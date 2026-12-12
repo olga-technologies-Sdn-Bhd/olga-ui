@@ -9,6 +9,7 @@ import { CoreEvent } from '../../api/core';
 import { Avatar } from '../../components/Avatar';
 import { Button } from '../../components/Button';
 import { DateBlock } from '../../components/DateBlock';
+import { hiddenRefreshIndicatorProps, OlgaRefreshIndicator } from '../../components/OlgaRefreshIndicator';
 import { usePullToRefresh, useTabContentBottom, useTopInset } from '../../components/Screen';
 import { useAuth } from '../../context/AuthContext';
 import { isRegistered, useEvents } from '../../context/EventsContext';
@@ -193,67 +194,70 @@ export function EventsScreen({ navigation }: Props) {
         </View>
       </View>
 
-      <ScrollView
-        contentContainerStyle={{ paddingBottom }}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleRefresh} />}
-      >
-        {events === null && !error && <Text style={styles.note}>Loading events…</Text>}
-        {error && (
-          <View>
-            <Text style={[styles.note, styles.error]} accessibilityLiveRegion="polite">{error}</Text>
-            <Button label="Try again" variant="secondary" small onPress={handleRefresh} loading={refreshing} style={styles.retry} />
-          </View>
-        )}
-        {registerError && <Text style={[styles.note, styles.error]}>{registerError}</Text>}
+      <View style={styles.flex}>
+        <ScrollView
+          contentContainerStyle={{ paddingBottom }}
+          refreshControl={<RefreshControl {...hiddenRefreshIndicatorProps} refreshing={refreshing} onRefresh={handleRefresh} />}
+        >
+          {events === null && !error && <Text style={styles.note}>Loading events…</Text>}
+          {error && (
+            <View>
+              <Text style={[styles.note, styles.error]} accessibilityLiveRegion="polite">{error}</Text>
+              <Button label="Try again" variant="secondary" small onPress={handleRefresh} loading={refreshing} style={styles.retry} />
+            </View>
+          )}
+          {registerError && <Text style={[styles.note, styles.error]}>{registerError}</Text>}
 
-        {events !== null && tab === 'upcoming' && (
-          <>
-            {featured && (
-              <View style={styles.featureSection}>
-                <Text style={styles.featureLabel}>{featuredLabel}</Text>
-                <View style={styles.featureCard}>
-                  <Pressable accessibilityRole="button" onPress={() => navigation.navigate('EventDetail', { eventId: featured.event_id })}>
-                    <Text style={styles.featureTitle}>{featured.name}</Text>
-                    <Text style={styles.featureMeta}>
-                      {[featured.venue, new Date(featured.starts_at).toLocaleString(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' }), featured.registration_status === 'CHECKED_IN' ? 'Checked in' : 'Seat reserved'].filter(Boolean).join(' · ')}
-                    </Text>
-                    {typeof featured.attendee_count === 'number' && (
-                      <Text style={styles.featureMeta}>{featured.attendee_count.toLocaleString()} attending</Text>
-                    )}
-                    {isEventLive(featured, now) && typeof featured.live_count === 'number' && featured.live_count > 0 && (
-                      <Text style={styles.featureLive}>● {featured.live_count.toLocaleString()} live</Text>
-                    )}
-                  </Pressable>
-                  <Pressable
-                    accessibilityRole="button"
-                    style={({ pressed }) => [styles.featureButton, pressed && styles.featurePressed]}
-                    onPress={() => canScan(featured, Date.now())
-                      ? navigation.navigate('CheckInScan', { eventId: featured.event_id })
-                      : navigation.navigate('EventDetail', { eventId: featured.event_id })}
-                  >
-                    <Text style={styles.featureButtonText}>{canScanFeatured ? 'Check in at the door' : 'View event'}</Text>
-                  </Pressable>
+          {events !== null && tab === 'upcoming' && (
+            <>
+              {featured && (
+                <View style={styles.featureSection}>
+                  <Text style={styles.featureLabel}>{featuredLabel}</Text>
+                  <View style={styles.featureCard}>
+                    <Pressable accessibilityRole="button" onPress={() => navigation.navigate('EventDetail', { eventId: featured.event_id })}>
+                      <Text style={styles.featureTitle}>{featured.name}</Text>
+                      <Text style={styles.featureMeta}>
+                        {[featured.venue, new Date(featured.starts_at).toLocaleString(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' }), featured.registration_status === 'CHECKED_IN' ? 'Checked in' : 'Seat reserved'].filter(Boolean).join(' · ')}
+                      </Text>
+                      {typeof featured.attendee_count === 'number' && (
+                        <Text style={styles.featureMeta}>{featured.attendee_count.toLocaleString()} attending</Text>
+                      )}
+                      {isEventLive(featured, now) && typeof featured.live_count === 'number' && featured.live_count > 0 && (
+                        <Text style={styles.featureLive}>● {featured.live_count.toLocaleString()} live</Text>
+                      )}
+                    </Pressable>
+                    <Pressable
+                      accessibilityRole="button"
+                      style={({ pressed }) => [styles.featureButton, pressed && styles.featurePressed]}
+                      onPress={() => canScan(featured, Date.now())
+                        ? navigation.navigate('CheckInScan', { eventId: featured.event_id })
+                        : navigation.navigate('EventDetail', { eventId: featured.event_id })}
+                    >
+                      <Text style={styles.featureButtonText}>{canScanFeatured ? 'Check in at the door' : 'View event'}</Text>
+                    </Pressable>
+                  </View>
                 </View>
-              </View>
-            )}
-            {otherRegistered.length > 0 && (
-              <>
-                <Text style={styles.section}>Registered</Text>
-                {otherRegistered.map(renderEvent)}
-              </>
-            )}
-            <Text style={styles.section}>Open for registration</Text>
-            {open.length > 0 ? open.map(renderEvent) : !error && <Text style={styles.note}>No events are open for registration.</Text>}
-          </>
-        )}
+              )}
+              {otherRegistered.length > 0 && (
+                <>
+                  <Text style={styles.section}>Registered</Text>
+                  {otherRegistered.map(renderEvent)}
+                </>
+              )}
+              <Text style={styles.section}>Open for registration</Text>
+              {open.length > 0 ? open.map(renderEvent) : !error && <Text style={styles.note}>No events are open for registration.</Text>}
+            </>
+          )}
 
-        {events !== null && tab === 'past' && (
-          <>
-            {past.map(renderEvent)}
-            {past.length === 0 && !error && <Text style={styles.note}>No past events to show.</Text>}
-          </>
-        )}
-      </ScrollView>
+          {events !== null && tab === 'past' && (
+            <>
+              {past.map(renderEvent)}
+              {past.length === 0 && !error && <Text style={styles.note}>No past events to show.</Text>}
+            </>
+          )}
+        </ScrollView>
+        <OlgaRefreshIndicator refreshing={refreshing} />
+      </View>
 
       <Modal visible={choosingLocation} transparent animationType="fade" onRequestClose={() => setChoosingLocation(false)}>
         <Pressable style={styles.backdrop} onPress={() => setChoosingLocation(false)} accessibilityLabel="Close">

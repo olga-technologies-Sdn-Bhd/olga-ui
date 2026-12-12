@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
-import { ActivityIndicator, Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { OlgaSpinner } from './OlgaSpinner';
 import { Clock, FileText, Pause, Play, X } from 'lucide-react-native';
 import { viewDocument } from '@react-native-documents/viewer';
 import type { ChatAttachment as Attachment } from '../api/types';
@@ -127,7 +128,7 @@ export function ChatAttachment({ mine, messageId, attachment, local, progress, o
     ) : (
       <Pressable style={styles.placeholder} onPress={fetched.state === 'failed' ? open : undefined} accessibilityLabel={status ?? 'Photo'}>
         {!restored && (fetched.state === 'loading' || fetched.state === 'idle') ? (
-          <ActivityIndicator color={colors.muted} />
+          <OlgaSpinner color={colors.muted} />
         ) : (
           <>
             <Clock size={20} color={colors.muted} />
@@ -149,7 +150,7 @@ export function ChatAttachment({ mine, messageId, attachment, local, progress, o
           accessibilityLabel={playback.playing ? 'Pause voice message' : 'Play voice message'}
         >
           {!restored && !uri && (fetched.state === 'loading' || fetched.state === 'idle') ? (
-            <ActivityIndicator color={colors.onInk} size="small" />
+            <OlgaSpinner color={colors.onInk} />
           ) : playback.playing ? (
             <Pause size={18} color={colors.onInk} fill={colors.onInk} />
           ) : (
@@ -168,7 +169,7 @@ export function ChatAttachment({ mine, messageId, attachment, local, progress, o
     body = (
       <Pressable style={styles.card} onPress={open} disabled={restored || opening || fetched.state === 'loading'} accessibilityRole="button" accessibilityLabel={restored ? name : `Open ${name}`}>
         <View style={styles.cardIcon}>
-          {opening || fetched.state === 'loading' ? <ActivityIndicator color={colors.brand} size="small" /> : <FileText size={20} color={colors.brand} />}
+          {opening || fetched.state === 'loading' ? <OlgaSpinner color={colors.brand} /> : <FileText size={20} color={colors.brand} />}
         </View>
         <View style={styles.cardText}>
           <Text style={styles.name} numberOfLines={2}>

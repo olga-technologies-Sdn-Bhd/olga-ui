@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { Lock } from 'lucide-react-native';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { OlgaSpinner } from '../../components/OlgaSpinner';
 import { ApiError } from '../../api/client';
 import { coreApi } from '../../api/core';
 import type { EventAttendeesResponse } from '../../api/types';
@@ -95,7 +96,7 @@ export function WhosGoingScreen({ route, navigation }: Props) {
         </View>
       )}
 
-      {!data && !error && <ActivityIndicator color={colors.muted} style={styles.loading} />}
+      {!data && !error && <OlgaSpinner color={colors.muted} style={styles.loading} />}
       {error && (
         <View style={styles.error}>
           <Text style={styles.note}>{error}</Text>

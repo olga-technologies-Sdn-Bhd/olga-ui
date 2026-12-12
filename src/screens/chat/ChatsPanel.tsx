@@ -2,7 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useIsFocused, useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { BellOff } from 'lucide-react-native';
-import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { OlgaSpinner } from '../../components/OlgaSpinner';
 import { ApiError } from '../../api/client';
 import { coreApi } from '../../api/core';
 import type { Conversation } from '../../api/types';
@@ -135,7 +136,7 @@ export function ChatsPanel() {
     <Screen glow={false} onRefresh={handlePullRefresh} contentStyle={styles.panel}>
       {/* No internet isn't an error here: chats on the phone still work. */}
       {error && !error.startsWith('No connection') && <Text style={styles.error}>{error}</Text>}
-      {items === null && !error && <ActivityIndicator color={colors.brand} style={styles.loading} />}
+      {items === null && !error && <OlgaSpinner color={colors.brand} style={styles.loading} />}
       <View style={styles.list}>
         {/* People reached only over Bluetooth (no Ol-ga conversation listed yet). */}
         {(() => {

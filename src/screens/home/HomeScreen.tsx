@@ -4,7 +4,9 @@ import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useFocusEffect } from '@react-navigation/native';
 import { Check, ChevronRight, SlidersHorizontal, Ticket, TrendingUp } from 'lucide-react-native';
 import { ElementRef, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Animated, AppState, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Animated, AppState, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { OlgaSpinner } from '../../components/OlgaSpinner';
+import { hiddenRefreshIndicatorProps, OlgaRefreshIndicator } from '../../components/OlgaRefreshIndicator';
 import { coreApi } from '../../api/core';
 import type { Meeting, SciSummary } from '../../api/types';
 import { Avatar } from '../../components/Avatar';
@@ -414,7 +416,7 @@ export function HomeScreen({ navigation }: Props) {
         onMomentumScrollEnd={settlePull}
         refreshControl={
           PULL_ZONE ? undefined : (
-            <RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor={colors.muted} />
+            <RefreshControl {...hiddenRefreshIndicatorProps} refreshing={refreshing} onRefresh={handleRefresh} />
           )
         }
       >
@@ -422,7 +424,7 @@ export function HomeScreen({ navigation }: Props) {
         {PULL_ZONE > 0 && (
           <View style={{ height: PULL_ZONE, alignItems: 'center', justifyContent: 'flex-end', paddingBottom: 14 }} pointerEvents="none">
             <Animated.View style={{ opacity: refreshing ? 1 : pullOpacity }}>
-              <ActivityIndicator animating={refreshing} color={colors.muted} />
+              <OlgaSpinner animating={refreshing} color={colors.muted} />
             </Animated.View>
           </View>
         )}
@@ -658,6 +660,7 @@ export function HomeScreen({ navigation }: Props) {
         </Animated.View>
       </View>
 
+      {PULL_ZONE === 0 && <OlgaRefreshIndicator refreshing={refreshing} top={headerHeight} />}
     </View>
   );
 }

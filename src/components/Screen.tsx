@@ -2,6 +2,7 @@ import { useCallback, useMemo, useRef, useState } from 'react';
 import { Animated, KeyboardAvoidingView, Platform, RefreshControl, ScrollView, StatusBar, StyleProp, StyleSheet, View, ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '../theme/ThemeContext';
+import { hiddenRefreshIndicatorProps, OlgaRefreshIndicator } from './OlgaRefreshIndicator';
 import { TopGlow } from './TopGlow';
 
 type Props = {
@@ -97,7 +98,7 @@ export function Screen({ children, scroll = true, style, contentStyle, backgroun
       onScroll={onScroll}
       scrollEventThrottle={16}
       refreshControl={
-        onRefresh ? <RefreshControl refreshing={refreshing} onRefresh={handleRefresh} progressViewOffset={topInset + headerHeight} /> : undefined
+        onRefresh ? <RefreshControl {...hiddenRefreshIndicatorProps} refreshing={refreshing} onRefresh={handleRefresh} progressViewOffset={topInset + headerHeight} /> : undefined
       }
     >
       {children}
@@ -107,7 +108,7 @@ export function Screen({ children, scroll = true, style, contentStyle, backgroun
       style={containerStyle}
       contentContainerStyle={content}
       keyboardShouldPersistTaps="handled"
-      refreshControl={onRefresh ? <RefreshControl refreshing={refreshing} onRefresh={handleRefresh} /> : undefined}
+      refreshControl={onRefresh ? <RefreshControl {...hiddenRefreshIndicatorProps} refreshing={refreshing} onRefresh={handleRefresh} /> : undefined}
     >
       {children}
     </ScrollView>
@@ -124,6 +125,7 @@ export function Screen({ children, scroll = true, style, contentStyle, backgroun
         keyboardVerticalOffset={Platform.OS === 'android' ? topInset : 0}
       >
         {body}
+        {scroll && onRefresh && <OlgaRefreshIndicator refreshing={refreshing} top={topInset + (pinned ? headerHeight + 12 : 0)} />}
       </KeyboardAvoidingView>
       {pinned && (
         <View

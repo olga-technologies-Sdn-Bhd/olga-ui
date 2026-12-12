@@ -2,7 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useFocusEffect, useIsFocused } from '@react-navigation/native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { BellOff, EllipsisVertical, Lock, ShieldAlert } from 'lucide-react-native';
-import { ActivityIndicator, FlatList, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type ViewToken } from 'react-native';
+import { FlatList, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type ViewToken } from 'react-native';
+import { OlgaSpinner } from '../../components/OlgaSpinner';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ApiError, getMemberId, INVALID_RESPONSE, newIdempotencyKey, REQUEST_CANCELLED } from '../../api/client';
 import { isOffline } from '../../api/offlineCache';
@@ -1202,7 +1203,7 @@ function ConversationThread({ route, navigation }: Props) {
           )}
 
           {messages === null && !loadError && !networkDown && conversationId !== '' && (
-            <ActivityIndicator color={colors.brand} style={styles.loading} />
+            <OlgaSpinner color={colors.brand} style={styles.loading} />
           )}
           {(messages?.length ?? 0) === 0 &&
             outbox.length === 0 &&

@@ -1,7 +1,8 @@
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { ChevronRight, CircleAlert, Mail, Phone } from 'lucide-react-native';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { OlgaSpinner } from '../../components/OlgaSpinner';
 import { withRetries } from '../../api/client';
 import { coreApi } from '../../api/core';
 import { BackHeader } from '../../components/BackHeader';
@@ -81,7 +82,7 @@ export function DiscoveryScreen({ navigation }: Props) {
           </Card>
         ) : !setting ? (
           <View style={styles.feedback} accessibilityLiveRegion="polite">
-            <ActivityIndicator color={colors.accent} />
+            <OlgaSpinner color={colors.accent} />
             <Text style={styles.sub}>Loading settings…</Text>
           </View>
         ) : (
@@ -108,7 +109,7 @@ export function DiscoveryScreen({ navigation }: Props) {
             </View>
             {saving && (
               <View style={styles.feedback} accessibilityLiveRegion="polite">
-                <ActivityIndicator size="small" color={colors.accent} />
+                <OlgaSpinner color={colors.accent} />
                 <Text style={styles.sub}>Saving…</Text>
               </View>
             )}

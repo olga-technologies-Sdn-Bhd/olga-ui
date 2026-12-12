@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { OlgaSpinner } from './OlgaSpinner';
 import Svg, { Path } from 'react-native-svg';
 import type { EntraProvider } from '../auth/useEntraLogin';
 import { useTheme } from '../theme/ThemeContext';
@@ -98,7 +99,7 @@ export function SocialSignInButton({ provider, onPress, loading, disabled }: Pro
       style={({ pressed }) => [styles.button, pressed && styles.pressed, (disabled || loading) && styles.disabled]}
     >
       {loading ? (
-        <ActivityIndicator color={palette.text} />
+        <OlgaSpinner color={palette.text} />
       ) : (
         <>
           <View style={styles.logo}>{provider === 'google' ? <GoogleLogo /> : <AppleLogo color={palette.text} />}</View>

@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
-import { ActivityIndicator, Image, PixelRatio, StyleSheet, Text, View } from 'react-native';
+import { Image, PixelRatio, StyleSheet, Text, View } from 'react-native';
+import { OlgaSpinner } from './OlgaSpinner';
 import { memberPictureSource, type PictureSize } from '../api/core';
 import { useAuth } from '../context/AuthContext';
 import { markPictureMissing, pictureIsMissing, useMyPicture } from '../profile/myPicture';
@@ -86,7 +87,7 @@ export function Avatar({ initials, size = 'md', dark, light, memberId, own, prev
       ) : null}
       {busy && (
         <View style={styles.busy}>
-          <ActivityIndicator color="#FFFFFF" />
+          <OlgaSpinner color="#FFFFFF" />
         </View>
       )}
     </View>
