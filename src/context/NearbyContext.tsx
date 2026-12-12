@@ -23,7 +23,7 @@ import { useLive } from './LiveContext';
 
 // Nearby: Go Live without an event. While the member is available, phones
 // close by find each other over Bluetooth, swap cards (role and intent, never
-// the name) and can send each other Commits, with or without internet.
+// the name) and can send each other Commits while privacy settings are reachable.
 // Commits made over Bluetooth are kept on the phone and saved to Ol-ga as
 // plain connection requests once there's a connection; an accept there
 // connects the two and reveals names, as an accepted Commit does.
@@ -34,7 +34,7 @@ export type GoLiveMode = 'event' | 'anywhere';
 
 export type NearbyInRange = { token: string; card: NearbyCard; lastSeenAt: number };
 
-export type AvailableResult = 'OK' | 'NEED_INTENT' | 'NEED_CONSENT';
+export type AvailableResult = 'OK' | 'NEED_INTENT' | 'NEED_CONSENT' | 'PRIVACY_UNAVAILABLE';
 
 type NearbyState = {
   // Go Live shows this event's room or Everywhere; null lets the screen decide.
@@ -110,6 +110,9 @@ export function NearbyProvider({ children }: { children: React.ReactNode }) {
   const [cards, setCards] = useState<Record<string, NearbyCard>>({});
   const [realScores, setRealScores] = useState<Record<string, number>>({});
   const [online, setOnline] = useState<boolean | null>(null);
+  const [privacyMemberId, setPrivacyMemberId] = useState<string | null>(null);
+  const currentMemberId = useRef(memberId);
+  currentMemberId.current = memberId;
   const [banner, setBanner] = useState<NearbyRequest | null>(null);
   const intentRef = useRef(intentText);
   intentRef.current = intentText;
@@ -138,6 +141,7 @@ export function NearbyProvider({ children }: { children: React.ReactNode }) {
     setCards({});
     setRealScores({});
     setBanner(null);
+    setPrivacyMemberId(null);
     savedRef.current = EMPTY_NEARBY;
     setSaved(EMPTY_NEARBY);
     if (!memberId) return;
@@ -206,7 +210,10 @@ export function NearbyProvider({ children }: { children: React.ReactNode }) {
 
   const handleMessage = useRef<(payload: string) => void>(() => {});
   const onMessage = useCallback((payload: string) => handleMessage.current(payload), []);
-  const enabled = loaded && saved.available && myCard !== null;
+  const privacyReachable = memberId != null && privacyMemberId === memberId;
+  const enabled = loaded && saved.available && privacyReachable && myCard !== null;
+  const enabledRef = useRef(enabled);
+  enabledRef.current = enabled;
   const ble = useBluetoothDiscovery(enabled, onMessage);
 
   // Read the card of every Ol-ga phone in range (one connection at a time natively).
@@ -305,7 +312,7 @@ export function NearbyProvider({ children }: { children: React.ReactNode }) {
     if (!memberId) return;
     const known = savedRef.current.requests.find((r) => r.id === message.id);
     if (message.t === 'commit') {
-      if (known || message.from.m === memberId) return;
+      if (!enabled || known || message.from.m === memberId) return;
       const request: NearbyRequest = {
         id: message.id,
         direction: 'in',
@@ -371,11 +378,12 @@ export function NearbyProvider({ children }: { children: React.ReactNode }) {
   }, []);
   const delivering = useRef(false);
   const deliver = useCallback(async () => {
-    if (delivering.current) return;
+    if (!enabledRef.current || delivering.current) return;
     delivering.current = true;
     try {
       const fresh = Date.now() - REQUEST_LIFETIME_MS;
       for (const r of savedRef.current.requests) {
+        if (!enabledRef.current) break;
         if (r.createdAt < fresh) continue;
         const message = outgoingMessage(r);
         const person = message && peopleRef.current.find((p) => p.card.m === r.peer.m);
@@ -406,6 +414,19 @@ export function NearbyProvider({ children }: { children: React.ReactNode }) {
   // ---- saving to Ol-ga ----
 
   const syncing = useRef(false);
+  const checkPrivacyReachability = useCallback(async () => {
+    if (!memberId) return false;
+    try {
+      await coreApi.getDiscoveryPreference();
+      if (currentMemberId.current !== memberId) return false;
+      setPrivacyMemberId(memberId);
+      return true;
+    } catch {
+      if (currentMemberId.current === memberId) setPrivacyMemberId(null);
+      return false;
+    }
+  }, [memberId]);
+
   const sync = useCallback(async () => {
     if (syncing.current || !memberId) return;
     syncing.current = true;
@@ -414,6 +435,8 @@ export function NearbyProvider({ children }: { children: React.ReactNode }) {
       reached = reached || ok;
     };
     try {
+      await checkPrivacyReachability();
+      if (currentMemberId.current !== memberId) return;
       const open = savedRef.current.requests.filter((r) => !r.sync.done);
       if (open.length === 0) {
         // Nothing to save: a cheap call tells us whether Ol-ga can be reached.
@@ -504,11 +527,12 @@ export function NearbyProvider({ children }: { children: React.ReactNode }) {
       if (!reached) await coreApi.getConnectionsFresh().then(() => note(true));
     } catch (e) {
       if (!isNetworkError(e)) note(true);
+      else if (currentMemberId.current === memberId) setPrivacyMemberId(null);
     } finally {
       syncing.current = false;
-      setOnline(reached);
+      if (currentMemberId.current === memberId) setOnline(reached);
     }
-  }, [memberId, patchRequest]);
+  }, [memberId, patchRequest, checkPrivacyReachability]);
 
   useEffect(() => {
     if (!loaded) return;
@@ -533,6 +557,7 @@ export function NearbyProvider({ children }: { children: React.ReactNode }) {
       }
       if (!want) return 'NEED_INTENT';
       if (!savedRef.current.consented) return 'NEED_CONSENT';
+      if (!(await checkPrivacyReachability())) return 'PRIVACY_UNAVAILABLE';
       await requestNotificationPermission().catch(() => false);
       update((s) => ({ ...s, available: true }));
       // Going invisible later keeps the member in Everywhere, not their event.
@@ -540,11 +565,12 @@ export function NearbyProvider({ children }: { children: React.ReactNode }) {
       refreshProfile();
       return 'OK';
     },
-    [update, want, refreshProfile]
+    [update, want, refreshProfile, checkPrivacyReachability]
   );
 
   const sendCommit = useCallback(
     async (peerMemberId: string) => {
+      if (!enabled || !(await checkPrivacyReachability())) return null;
       const person = peopleRef.current.find((p) => p.card.m === peerMemberId);
       // Already connected (either way round), or a Commit of ours is waiting: don't send another.
       const already =
@@ -568,7 +594,7 @@ export function NearbyProvider({ children }: { children: React.ReactNode }) {
       }, 0);
       return request;
     },
-    [update, deliver, sync]
+    [enabled, checkPrivacyReachability, update, deliver, sync]
   );
 
   const respond = useCallback(
@@ -590,7 +616,7 @@ export function NearbyProvider({ children }: { children: React.ReactNode }) {
     () => ({
       mode,
       setMode,
-      available: saved.available,
+      available: enabled,
       setAvailable,
       grantConsent: () => update((s) => ({ ...s, consented: true })),
       ble,
@@ -614,7 +640,7 @@ export function NearbyProvider({ children }: { children: React.ReactNode }) {
         setBanner(null);
       },
     }),
-    [mode, saved, setAvailable, update, ble, people, myCard, sendCommit, respond, banner, online, inRange, sendPayload, addPayloadListener]
+    [mode, saved, enabled, setAvailable, update, ble, people, myCard, sendCommit, respond, banner, online, inRange, sendPayload, addPayloadListener]
   );
 
   return <NearbyContext.Provider value={value}>{children}</NearbyContext.Provider>;

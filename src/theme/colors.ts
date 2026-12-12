@@ -1,44 +1,41 @@
 // Design system: three looks that share one shape, so any screen can switch
 // via useTheme() without branching logic.
 //
-//   Sunrise  (light): a warm, quiet ground (ivory, white cards, sand fills)
-//                     with sunrise coral as the one accent: buttons, selection.
+//   Sunrise  (light): the canonical Olga_Assets product look: white ground,
+//                     ink actions, blue selection, green live/fit and amber verified.
 //   Harbor   (light): white cards on a cool grey-blue ground, with navy blue as
 //                     the one accent, and blue outlines on secondary buttons.
 //   Midnight (dark):  deep navy with champagne gold as the one accent.
 //
-// In every look green is reserved for live/match signals; a muted gold for
-// outcome states; a soft apricot glow belongs to the Olga agent alone (its
-// sparkle, the Ask Olga bar).
+// In every look green is reserved for live/match signals and amber for
+// verified/outcome states.
 //
 // The "on" colours (onBrand, onCharcoal, onLive, onInk, onSelected) are the
 // text and icons that sit on the matching fill. Always use them instead of
 // plain white: on Midnight the fills are gold and need dark text.
 // `outline` is the border of outlined (ghost) buttons and pills.
 export const sunriseColors = {
-  bg: '#FBFAF8', // App ground: a crisp warm white, so white cards still lift off it
-  bgClear: 'rgba(251,250,248,0)', // The ground, fully transparent (fades into it)
+  bg: '#FFFFFF',
+  bgClear: 'rgba(255,255,255,0)',
   surface: '#FFFFFF', // Card surface
-  surface2: '#EFEAE3', // Secondary surface (date blocks, inputs, pill base): warm sand
-  text: '#1A1917', // Ink: a warm near-black
-  muted: '#6F6A63', // Secondary text
-  line: '#E8E2D9', // Hairlines and card borders
-  // Sunrise coral (the Go Live button's colour, from the photos) is the one
-  // accent: primary buttons, selected chips, progress fill. Text stays a warm
-  // near-black.
-  brand: '#B94335',
+  surface2: '#F5F5F4',
+  text: '#171310',
+  muted: '#5C5C5C',
+  line: '#E7E5E2',
+  // Primary actions are ink; selection and links use the product blue.
+  brand: '#1F1B18',
   // Text/icons on a brand (primary) button.
   onBrand: '#ffffff',
   // Outline button border.
-  brand2: '#D8D1C6',
+  brand2: '#D6D2CC',
   // Border of outlined buttons and pills.
-  outline: '#D8D1C6',
+  outline: '#D6D2CC',
   // Selected chips, icon-wrap fills.
-  brandSoft: '#ECE6DD',
+  brandSoft: '#EEF2FE',
   // Avatar/icon backgrounds, soft pill tint, chat "me" bubble.
-  accentSoft: '#F2EEE8',
-  // Buttons like chat "send", the mic, icon circles: the same coral as brand.
-  ink: '#B94335',
+  accentSoft: '#EEF2FE',
+  // Buttons like chat send and the mic use ink.
+  ink: '#171310',
   onInk: '#FFFFFF',
   // Green TEXT: match scores and counts. Never used as a fill/icon color.
   positive: '#147A3A',
@@ -47,34 +44,32 @@ export const sunriseColors = {
   // Green FILL: live dot, live ring (PulseRings), live button. Never text.
   liveFill: '#16A34A',
   // Muted gold: outcome states only (e.g. "Confirm you met").
-  amber: '#B8975A',
-  amberSoft: '#F4ECDC',
-  amberText: '#6B5220',
-  // The one large accent element (default Go Live button, dark avatars): coral.
-  charcoal: '#2B2825',
+  amber: '#F2A93B',
+  amberSoft: '#FBF0DC',
+  amberText: '#7A4E0F',
+  // The one large neutral accent element (default Go Live button, dark cards).
+  charcoal: '#171310',
   // Text/icons on the charcoal fill.
   onCharcoal: '#FFFFFF',
   // Dark cards: a slow diagonal fade within the same warm ink.
-  cardFrom: '#2B2825',
-  cardTo: '#161513',
+  cardFrom: '#171310',
+  cardTo: '#1F1B18',
   // Champagne: a small title on a dark card.
   champagne: '#E3CBA4',
-  // Olga agent only: its sparkle, the glow behind it, the rings on the
-  // Social Capital card.
-  glow: '#E08A4F',
-  glowSoft: '#FBEADC',
-  glowRing: '#F2C9A6',
-  glowRing2: '#D9C9E8',
-  // The warm halo that swells behind the Social Capital orb.
-  orbHalo: '#FFB385',
-  // The Go Live button: a sunrise gradient (coral into pink), and the text and
-  // icons on it.
-  liveFrom: '#FF8A5B',
-  liveTo: '#F2668B',
-  onLive: '#1A1917',
+  // Blue agent/SCI emphasis.
+  glow: '#2F5BEA',
+  glowSoft: '#EEF2FE',
+  glowRing: '#DCE5FD',
+  glowRing2: '#EEF2FE',
+  // The halo that swells behind the Social Capital orb.
+  orbHalo: '#2F5BEA',
+  // Live-only green gradient and its foreground.
+  liveFrom: '#16A34A',
+  liveTo: '#147A3A',
+  onLive: '#FFFFFF',
   // The soft sunrise wash at the top of tab screens (TopGlow), to clear.
-  glowTop: '#FDF0E6',
-  glowTopClear: 'rgba(253,240,230,0)',
+  glowTop: '#EEF2FE',
+  glowTopClear: 'rgba(238,242,254,0)',
   // The floating tab bar: bright white glass. A translucent gradient (lighter
   // at the top), a bright inner top edge where light catches it, a faint outline.
   glass: 'rgba(255,255,255,0.98)',
@@ -82,17 +77,16 @@ export const sunriseColors = {
   glassHighlight: 'rgba(255,255,255,0.95)',
   glassLine: 'rgba(26,25,23,0.08)',
   // Selected chip / active tab underline, and the text on it.
-  selected: '#B94335',
+  selected: '#2F5BEA',
   onSelected: '#ffffff',
-  danger: '#B93648',
+  danger: '#B42318',
   onDanger: '#FFFFFF',
-  dangerSoft: 'rgba(214,69,85,0.12)',
-  // Active states (menu icons, links): coral. accentFill: a clean light grey
-  // for avatars and icon circles.
-  accent: '#B94335',
-  accentFill: '#F1F1F3',
-  // A light coral wash: the selected tab's pill, event and tip icon circles.
-  accentWash: '#FDECE7',
+  dangerSoft: '#FDECEA',
+  // Active states (menu icons, links): blue. accentFill: light neutral grey.
+  accent: '#2F5BEA',
+  accentFill: '#F5F5F4',
+  // A light blue wash: the selected tab's pill and highlights.
+  accentWash: '#EEF2FE',
   // Colourful icon tints (fill + icon), so lists aren't grey: events,
   // live, tips/outcomes, people.
   tintPeach: '#FFE1CC',
@@ -105,17 +99,17 @@ export const sunriseColors = {
   onTintViolet: '#6A45E0',
   white: '#ffffff',
   // Concentric halo behind the Go Live ring, lightest to deepest.
-  tint: '#F0ECE6',
-  tint2: '#E8E2DA',
-  tintLine: '#D4CCC1',
-  track: '#D9D2C8',
-  progressTrack: '#ECE7E0',
-  // Conversations, on a white wallpaper: my messages on soft sand with dark text.
-  bubbleMe: '#EADCCB',
-  onBubbleMe: '#1A1917',
+  tint: '#F5F5F4',
+  tint2: '#EFEDEA',
+  tintLine: '#D6D2CC',
+  track: '#D6D2CC',
+  progressTrack: '#E7E5E2',
+  // Conversations, on a white wallpaper: my messages are ink with white text.
+  bubbleMe: '#1F1B18',
+  onBubbleMe: '#FFFFFF',
   // Theirs: light grey, so it stands out on the white chat wallpaper.
-  bubbleThem: '#F2F2F4',
-  bubbleThemLine: '#E9E9EC',
+  bubbleThem: '#F5F5F4',
+  bubbleThemLine: '#E7E5E2',
   chatGround: '#FFFFFF',
 };
 
@@ -269,8 +263,8 @@ export const midnightColors: ThemeColors = {
 };
 
 export const radius = {
-  sm: 12,
+  sm: 14,
   md: 16,
-  lg: 20,
-  xl: 28,
+  lg: 18,
+  xl: 24,
 };

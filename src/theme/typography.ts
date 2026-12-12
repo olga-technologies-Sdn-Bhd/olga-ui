@@ -23,12 +23,12 @@ export const fonts = {
 export const semibold = Platform.OS === 'ios' ? ('600' as const) : ('700' as const);
 
 export const typeSize = {
-  title: 26,
-  section: 19,
-  body: 16,
-  supporting: 14,
+  title: 22,
+  section: 17,
+  body: 14,
+  supporting: 13,
   caption: 12,
 } as const;
 
 // A shared target that also meets Android's larger touch-target guidance.
-export const touchTarget = 48;
+export const touchTarget = 44;

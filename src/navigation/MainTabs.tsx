@@ -1,13 +1,16 @@
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { getFocusedRouteNameFromRoute } from '@react-navigation/native';
 import { useEffect } from 'react';
-import { House, MessageCircle, Radio, Ticket } from 'lucide-react-native';
+import { ChatTabIcon, EventsTabIcon, HomeTabIcon } from '../components/ProductTabIcons';
+import { GoLiveMark } from '../components/GoLiveMark';
+import { NetworkMark } from '../components/NetworkMark';
 import { NearbyBanner } from '../components/NearbyBanner';
 import { InvitationsProvider, useInvitations } from '../context/InvitationsContext';
 import { useLive } from '../context/LiveContext';
 import { useNearby } from '../context/NearbyContext';
 import { ChatStack } from './ChatStack';
 import { HomeStack } from './HomeStack';
+import { NetworkStack } from './NetworkStack';
 import { EventsStack } from './EventsStack';
 import { GlassTab, GlassTabBar } from './GlassTabBar';
 import { setEventOpener } from './eventLinks';
@@ -55,11 +58,12 @@ function MainTabsContent() {
   // While live (or available nearby) Go Live stays bold in the theme's main
   // colour, on any tab.
   const tabs: Record<keyof MainTabParamList, GlassTab> = {
-    HomeTab: { icon: House, label: 'Home' },
-    GoLiveTab: { icon: Radio, label: 'Go Live', strong: isLive || available },
-    EventsTab: { icon: Ticket, label: 'Events' },
+    HomeTab: { icon: HomeTabIcon, label: 'Home' },
+    NetworkTab: { icon: NetworkMark, label: 'Network' },
+    GoLiveTab: { icon: GoLiveMark, label: isLive ? 'Live' : 'Go Live', strong: isLive || available, primary: true },
+    EventsTab: { icon: EventsTabIcon, label: 'Events' },
     ChatTab: {
-      icon: MessageCircle,
+      icon: ChatTabIcon,
       label: 'Chat',
       dot: invitations.length > 0,
       accessibilityLabel: invitations.length === 1 ? 'Chat, 1 invitation' : invitations.length > 1 ? `Chat, ${invitations.length} invitations` : undefined,
@@ -78,6 +82,7 @@ function MainTabsContent() {
         }}
       >
         <Tab.Screen name="HomeTab" component={HomeStack} />
+        <Tab.Screen name="NetworkTab" component={NetworkStack} />
         <Tab.Screen name="GoLiveTab" component={GoLiveStack} />
         <Tab.Screen
           name="EventsTab"

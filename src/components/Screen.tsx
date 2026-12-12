@@ -36,7 +36,7 @@ export function useTopInset() {
 // the screen updates when the data arrives.
 const REFRESH_SPINNER_MAX_MS = 10000;
 
-export const TAB_BAR_HEIGHT = 58;
+export const TAB_BAR_HEIGHT = 66;
 
 export function useTabContentBottom() {
   const { bottom } = useSafeAreaInsets();

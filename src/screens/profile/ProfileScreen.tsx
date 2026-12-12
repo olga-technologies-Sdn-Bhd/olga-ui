@@ -136,7 +136,7 @@ export function ProfileScreen({ navigation }: Props) {
         </SheetGroup>
       </BottomSheet>
 
-      <Text style={styles.sectionTitle}>Your introduction</Text>
+      <Text style={styles.sectionTitle}>Profile</Text>
       <Card style={styles.list}>
         <Pressable
           onPress={() => navigation.navigate('ProfileSetup')}
@@ -145,8 +145,8 @@ export function ProfileScreen({ navigation }: Props) {
         >
           <RowIcon icon={BriefcaseBusiness} styles={styles} colors={colors} />
           <View style={styles.rowText}>
-            <Text style={styles.label}>Your work and About you</Text>
-            <Text style={styles.rowSub}>What relevant people see first</Text>
+            <Text style={styles.label}>Profile</Text>
+            <Text style={styles.rowSub}>Edit what you do</Text>
           </View>
           <ChevronRight size={18} color={colors.muted} />
         </Pressable>
@@ -172,9 +172,9 @@ export function ProfileScreen({ navigation }: Props) {
         >
           <RowIcon icon={Search} styles={styles} colors={colors} />
           <View style={styles.rowText}>
-            <Text style={styles.label}>What you're looking for</Text>
+            <Text style={styles.label}>Intent</Text>
             <Text style={styles.rowSub} numberOfLines={2}>
-              {intentText.trim() || 'Add what you’re looking for, so I can find relevant people'}
+              {intentText.trim() || 'Edit who you want to meet'}
             </Text>
           </View>
           <ChevronRight size={18} color={colors.muted} />
@@ -198,7 +198,7 @@ export function ProfileScreen({ navigation }: Props) {
         )}
       </Card>
 
-      <Text style={styles.sectionTitle}>Safety</Text>
+      <Text style={styles.sectionTitle}>Privacy and safety</Text>
       <Card style={styles.list}>
         <Pressable
           onPress={() => navigation.navigate('BlockedMembers')}
@@ -207,29 +207,23 @@ export function ProfileScreen({ navigation }: Props) {
         >
           <RowIcon icon={Ban} styles={styles} colors={colors} />
           <View style={styles.rowText}>
-            <Text style={styles.label}>Blocked members</Text>
-            <Text style={styles.rowSub}>See who you blocked, or unblock them</Text>
+            <Text style={styles.label}>Blocked people</Text>
           </View>
           <ChevronRight size={18} color={colors.muted} />
         </Pressable>
-        {/* Matching by phone or email belongs to the Social Capital Index. */}
-        {TEAM_TOOLS && (
-          <>
-            <View style={styles.divider} />
-            <Pressable
-              onPress={() => navigation.navigate('Discovery')}
-              accessibilityRole="button"
-              style={({ pressed }) => [styles.row, pressed && styles.pressed]}
-            >
-              <RowIcon icon={Search} styles={styles} colors={colors} />
-              <View style={styles.rowText}>
-                <Text style={styles.label}>Who can find me</Text>
-                <Text style={styles.rowSub}>By your phone number or email</Text>
-              </View>
-              <ChevronRight size={18} color={colors.muted} />
-            </Pressable>
-          </>
-        )}
+        <View style={styles.divider} />
+        <Pressable
+          onPress={() => navigation.navigate('Discovery')}
+          accessibilityRole="button"
+          style={({ pressed }) => [styles.row, pressed && styles.pressed]}
+        >
+          <RowIcon icon={Search} styles={styles} colors={colors} />
+          <View style={styles.rowText}>
+            <Text style={styles.label}>Who can see me</Text>
+            <Text style={styles.rowSub}>Contact discovery and Go Live</Text>
+          </View>
+          <ChevronRight size={18} color={colors.muted} />
+        </Pressable>
       </Card>
 
       <Text style={styles.sectionTitle}>Privacy</Text>

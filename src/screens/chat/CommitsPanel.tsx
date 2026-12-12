@@ -17,7 +17,6 @@ import { showDialog } from '../../components/DialogHost';
 import { Screen } from '../../components/Screen';
 import { Silhouette } from '../../components/Silhouette';
 import { useInvitations } from '../../context/InvitationsContext';
-import { useLive } from '../../context/LiveContext';
 import { ChatStackParamList } from '../../navigation/types';
 import { PendingInvitations } from '../sci/PendingInvitations';
 import { ThemeColors } from '../../theme/colors';
@@ -59,7 +58,6 @@ export function CommitsPanel() {
   const navigation = useNavigation<NativeStackNavigationProp<ChatStackParamList>>();
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
-  const { filters } = useLive();
   const { pending: invitations, refresh: refreshInvitations } = useInvitations();
   const [incoming, setIncoming] = useState<IncomingCommit[] | null>(null);
   const [outgoing, setOutgoing] = useState<OutgoingCommit[]>([]);
@@ -179,9 +177,7 @@ export function CommitsPanel() {
           accessibilityRole="link"
           style={styles.filterLine}
         >
-          <Text style={styles.sub}>
-            Requests filtered to {filters.minMatch}%+ · <Text style={styles.link}>Change</Text>
-          </Text>
+          <Text style={styles.link}>Go Live match filters</Text>
         </Pressable>
       </View>
 

@@ -66,6 +66,7 @@ export function SciScreen({ navigation, route }: Props) {
   const [looked, setLooked] = useState(false);
   const [person, setPerson] = useState<SciContact | null>(null);
   const [scrollY, setScrollY] = useState<Animated.Value | null>(null);
+  const isTabRoot = navigation.getState().routes[0]?.key === route.key;
   const itemsRef = useRef<SciContact[]>([]);
 
   const show = (next: SciContact[]) => {
@@ -169,13 +170,20 @@ export function SciScreen({ navigation, route }: Props) {
   return (
     <Screen
       onRefresh={loadAll}
-      renderHeader={(y) => <TopBar scrollY={y} onReady={setScrollY} onBack={() => navigation.goBack()} total={total} styles={styles} colors={colors} />}
+      renderHeader={(y) => <TopBar scrollY={y} onReady={setScrollY} onBack={() => navigation.goBack()} showBack={!isTabRoot} total={total} styles={styles} colors={colors} />}
     >
       <RevealProvider scrollY={scrollY}>
         <Animated.View style={[styles.titleBlock, titleFade]}>
-          <Text style={styles.heading}>Your network</Text>
-          <Text style={styles.lead}>See how your connections match what you’re looking for.</Text>
+          <Text style={styles.heading}>{isTabRoot ? 'Network' : 'Your network'}</Text>
+          {isTabRoot && sciCount !== null ? (
+            <View style={styles.networkCount}>
+              <Text style={styles.networkNumber}>{formatCount(sciCount)}</Text>
+              <Text style={styles.lead}>{goal ? `of ${formatCount(goal.value)} in your SCI` : 'in your SCI'}</Text>
+            </View>
+          ) : <Text style={styles.lead}>See how your connections match what you’re looking for.</Text>}
         </Animated.View>
+
+        {isTabRoot && top.length > 0 && <SciPeopleList people={top} onPress={setPerson} compact />}
 
         {!summary && !looked && <SciPageSkeleton />}
 
@@ -325,10 +333,14 @@ export function SciScreen({ navigation, route }: Props) {
         {items.length > 0 && (
           <Reveal>
             <Card>
-              <View style={styles.peopleHead}>
-                <SectionHead title="Best fits" styles={styles} />
-              </View>
-              <SciPeopleList people={top} onPress={setPerson} />
+              {!isTabRoot && (
+                <>
+                  <View style={styles.peopleHead}>
+                    <SectionHead title="Best fits" styles={styles} />
+                  </View>
+                  <SciPeopleList people={top} onPress={setPerson} />
+                </>
+              )}
               <PressScale
                 onPress={() => openPeople()}
                 style={styles.seeAll}
@@ -445,6 +457,7 @@ function TopBar({
   scrollY,
   onReady,
   onBack,
+  showBack,
   total,
   styles,
   colors,
@@ -452,6 +465,7 @@ function TopBar({
   scrollY: Animated.Value;
   onReady: (v: Animated.Value) => void;
   onBack: () => void;
+  showBack: boolean;
   total: number;
   styles: Styles;
   colors: ThemeColors;
@@ -462,11 +476,13 @@ function TopBar({
   return (
     <View style={styles.topBar}>
       <Animated.View style={[styles.topGround, { opacity: fade }]} pointerEvents="none" />
-      <Pressable onPress={onBack} hitSlop={12} style={styles.back} accessibilityRole="button" accessibilityLabel="Back">
-        <ArrowLeft size={24} color={colors.text} />
-      </Pressable>
+      {showBack ? (
+        <Pressable onPress={onBack} hitSlop={12} style={styles.back} accessibilityRole="button" accessibilityLabel="Back">
+          <ArrowLeft size={24} color={colors.text} />
+        </Pressable>
+      ) : <View style={styles.back} />}
       <Animated.Text style={[styles.topTitle, { opacity: fade }]} numberOfLines={1} pointerEvents="none">
-        Your network
+        {showBack ? 'Your network' : 'Network'}
       </Animated.Text>
       <View style={styles.topRight}>{total > 0 && <Pill label={`${formatCount(total)} ${total === 1 ? 'person' : 'people'}`} />}</View>
     </View>
@@ -493,6 +509,8 @@ const makeStyles = (colors: ThemeColors) =>
     titleBlock: { gap: 2, marginTop: -4 },
     heading: { fontFamily: fonts.headingBold, fontSize: typeSize.title, fontWeight: semibold, color: colors.text, letterSpacing: -0.3 },
     lead: { fontSize: 13, lineHeight: 18, color: colors.muted },
+    networkCount: { flexDirection: 'row', alignItems: 'baseline', flexWrap: 'wrap', gap: 8 },
+    networkNumber: { fontSize: 30, fontWeight: semibold, color: colors.text },
     link: { fontSize: 13, fontWeight: semibold, color: colors.accent },
     textLink: { alignSelf: 'center', paddingVertical: 8 },
     section: { fontSize: 11, fontWeight: semibold, color: colors.muted, textTransform: 'uppercase', letterSpacing: 1 },

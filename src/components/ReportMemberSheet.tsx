@@ -79,10 +79,10 @@ export function ReportMemberSheet({ visible, onClose, target, who, resource }: P
     }
   }
 
-  const title = step === 'pick' ? (who ? `Report ${who}` : 'Report this member') : step === 'sent' ? 'Thanks for telling us' : 'Already reported';
+  const title = step === 'pick' ? (who ? `Report ${who}` : 'Report') : step === 'sent' ? 'Report sent' : 'Already reported';
   const subtitle =
     step === 'pick'
-      ? "They won't know you reported them."
+      ? "What happened? They won't know who reported them."
       : step === 'sent'
       ? "We'll review it. They won't be told who reported them."
       : "You've already reported this member, and we're reviewing it.";
@@ -95,7 +95,7 @@ export function ReportMemberSheet({ visible, onClose, target, who, resource }: P
           <TextInput
             value={note}
             onChangeText={setNote}
-            placeholder="Add a note (optional)"
+            placeholder="Add details (optional)"
             placeholderTextColor={colors.muted}
             style={styles.note}
             multiline

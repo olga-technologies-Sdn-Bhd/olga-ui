@@ -3,10 +3,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
 import Slider from '@react-native-community/slider';
 import { Button } from '../../components/Button';
-import { Card } from '../../components/Card';
 import { Pill } from '../../components/Pill';
 import { Screen } from '../../components/Screen';
-import { ToggleSwitch } from '../../components/ToggleSwitch';
 import { useLive } from '../../context/LiveContext';
 import { Seniority } from '../../context/PrefsContext';
 import { GoLiveStackParamList } from '../../navigation/types';
@@ -24,9 +22,7 @@ const SENIORITIES: { key: Seniority; label: string }[] = [
   { key: 'c-level', label: 'C-suite' },
 ];
 
-// Board 07: intent on top, who you'll see below. The same filter governs who
-// you see and who can send you a Commit. Saved on the phone (no Core field
-// yet). "Add tags for this session" is gone: it competed with the intent.
+// The minimum score applies to the event matches returned to this member.
 export function FiltersScreen({ navigation, route }: Props) {
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
@@ -37,8 +33,6 @@ export function FiltersScreen({ navigation, route }: Props) {
   const [lookingFor, setLookingFor] = useState<string[]>(filters.lookingFor);
   const [industries, setIndustries] = useState<string[]>(filters.industries);
   const [seniority, setSeniority] = useState<Seniority>(filters.seniority);
-  const [allowNearMatches, setAllowNearMatches] = useState(filters.allowNearMatches);
-  const [shareIntentChanges, setShareIntentChanges] = useState(filters.shareIntentChanges);
 
   useEffect(() => {
     if (draftGoal) setIntent(draftGoal);
@@ -49,7 +43,7 @@ export function FiltersScreen({ navigation, route }: Props) {
   }
 
   function handleDone() {
-    setFilters({ minMatch, lookingFor, industries, seniority, allowNearMatches, shareIntentChanges });
+    setFilters({ ...filters, minMatch, lookingFor, industries, seniority });
     const nextIntent = intent.trim();
     const intentChanged = canEditIntent && Boolean(nextIntent) && nextIntent !== intentText.trim();
     if (intentChanged) {
@@ -91,7 +85,7 @@ export function FiltersScreen({ navigation, route }: Props) {
       </Text>
 
       <View style={styles.divider} />
-      <Text style={styles.sectionTitle}>Who you'll see</Text>
+      <Text style={styles.sectionTitle}>Event matches</Text>
 
       <Text style={styles.label}>Looking for</Text>
       <View style={styles.tagRow}>
@@ -127,36 +121,16 @@ export function FiltersScreen({ navigation, route }: Props) {
         minimumTrackTintColor={colors.brand}
         maximumTrackTintColor={colors.track}
         thumbTintColor={colors.brand}
-        accessibilityLabel="Minimum match"
+        accessibilityLabel="Minimum score for results in event matching"
       />
-
-      <Card style={styles.toggles}>
-        <View style={styles.toggleRow}>
-          <View style={styles.flex}>
-            <Text style={styles.h3}>Allow requests below {minMatch}%</Text>
-            <Text style={styles.hint}>When off, only members who meet your minimum match can send requests.</Text>
-          </View>
-          <ToggleSwitch on={allowNearMatches} onToggle={() => setAllowNearMatches((v) => !v)} />
-        </View>
-        <View style={styles.cardDivider} />
-        <View style={styles.toggleRow}>
-          <View style={styles.flex}>
-            <Text style={styles.h3}>Share changes to what you're looking for</Text>
-            <Text style={styles.hint}>When off, your changes stay private.</Text>
-          </View>
-          <ToggleSwitch on={shareIntentChanges} onToggle={() => setShareIntentChanges((v) => !v)} />
-        </View>
-      </Card>
     </Screen>
   );
 }
 
 const makeStyles = (colors: ThemeColors) =>
   StyleSheet.create({
-    flex: { flex: 1 },
     header: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, justifyContent: 'space-between', alignItems: 'center' },
     h2: { fontFamily: fonts.headingExtraBold, fontSize: typeSize.title, fontWeight: semibold, color: colors.text },
-    h3: { fontFamily: fonts.headingBold, fontSize: 14, fontWeight: semibold, color: colors.text },
     sectionTitle: { fontFamily: fonts.monoBold, fontSize: 11, letterSpacing: 1.5, textTransform: 'uppercase', color: colors.muted, fontWeight: semibold, marginTop: 6 },
     label: { fontFamily: fonts.bodyBold, fontSize: 13, fontWeight: semibold, color: colors.text, marginTop: 4 },
     hint: { fontSize: typeSize.supporting, lineHeight: 21, color: colors.muted, marginTop: 2 },
@@ -178,7 +152,4 @@ const makeStyles = (colors: ThemeColors) =>
     tagRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
     matchRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 4 },
     matchValue: { fontFamily: fonts.headingExtraBold, fontSize: 14, fontWeight: semibold, color: colors.text },
-    toggles: { gap: 14, marginTop: 6 },
-    toggleRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-    cardDivider: { height: 1, backgroundColor: colors.line },
   });

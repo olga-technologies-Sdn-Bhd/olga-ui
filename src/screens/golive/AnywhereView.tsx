@@ -46,7 +46,7 @@ const CONSENT = {
 const NEARBY_CONSENT = {
   title: 'Also find people close by?',
   body:
-    "Ol-ga members a few metres away see your role and what you're looking for over Bluetooth, even offline. Never your name. Only while Ol-ga is open." +
+    "Ol-ga members close by can see your role and intent over Bluetooth while Ol-ga is open and can reach your privacy settings. Your name is shared after you connect." +
     // Android 11 and older only allow Bluetooth scans with Location on.
     (Platform.OS === 'android' && Number(Platform.Version) < 31
       ? ' This Android version asks for Location to use Bluetooth: Ol-ga never reads or stores where you are.'
@@ -140,7 +140,7 @@ export function AnywhereView({ navigation, onSwitchMode }: Props) {
     if (online) setOfflineNote(false);
   }, [online]);
 
-  // The hold: close by first (it needs no internet), then anywhere.
+  // The hold starts Nearby first when privacy settings can be reached, then online matching.
   async function goLive() {
     if (searching) return;
     if (!intentText.trim()) {
@@ -151,6 +151,10 @@ export function AnywhereView({ navigation, onSwitchMode }: Props) {
       const result = await setAvailable(true);
       if (result === 'NEED_CONSENT') {
         setDialog('nearby');
+        return;
+      }
+      if (result === 'PRIVACY_UNAVAILABLE') {
+        setError("Nearby is paused until Ol-ga can reach your privacy settings.");
         return;
       }
     }
@@ -166,7 +170,11 @@ export function AnywhereView({ navigation, onSwitchMode }: Props) {
     grantConsent();
     // Consent is saved in the same tick: give it a moment to land.
     setTimeout(async () => {
-      await setAvailable(true);
+      const result = await setAvailable(true);
+      if (result === 'PRIVACY_UNAVAILABLE') {
+        setError("Nearby is paused until Ol-ga can reach your privacy settings.");
+        return;
+      }
       afterNearby();
     }, 0);
   }
@@ -328,7 +336,7 @@ export function AnywhereView({ navigation, onSwitchMode }: Props) {
       {offlineNote && (
         <View style={styles.offlineNote} accessibilityLiveRegion="polite">
           <WifiOff size={14} color={colors.muted} strokeWidth={2} />
-          <Text style={styles.offlineNoteText}>Event needs internet. People close by still find you.</Text>
+          <Text style={styles.offlineNoteText}>Events and Nearby need a connection to Ol-ga.</Text>
         </View>
       )}
 
@@ -338,7 +346,7 @@ export function AnywhereView({ navigation, onSwitchMode }: Props) {
         disabled={searching}
         onHoldComplete={onHoldComplete}
         confirmationMessage={offline
-          ? 'Nearby uses Bluetooth while Ol-ga is open. Your role and what you’re looking for may appear to people nearby.'
+          ? 'Nearby pauses when Ol-ga can’t reach your privacy settings.'
           : `Your role and what you’re looking for may appear in matches for up to ${GENERAL_DURATIONS[durationIndex].label}. Nearby can also use Bluetooth while Ol-ga is open.`}
         onOpenMatches={openFound}
         headerAbove={HEADER_ABOVE_WITH_SWITCH}
@@ -421,8 +429,8 @@ export function AnywhereView({ navigation, onSwitchMode }: Props) {
       )}
       {error && <Text style={styles.error}>{error}</Text>}
       {bluetoothNote && <Text style={styles.error}>{bluetoothNote}</Text>}
-      {nearbyOn && offline && (
-        <Text style={styles.center}>No internet. People close by still find you over Bluetooth; Requests are saved to Ol-ga when you're back online.</Text>
+      {offline && (
+        <Text style={styles.center}>Nearby discovery and new Commits are paused until Ol-ga can reach your privacy settings.</Text>
       )}
       {sharing && !searching && generalMatches !== null && <Button label="Search again" variant="secondary" small style={styles.again} onPress={find} />}
       {/* Live close by only (matching declined or failed): share anywhere too. */}

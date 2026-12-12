@@ -14,11 +14,12 @@ export type ThemeInfo = {
   colors: ThemeColors;
 };
 
-// Light is the app default: Sunrise is the original look.
+// The product-reference Ol-ga look is the default; legacy alternate themes
+// remain available so existing preference functionality is preserved.
 export const DEFAULT_THEME: ThemeName = 'sunrise';
 
 export const THEMES: ThemeInfo[] = [
-  { name: 'sunrise', label: 'Sunrise', blurb: 'Warm ivory and coral', scheme: 'light', colors: sunriseColors },
+  { name: 'sunrise', label: 'Ol-ga', blurb: 'Product white, ink and blue', scheme: 'light', colors: sunriseColors },
   { name: 'harbor', label: 'Harbor', blurb: 'Cool white and navy', scheme: 'light', colors: harborColors },
   { name: 'midnight', label: 'Midnight', blurb: 'Deep navy and gold', scheme: 'dark', colors: midnightColors },
 ];

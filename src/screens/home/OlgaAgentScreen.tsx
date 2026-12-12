@@ -7,6 +7,7 @@ import { Avatar } from '../../components/Avatar';
 import { ChatBubble } from '../../components/ChatBubble';
 import { ChatComposer } from '../../components/ChatComposer';
 import { Button } from '../../components/Button';
+import { OlgaMark } from '../../components/OlgaMark';
 import { Screen } from '../../components/Screen';
 import { useAuth } from '../../context/AuthContext';
 import { HomeStackParamList } from '../../navigation/types';
@@ -77,8 +78,13 @@ export function OlgaAgentScreen({ navigation, route }: Props) {
           <X size={24} color={colors.text} strokeWidth={1.8} />
         </Pressable>
         <View style={styles.titleWrap}>
-          <Text style={styles.wordmark}>Ol-ga</Text>
-          <Text style={styles.preview}>Preview</Text>
+          <View style={styles.agentMark}>
+            <OlgaMark size={25} color={colors.onInk} />
+          </View>
+          <View>
+            <Text style={styles.wordmark}>Ol-ga</Text>
+            <Text style={styles.preview}>Preview</Text>
+          </View>
         </View>
         <Avatar own initials={(firstName || '?').slice(0, 1).toUpperCase()} size="sm" dark />
       </View>
@@ -141,8 +147,9 @@ const makeStyles = (colors: ThemeColors) =>
     ground: { backgroundColor: colors.chatGround },
     screen: { flex: 1, gap: 8 },
     header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingBottom: 4 },
-    titleWrap: { alignItems: 'center' },
-    wordmark: { fontFamily: fonts.bodyBold, fontSize: 21, fontWeight: semibold, color: colors.text },
+    titleWrap: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+    agentMark: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.ink },
+    wordmark: { fontFamily: fonts.bodyBold, fontSize: 17, fontWeight: semibold, color: colors.text },
     preview: { fontSize: typeSize.caption, color: colors.muted },
     thread: { flex: 1, marginHorizontal: -20 },
     threadContent: { gap: 12, paddingHorizontal: 20, paddingTop: 10, paddingBottom: 16 },

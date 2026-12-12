@@ -1,13 +1,14 @@
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { CircleAlert } from 'lucide-react-native';
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { ChevronRight, CircleAlert, Mail, Phone } from 'lucide-react-native';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { withRetries } from '../../api/client';
 import { coreApi } from '../../api/core';
 import { BackHeader } from '../../components/BackHeader';
 import { Button } from '../../components/Button';
 import { Card } from '../../components/Card';
 import { showDialog } from '../../components/DialogHost';
+import { GoLiveMark } from '../../components/GoLiveMark';
 import { Screen } from '../../components/Screen';
 import { ToggleSwitch } from '../../components/ToggleSwitch';
 import { HomeStackParamList } from '../../navigation/types';
@@ -28,7 +29,8 @@ export function DiscoveryScreen({ navigation }: Props) {
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const [setting, setSetting] = useState<Setting | null>(null);
   const [failed, setFailed] = useState(false);
-  const [saving, setSaving] = useState(false);
+  const [saving, setSaving] = useState<'find_by_phone' | 'find_by_email' | null>(null);
+  const pendingWrite = useRef(false);
 
   const load = useCallback(async () => {
     setFailed(false);
@@ -46,10 +48,11 @@ export function DiscoveryScreen({ navigation }: Props) {
     load();
   }, [load]);
 
-  const change = async (patch: Partial<Pick<Setting, 'find_by_phone' | 'find_by_email'>>) => {
-    if (!setting || saving) return;
-    const next = { find_by_phone: setting.find_by_phone, find_by_email: setting.find_by_email, ...patch };
-    setSaving(true);
+  const change = async (key: 'find_by_phone' | 'find_by_email') => {
+    if (!setting || pendingWrite.current) return;
+    pendingWrite.current = true;
+    const next = { find_by_phone: setting.find_by_phone, find_by_email: setting.find_by_email, [key]: !setting[key] };
+    setSaving(key);
     try {
       const saved = await coreApi.updateDiscoveryPreference(next, setting.etag);
       setSetting({ find_by_phone: saved.find_by_phone, find_by_email: saved.find_by_email, etag: saved.etag });
@@ -60,54 +63,91 @@ export function DiscoveryScreen({ navigation }: Props) {
       showDialog("Couldn't save that", problem.message, undefined, { icon: CircleAlert, tone: 'danger' });
       if (problem.stale) await load();
     } finally {
-      setSaving(false);
+      pendingWrite.current = false;
+      setSaving(null);
     }
   };
 
   return (
     <Screen>
-      <BackHeader onBack={() => navigation.goBack()} title="Who can find me" />
-      <Text style={styles.lead}>
-        When someone has your phone number or email saved, Ol-ga can match you to them. Both are off until you turn them on.
-      </Text>
-      {failed ? (
-        <Card>
-          <Text style={styles.body}>Couldn't load your discovery settings.</Text>
-          <Button label="Try again" variant="secondary" small onPress={load} style={styles.action} />
-        </Card>
-      ) : !setting ? (
-        <Text style={styles.sub}>Loading…</Text>
-      ) : (
-        <Card>
-          <View style={styles.row}>
-            <View style={styles.rowText}>
-              <Text style={styles.label}>Find me by phone number</Text>
-              <Text style={styles.sub}>People who have your number saved</Text>
-            </View>
-            <ToggleSwitch on={setting.find_by_phone} onToggle={() => change({ find_by_phone: !setting.find_by_phone })} label="Find me by phone number" />
+      <BackHeader onBack={() => navigation.goBack()} title="Who can see me" chevron />
+      <Text style={styles.intro}>Contact discovery is off by default. Choose whether people who already have your phone number or email can find you.</Text>
+      <View style={styles.sectionGroup}>
+        <Text style={styles.section} accessibilityRole="header">CONTACT DISCOVERY</Text>
+        {failed ? (
+          <Card>
+            <Text style={styles.body}>Couldn't load your discovery settings.</Text>
+            <Button label="Try again" variant="secondary" small onPress={load} style={styles.action} />
+          </Card>
+        ) : !setting ? (
+          <View style={styles.feedback} accessibilityLiveRegion="polite">
+            <ActivityIndicator color={colors.accent} />
+            <Text style={styles.sub}>Loading settings…</Text>
           </View>
-          <View style={styles.divider} />
-          <View style={styles.row}>
-            <View style={styles.rowText}>
-              <Text style={styles.label}>Find me by email</Text>
-              <Text style={styles.sub}>People who have your email saved</Text>
+        ) : (
+          <>
+            <View style={styles.row}>
+              <View style={styles.icon} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+                <Phone size={18} color={colors.text} strokeWidth={1.8} />
+              </View>
+              <View style={styles.rowText}>
+                <Text style={styles.label}>Phone number</Text>
+                <Text style={styles.sub}>People who have your number saved</Text>
+              </View>
+              <ToggleSwitch on={setting.find_by_phone} onToggle={() => change('find_by_phone')} label="Find me by phone number" disabled={saving !== null} busy={saving === 'find_by_phone'} />
             </View>
-            <ToggleSwitch on={setting.find_by_email} onToggle={() => change({ find_by_email: !setting.find_by_email })} label="Find me by email" />
+            <View style={styles.row}>
+              <View style={styles.icon} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+                <Mail size={18} color={colors.text} strokeWidth={1.8} />
+              </View>
+              <View style={styles.rowText}>
+                <Text style={styles.label}>Email</Text>
+                <Text style={styles.sub}>People who have your email saved</Text>
+              </View>
+              <ToggleSwitch on={setting.find_by_email} onToggle={() => change('find_by_email')} label="Find me by email" disabled={saving !== null} busy={saving === 'find_by_email'} />
+            </View>
+            {saving && (
+              <View style={styles.feedback} accessibilityLiveRegion="polite">
+                <ActivityIndicator size="small" color={colors.accent} />
+                <Text style={styles.sub}>Saving…</Text>
+              </View>
+            )}
+          </>
+        )}
+      </View>
+      <View style={styles.sectionGroup}>
+        <Text style={styles.section} accessibilityRole="header">GO LIVE</Text>
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => navigation.getParent()?.navigate('GoLiveTab', { screen: 'Filters', initial: false })}
+          style={({ pressed }) => [styles.row, pressed && styles.pressed]}
+        >
+          <View style={styles.icon} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+            <GoLiveMark size={22} color={colors.text} />
           </View>
-        </Card>
-      )}
+          <View style={styles.rowText}>
+            <Text style={styles.label}>Match filters</Text>
+            <Text style={styles.sub}>Choose which event matches you see</Text>
+          </View>
+          <ChevronRight size={18} color={colors.muted} importantForAccessibility="no" />
+        </Pressable>
+      </View>
     </Screen>
   );
 }
 
 const makeStyles = (colors: ThemeColors) =>
   StyleSheet.create({
-    lead: { fontSize: 14, lineHeight: 20, color: colors.text },
+    intro: { fontSize: typeSize.supporting, lineHeight: 20, color: colors.muted },
+    sectionGroup: { gap: 4 },
+    section: { fontSize: 11.5, fontWeight: semibold, letterSpacing: 0.7, color: colors.muted },
+    feedback: { flexDirection: 'row', alignItems: 'center', minHeight: 24, gap: 8, marginTop: 4 },
     body: { fontSize: 13, lineHeight: 19, color: colors.text },
-    sub: { fontSize: typeSize.supporting, lineHeight: 20, color: colors.muted },
-    label: { fontSize: 15, fontWeight: semibold, color: colors.text },
+    sub: { fontSize: 12.5, lineHeight: 17.5, color: colors.muted },
+    label: { fontSize: 14.5, fontWeight: semibold, color: colors.text },
     action: { marginTop: 10, alignSelf: 'flex-start' },
-    row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 6 },
+    row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 8, minHeight: 60, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },
     rowText: { flex: 1, gap: 2 },
-    divider: { height: 1, backgroundColor: colors.line, marginVertical: 6 },
+    icon: { width: 36, height: 36, borderRadius: 10, backgroundColor: colors.surface2, alignItems: 'center', justifyContent: 'center' },
+    pressed: { opacity: 0.7 },
   });

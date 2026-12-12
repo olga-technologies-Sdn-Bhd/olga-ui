@@ -7,6 +7,7 @@ import type { CommitQuota, CommitWhen, MeetingSpot } from '../../api/types';
 import { BackHeader } from '../../components/BackHeader';
 import { Button } from '../../components/Button';
 import { Card } from '../../components/Card';
+import { ClosingOlgaMark } from '../../components/ClosingOlgaMark';
 import { Pill } from '../../components/Pill';
 import { ReportMemberLink, ReportMemberSheet } from '../../components/ReportMemberSheet';
 import { Screen } from '../../components/Screen';
@@ -92,37 +93,29 @@ export function CommitScreen({ route, navigation }: Props) {
   const noneLeft = remaining === 0;
 
   return (
-    <Screen>
+    <Screen contentStyle={sent && styles.confirmationPage}>
       <View style={styles.header}>
         <BackHeader onBack={() => navigation.goBack()} />
         <Text style={styles.eyebrow}>
           {activeEvent?.name ?? ''}
         </Text>
       </View>
-      <View>
-        <Text style={styles.h2}>Commit</Text>
-        <Text style={styles.sub}>Suggest a time and place to meet at this event.</Text>
-      </View>
-
-      {card ? (
-        <Card>
-          <MatchSummary card={card} />
-          <ReportMemberLink onPress={() => setReporting(true)} />
-        </Card>
-      ) : (
-        <Text style={styles.sub}>This person is no longer available.</Text>
-      )}
-
       {sent ? (
-        <View style={styles.consequence}>
-          <Text style={styles.h3}>Commit sent</Text>
-          <Text style={styles.consequenceText}>
-            If they accept, you’ll both see each other’s names.
-            {activeEvent ? ' Unanswered requests expire when the event ends.' : ''}
-          </Text>
+        <View style={styles.confirmation}>
+          <ClosingOlgaMark size={104} color={colors.text} dotColor={colors.accent} />
+          <Text style={styles.h2} accessibilityRole="header">Commit sent</Text>
+          <Text style={[styles.sub, styles.center]}>If they accept, you both see names and can chat.</Text>
+          {!!activeEvent && <Text style={[styles.sub, styles.center]}>Unanswered requests expire when the event ends.</Text>}
         </View>
       ) : (
         <>
+          <Text style={styles.h2} accessibilityRole="header">Commit</Text>
+          {card ? (
+            <Card>
+              <MatchSummary card={card} />
+              <ReportMemberLink onPress={() => setReporting(true)} />
+            </Card>
+          ) : <Text style={styles.sub}>This person is no longer available.</Text>}
           <Text style={styles.sectionTitle}>Where</Text>
           <View style={styles.tags}>
             {spots.map((s) => (
@@ -154,12 +147,15 @@ export function CommitScreen({ route, navigation }: Props) {
       )}
 
       {sent ? (
-        <Button label="Back to matches" variant="secondary" onPress={() => navigation.goBack()} />
+        <View style={styles.confirmationActions}>
+          <Button label="Back to matches" variant="secondary" onPress={() => navigation.goBack()} />
+          {!!card && <ReportMemberLink onPress={() => setReporting(true)} />}
+        </View>
       ) : (
         <>
-          {remaining !== undefined && <Text style={styles.sub}>{remaining} of {limit} meeting requests left</Text>}
+          {remaining !== undefined && <Text style={styles.sub}>{remaining} of {limit} Commits left</Text>}
           <Button
-            label="Send request"
+            label="Send Commit"
             variant="charcoal"
             loading={sending}
             disabled={!card || !eventId || noneLeft}
@@ -177,11 +173,14 @@ const makeStyles = (colors: ThemeColors) =>
     header: { flexDirection: 'row', alignItems: 'center', gap: 12 },
     eyebrow: { flex: 1, fontFamily: fonts.monoBold, fontSize: 11, letterSpacing: 1.5, textTransform: 'uppercase', color: colors.muted, fontWeight: semibold },
     h2: { fontFamily: fonts.headingExtraBold, fontSize: typeSize.title, fontWeight: semibold, color: colors.text },
-    h3: { fontFamily: fonts.headingBold, fontSize: typeSize.section, fontWeight: semibold, color: colors.text, marginBottom: 4 },
     sub: { fontSize: typeSize.supporting, lineHeight: 21, color: colors.muted, marginTop: 4 },
     sectionTitle: { fontFamily: fonts.bodyBold, fontSize: typeSize.body, color: colors.text, fontWeight: semibold, marginTop: 6 },
     tags: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
     consequence: { backgroundColor: colors.accentSoft, borderRadius: radius.md, padding: 14, marginTop: 6 },
+    confirmationPage: { flexGrow: 1 },
+    confirmation: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', gap: 4, paddingVertical: 24 },
+    confirmationActions: { gap: 8 },
+    center: { textAlign: 'center' },
     consequenceText: { fontSize: typeSize.supporting, lineHeight: 21, color: colors.text },
     bold: { fontWeight: semibold },
     error: { fontSize: 12, color: colors.danger, textAlign: 'center' },

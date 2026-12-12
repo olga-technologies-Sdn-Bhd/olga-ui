@@ -78,6 +78,7 @@ export type ChatStackParamList = {
 
 export type MainTabParamList = {
   HomeTab: NavigatorScreenParams<HomeStackParamList> | undefined;
+  NetworkTab: NavigatorScreenParams<HomeStackParamList> | undefined;
   GoLiveTab: NavigatorScreenParams<GoLiveStackParamList> | undefined;
   EventsTab: NavigatorScreenParams<EventsStackParamList> | undefined;
   ChatTab: NavigatorScreenParams<ChatStackParamList> | undefined;

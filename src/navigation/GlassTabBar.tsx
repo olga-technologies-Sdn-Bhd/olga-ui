@@ -1,16 +1,20 @@
 import type { BottomTabBarProps } from '@react-navigation/bottom-tabs';
-import { LucideIcon } from 'lucide-react-native';
 import { useMemo } from 'react';
+import type { ComponentType } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { TAB_BAR_HEIGHT } from '../components/Screen';
 import { ThemeColors } from '../theme/colors';
 import { useTheme } from '../theme/ThemeContext';
-import { semibold, touchTarget, typeSize } from '../theme/typography';
+import { semibold, touchTarget } from '../theme/typography';
 
-export type GlassTab = { icon: LucideIcon; label: string; strong?: boolean; dot?: boolean; accessibilityLabel?: string };
+type TabIcon = ComponentType<{ size?: number; color: string; strokeWidth?: number }>;
+
+export type GlassTab = { icon: TabIcon; label: string; strong?: boolean; primary?: boolean; dot?: boolean; accessibilityLabel?: string };
 
 type Props = BottomTabBarProps & { tabs: Record<string, GlassTab>; hidden?: boolean };
+
+const RAISED_HEIGHT = 15;
 
 export function GlassTabBar({ state, navigation, tabs, hidden }: Props) {
   const { colors } = useTheme();
@@ -20,12 +24,14 @@ export function GlassTabBar({ state, navigation, tabs, hidden }: Props) {
   if (hidden) return null;
 
   return (
-    <View style={[styles.bar, { paddingBottom: Math.max(bottom, 8), paddingLeft: left + 8, paddingRight: right + 8 }]}>
+    <View pointerEvents="box-none" style={[styles.bar, { paddingBottom: Math.max(bottom, 8), paddingLeft: left + 8, paddingRight: right + 8 }]}>
+      <View pointerEvents="none" style={styles.background} />
       {state.routes.map((route, i) => {
         const tab = tabs[route.name];
         const selected = state.index === i;
         const Icon = tab.icon;
-        const color = selected ? colors.accent : colors.muted;
+        const color = tab.primary && tab.strong ? colors.positive : selected ? colors.accent : colors.muted;
+        const iconColor = tab.primary ? (tab.strong ? colors.white : colors.onInk) : color;
 
         return (
           <Pressable
@@ -38,10 +44,10 @@ export function GlassTabBar({ state, navigation, tabs, hidden }: Props) {
               if (!selected && !event.defaultPrevented) navigation.navigate(route.name);
             }}
             onLongPress={() => navigation.emit({ type: 'tabLongPress', target: route.key })}
-            style={({ pressed }) => [styles.tab, pressed && styles.pressed]}
+            style={({ pressed }) => [styles.tab, tab.primary && styles.primaryTab, pressed && styles.pressed]}
           >
-            <View style={styles.icon}>
-              <Icon size={21} color={color} strokeWidth={selected || tab.strong ? 2.3 : 1.8} />
+            <View style={[styles.icon, tab.primary && styles.primaryIcon, tab.primary && tab.strong && styles.primaryIconLive]}>
+              <Icon size={tab.primary ? 31 : 22} color={iconColor} strokeWidth={selected || tab.strong ? 2.3 : 1.8} />
               {tab.dot && <View style={styles.dot} importantForAccessibility="no" />}
             </View>
             <Text style={[styles.label, { color }, selected && styles.labelSelected]} maxFontSizeMultiplier={1.4}>{tab.label}</Text>
@@ -60,13 +66,32 @@ const makeStyles = (colors: ThemeColors) =>
       right: 0,
       bottom: 0,
       flexDirection: 'row',
+      alignItems: 'flex-end',
+    },
+    background: {
+      position: 'absolute',
+      top: RAISED_HEIGHT,
+      left: 0,
+      right: 0,
+      bottom: 0,
       backgroundColor: colors.surface,
       borderTopWidth: StyleSheet.hairlineWidth,
       borderTopColor: colors.line,
     },
     tab: { flex: 1, minWidth: 0, minHeight: TAB_BAR_HEIGHT, alignItems: 'center', justifyContent: 'center', paddingVertical: 5, gap: 2 },
+    primaryTab: { minHeight: TAB_BAR_HEIGHT + RAISED_HEIGHT, justifyContent: 'flex-start', paddingTop: 0 },
     icon: { minWidth: touchTarget, height: 28, alignItems: 'center', justifyContent: 'center' },
-    label: { fontSize: typeSize.caption, textAlign: 'center' },
+    primaryIcon: {
+      width: 50,
+      height: 50,
+      borderRadius: 25,
+      marginBottom: 1,
+      backgroundColor: colors.ink,
+      borderWidth: 3,
+      borderColor: colors.surface,
+    },
+    primaryIconLive: { backgroundColor: colors.liveFill },
+    label: { fontSize: 11, textAlign: 'center' },
     labelSelected: { fontWeight: semibold },
     pressed: { backgroundColor: colors.surface2 },
     dot: { position: 'absolute', top: 1, right: 8, width: 8, height: 8, borderRadius: 4, backgroundColor: colors.brand },

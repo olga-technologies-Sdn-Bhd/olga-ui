@@ -148,9 +148,9 @@ export function CheckInScanScreen({ navigation, route }: Props) {
           <View style={[styles.badge, ok ? styles.badgeOk : styles.badgeBad]}>
             {ok ? <CircleCheck size={40} color={colors.positive} strokeWidth={2} /> : <CircleAlert size={40} color={colors.danger} strokeWidth={2} />}
           </View>
-          <Text style={styles.resultTitle}>{ok ? "You're checked in" : problem?.title}</Text>
+          <Text style={styles.resultTitle}>{ok ? 'Checked in' : problem?.title}</Text>
           <Text style={styles.resultText}>
-            {ok ? (event?.name ? `Your attendance at ${event.name} is confirmed.` : 'Your attendance is confirmed.') : problem?.body}
+            {ok ? [event?.venue, event?.name].filter(Boolean).join(' · ') : problem?.body}
           </Text>
         </View>
         <View style={styles.resultActions}>
@@ -213,7 +213,7 @@ export function CheckInScanScreen({ navigation, route }: Props) {
             }} />
           </>
         )}
-        {phase === 'scanning' && <Text style={styles.text}>{hint ?? 'Point your camera at the venue’s check-in QR code.'}</Text>}
+        {phase === 'scanning' && <Text style={styles.text}>{hint ?? 'Scan the Ol-ga code at the entrance.'}</Text>}
         {phase === 'checking' && (
           <View style={styles.checking}>
             <ActivityIndicator color="#FFFFFF" />

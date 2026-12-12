@@ -7,16 +7,17 @@ import { Modal, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } 
 import { ApiError } from '../../api/client';
 import { CoreEvent } from '../../api/core';
 import { Avatar } from '../../components/Avatar';
-import { SlidingUnderline } from '../../components/SlidingUnderline';
 import { Button } from '../../components/Button';
 import { DateBlock } from '../../components/DateBlock';
 import { usePullToRefresh, useTabContentBottom, useTopInset } from '../../components/Screen';
 import { useAuth } from '../../context/AuthContext';
 import { isRegistered, useEvents } from '../../context/EventsContext';
+import { checkInWindow } from '../../events/checkInCode';
 import { EventsStackParamList, MainTabParamList } from '../../navigation/types';
 import { radius, ThemeColors } from '../../theme/colors';
 import { useTheme } from '../../theme/ThemeContext';
 import { fonts, semibold, touchTarget, typeSize } from '../../theme/typography';
+import { usePollWhileFocused } from '../../utils/usePollWhileFocused';
 
 type Props = CompositeScreenProps<
   NativeStackScreenProps<EventsStackParamList, 'Events'>,
@@ -31,10 +32,8 @@ export function isEventLive(event: CoreEvent, now = Date.now()) {
   return new Date(event.starts_at).getTime() <= now && now < new Date(event.ends_at).getTime();
 }
 
-// Upcoming (Registered, then Open for registration) and Past, as flat rows.
-// The location filter lists the venues of the published events. Built to take
-// other room types (venues) in Phase 2: a row only needs a name, times and a
-// venue.
+// Show the member's current or next reservation first, followed by the
+// registered and open event lists.
 export function EventsScreen({ navigation }: Props) {
   const { colors } = useTheme();
   const paddingBottom = useTabContentBottom();
@@ -76,7 +75,9 @@ export function EventsScreen({ navigation }: Props) {
     }
   }
 
-  const now = Date.now();
+  const [now, setNow] = useState(Date.now);
+  // Keep local time labels and the check-in action current while Events is open.
+  usePollWhileFocused(() => setNow(Date.now()), 15_000);
   const all = events ?? [];
   const locations = [...new Set(all.map((e) => e.venue?.trim()).filter((v): v is string => Boolean(v)))].sort();
   // A venue can disappear from the list (event unpublished): fall back to all.
@@ -87,6 +88,17 @@ export function EventsScreen({ navigation }: Props) {
   const past = list.filter((e) => new Date(e.ends_at).getTime() <= now).reverse();
   const registered = upcoming.filter(isRegistered);
   const open = upcoming.filter((e) => !isRegistered(e));
+  const featured = registered.find(event => isEventLive(event, now)) ?? registered[0];
+  const featuredStart = featured ? new Date(featured.starts_at) : null;
+  const minutesToStart = featuredStart ? Math.ceil((featuredStart.getTime() - now) / 60000) : 0;
+  const startsToday = featuredStart?.toDateString() === new Date(now).toDateString();
+  const featuredLabel = featured && isEventLive(featured, now) ? 'HAPPENING NOW'
+    : startsToday && minutesToStart > 0 && minutesToStart <= 60 ? `TODAY · STARTS IN ${minutesToStart} MIN`
+    : startsToday ? 'TODAY' : 'YOUR NEXT EVENT';
+  const otherRegistered = registered.filter(event => event.event_id !== featured?.event_id);
+  const canScan = (event: CoreEvent, at: number) => event.registration_status !== 'CHECKED_IN'
+    && checkInWindow(event.starts_at, event.ends_at, at) === 'open';
+  const canScanFeatured = Boolean(featured && canScan(featured, now));
 
   function renderEvent(event: CoreEvent) {
     const mine = isRegistered(event);
@@ -105,6 +117,7 @@ export function EventsScreen({ navigation }: Props) {
         accessibilityRole="button"
         accessibilityLabel={event.name}
       >
+        <DateBlock iso={event.starts_at} />
         <View style={styles.flex}>
           <Text style={styles.h3} numberOfLines={2}>
             {event.name}
@@ -132,8 +145,6 @@ export function EventsScreen({ navigation }: Props) {
             />
           )}
         </View>
-        {/* The date sits on the right; the whole row opens the event. */}
-        <DateBlock iso={event.starts_at} outlined />
       </Pressable>
     );
   }
@@ -170,16 +181,15 @@ export function EventsScreen({ navigation }: Props) {
             return (
               <Pressable
                 key={key}
-                style={styles.tab}
+                style={[styles.tab, active && styles.tabActive]}
                 onPress={() => setTab(key)}
                 accessibilityRole="tab"
                 accessibilityState={{ selected: active }}
               >
-                <Text style={[styles.tabText, active && styles.tabTextActive]}>{key === 'upcoming' ? 'Upcoming' : 'Past'}</Text>
+                <Text style={[styles.tabText, active && styles.tabTextActive]}>{key === 'upcoming' ? 'For you' : 'Past'}</Text>
               </Pressable>
             );
           })}
-          <SlidingUnderline count={2} index={tab === 'upcoming' ? 0 : 1} lineWidth={76} color={colors.selected} />
         </View>
       </View>
 
@@ -198,10 +208,38 @@ export function EventsScreen({ navigation }: Props) {
 
         {events !== null && tab === 'upcoming' && (
           <>
-            {registered.length > 0 && (
+            {featured && (
+              <View style={styles.featureSection}>
+                <Text style={styles.featureLabel}>{featuredLabel}</Text>
+                <View style={styles.featureCard}>
+                  <Pressable accessibilityRole="button" onPress={() => navigation.navigate('EventDetail', { eventId: featured.event_id })}>
+                    <Text style={styles.featureTitle}>{featured.name}</Text>
+                    <Text style={styles.featureMeta}>
+                      {[featured.venue, new Date(featured.starts_at).toLocaleString(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' }), featured.registration_status === 'CHECKED_IN' ? 'Checked in' : 'Seat reserved'].filter(Boolean).join(' · ')}
+                    </Text>
+                    {typeof featured.attendee_count === 'number' && (
+                      <Text style={styles.featureMeta}>{featured.attendee_count.toLocaleString()} attending</Text>
+                    )}
+                    {isEventLive(featured, now) && typeof featured.live_count === 'number' && featured.live_count > 0 && (
+                      <Text style={styles.featureLive}>● {featured.live_count.toLocaleString()} live</Text>
+                    )}
+                  </Pressable>
+                  <Pressable
+                    accessibilityRole="button"
+                    style={({ pressed }) => [styles.featureButton, pressed && styles.featurePressed]}
+                    onPress={() => canScan(featured, Date.now())
+                      ? navigation.navigate('CheckInScan', { eventId: featured.event_id })
+                      : navigation.navigate('EventDetail', { eventId: featured.event_id })}
+                  >
+                    <Text style={styles.featureButtonText}>{canScanFeatured ? 'Check in at the door' : 'View event'}</Text>
+                  </Pressable>
+                </View>
+              </View>
+            )}
+            {otherRegistered.length > 0 && (
               <>
                 <Text style={styles.section}>Registered</Text>
-                {registered.map(renderEvent)}
+                {otherRegistered.map(renderEvent)}
               </>
             )}
             <Text style={styles.section}>Open for registration</Text>
@@ -257,7 +295,7 @@ const makeStyles = (colors: ThemeColors) =>
   StyleSheet.create({
     flex: { flex: 1 },
     container: { flex: 1, backgroundColor: colors.surface },
-    top: { borderBottomWidth: 1, borderBottomColor: colors.line },
+    top: { marginBottom: 8 },
     header: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 20 },
     title: { flex: 1, fontFamily: fonts.bodyBold, fontSize: typeSize.title, fontWeight: semibold, color: colors.text },
     locationButton: {
@@ -272,20 +310,32 @@ const makeStyles = (colors: ThemeColors) =>
       borderColor: colors.outline,
     },
     locationText: { flexShrink: 1, fontFamily: fonts.bodyBold, fontSize: 13, fontWeight: semibold, color: colors.text },
-    tabs: { flexDirection: 'row', marginTop: 10 },
-    tab: { flex: 1, alignItems: 'center', paddingTop: 10, minHeight: touchTarget },
-    tabText: { fontSize: 14, color: colors.muted, paddingBottom: 10 },
-    tabTextActive: { fontFamily: fonts.bodyBold, fontWeight: semibold, color: colors.text },
+    tabs: { flexDirection: 'row', gap: 8, marginTop: 10, marginHorizontal: 20 },
+    tab: { alignItems: 'center', justifyContent: 'center', paddingHorizontal: 15, minHeight: touchTarget, borderRadius: 999, borderWidth: 1, borderColor: colors.outline },
+    tabActive: { backgroundColor: colors.ink, borderColor: colors.ink },
+    tabText: { fontSize: 13, color: colors.text, fontWeight: semibold },
+    tabTextActive: { color: colors.onInk },
+    featureSection: { marginHorizontal: 20, marginTop: 8, gap: 8 },
+    featureLabel: { color: colors.accent, fontSize: 11.5, fontWeight: semibold, letterSpacing: 0.5 },
+    featureCard: { backgroundColor: colors.ink, borderRadius: radius.lg, padding: 18, gap: 14 },
+    featureTitle: { color: colors.onInk, fontSize: 20, fontWeight: semibold },
+    featureMeta: { color: colors.onInk, opacity: 0.8, fontSize: 13, marginTop: 6 },
+    featureLive: { color: colors.onInk, fontSize: 13, fontWeight: semibold, marginTop: 6 },
+    featureButton: { backgroundColor: colors.selected, alignItems: 'center', justifyContent: 'center', minHeight: 52, borderRadius: radius.md, paddingHorizontal: 12 },
+    featureButtonText: { color: colors.onSelected, fontSize: 15, fontWeight: semibold, textAlign: 'center' },
+    featurePressed: { opacity: 0.85 },
     section: { fontFamily: fonts.bodyBold, fontSize: typeSize.section, fontWeight: semibold, color: colors.text, paddingHorizontal: 20, marginTop: 16 },
-    // Rows run edge to edge, split by hairlines.
     row: {
       flexDirection: 'row',
       alignItems: 'center',
       gap: 12,
-      paddingHorizontal: 20,
+      marginHorizontal: 20,
+      marginTop: 8,
+      paddingHorizontal: 12,
       paddingVertical: 12,
-      borderBottomWidth: 1,
-      borderBottomColor: colors.line,
+      borderWidth: 1,
+      borderColor: colors.line,
+      borderRadius: radius.lg,
     },
     register: { alignSelf: 'flex-start', marginTop: 8 },
     h3: { fontFamily: fonts.bodyBold, fontSize: 15, lineHeight: 20, fontWeight: semibold, color: colors.text },

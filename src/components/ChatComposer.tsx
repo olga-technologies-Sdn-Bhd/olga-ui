@@ -29,7 +29,7 @@ type Props = {
 // How far left a held mic slides before letting go cancels the note.
 const CANCEL_SLIDE = 90;
 
-// Matches the prototype's `.chat-composer` pill input + send button.
+// A single composer frame groups the existing attachment, input and send controls.
 export function ChatComposer({
   placeholder,
   inputLabel,
@@ -52,7 +52,7 @@ export function ChatComposer({
   const styles = useMemo(
     () =>
       StyleSheet.create({
-        wrap: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+        wrap: { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 48, paddingHorizontal: 3, borderWidth: 1, borderColor: colors.line, borderRadius: 14, backgroundColor: colors.surface },
         form: { gap: 12 },
         formLabel: { fontSize: typeSize.supporting, color: colors.text, fontWeight: '600' },
         formInput: { flex: 0, minHeight: touchTarget, borderRadius: 12 },
@@ -68,12 +68,13 @@ export function ChatComposer({
           fontSize: typeSize.body,
           color: colors.text,
         },
+        embeddedInput: { minHeight: touchTarget, borderWidth: 0, paddingVertical: 8, paddingHorizontal: 8, backgroundColor: 'transparent' },
         // A soft, deliberate near-black rather than the brand accent — a
         // distinct "send" affordance, not another brand-colored button.
         send: {
           width: touchTarget,
           height: touchTarget,
-          borderRadius: touchTarget / 2,
+          borderRadius: 12,
           backgroundColor: colors.ink,
           alignItems: 'center',
           justifyContent: 'center',
@@ -149,7 +150,7 @@ export function ChatComposer({
           keyboardType={keyboardType}
           autoCapitalize={keyboardType === 'email-address' ? 'none' : 'sentences'}
           autoCorrect={keyboardType !== 'email-address'}
-          style={[styles.input, submitLabel && styles.formInput]}
+          style={[styles.input, submitLabel ? styles.formInput : styles.embeddedInput]}
           onSubmitEditing={handleSend}
           returnKeyType={submitLabel ? 'go' : 'send'}
           editable={!disabled}

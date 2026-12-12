@@ -16,8 +16,8 @@ import { CommitsPanel } from './CommitsPanel';
 type Props = NativeStackScreenProps<ChatStackParamList, 'ChatHome'>;
 
 const TABS: { key: ChatTabKey; label: string }[] = [
-  { key: 'chats', label: 'Chats' },
-  { key: 'commits', label: 'Commits' },
+  { key: 'chats', label: 'Messages' },
+  { key: 'commits', label: 'Requests' },
 ];
 
 // The Chat tab: Commits (requests to meet) and Chats (connected members).
@@ -33,8 +33,10 @@ export function ChatScreen({ navigation, route }: Props) {
   // Opened with a tab (e.g. from a notification): show it.
   const asked = route.params?.tab;
   useEffect(() => {
-    if (asked) setTab(asked);
-  }, [asked]);
+    if (!asked) return;
+    setTab(asked);
+    navigation.setParams({ tab: undefined });
+  }, [asked, navigation]);
 
   return (
     <View style={styles.container}>
@@ -60,7 +62,7 @@ export function ChatScreen({ navigation, route }: Props) {
                 style={styles.tab}
                 onPress={() => setTab(key)}
                 accessibilityRole="tab"
-                accessibilityLabel={inviteCount ? `Commits, ${inviteCount} ${inviteCount === 1 ? 'invitation' : 'invitations'}` : label}
+                accessibilityLabel={inviteCount ? `Requests, ${inviteCount} ${inviteCount === 1 ? 'invitation' : 'invitations'}` : label}
                 accessibilityState={{ selected: active }}
               >
                 <Text style={[styles.tabText, active && styles.tabTextActive]}>{label}{inviteCount ? ` · ${inviteCount}` : ''}</Text>

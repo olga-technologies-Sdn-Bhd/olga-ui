@@ -1,9 +1,11 @@
 import { CircleAlert, MailX, Phone, UserRound } from 'lucide-react-native';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Linking, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Button } from '../../components/Button';
 import { ChatComposer } from '../../components/ChatComposer';
 import { OtpEntry, OtpFeedback } from '../../components/OtpEntry';
+import { OlgaMark } from '../../components/OlgaMark';
 import { Screen } from '../../components/Screen';
 import { SocialSignInButton } from '../../components/SocialSignInButton';
 import { warmUpApis } from '../../api/warmup';
@@ -27,6 +29,7 @@ type Step = 'email' | 'verifying' | 'otp' | 'name' | 'mobile' | 'phone' | 'sendi
 //   phone:  mobile -> text code -> (name) -> in
 export function SignUpScreen() {
   const { colors } = useTheme();
+  const { bottom } = useSafeAreaInsets();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const {
     login,
@@ -307,33 +310,42 @@ export function SignUpScreen() {
     }
   }
 
-  const stepCopy: Record<Step, { title: string; body: string }> = {
-    email: { title: 'Welcome to Ol-ga', body: 'Enter your email to sign in or create an account.' },
-    verifying: {
-      title: 'Signing you in',
-      body: slowVerify ? 'This is taking longer than usual. Keep this screen open.' : 'We’re checking your sign-in method.',
-    },
-    otp: { title: 'Check your email', body: email ? `Enter the verification code we sent to ${email}.` : 'Enter the verification code we sent.' },
-    phone: { title: 'Use your mobile number', body: 'Include the country code. We’ll text you a verification code.' },
-    name: { title: 'Set up your profile', body: 'Enter the name you use professionally.' },
-    mobile: { title: 'Verify your mobile number', body: 'Include the country code. We’ll text you a verification code.' },
-    sendingCode: { title: 'Sending your code', body: 'Keep this screen open while we send the code.' },
-    phoneOtp: { title: 'Check your messages', body: `Enter the ${PHONE_CODE_LENGTH}-digit code we sent to ${phoneShown}.` },
-    registering: { title: 'Setting up your profile', body: 'Your profile will open when it’s ready.' },
+  const settingUp = step === 'name' || step === 'mobile' || step === 'registering'
+    || (!viaPhone && (step === 'sendingCode' || step === 'phoneOtp'));
+  const activeStage = settingUp ? 3 : step === 'otp' || step === 'sendingCode' || step === 'phoneOtp' ? 2 : 1;
+  const stepCopy: Record<Step, string> = {
+    email: 'Hi, I’m Ol-ga. What’s your work email?',
+    verifying: slowVerify ? 'This is taking a little longer. Keep this screen open.' : 'I’m signing you in…',
+    otp: email ? `I sent a ${codeLength}-digit code to ${email}. Enter it below.` : `Enter the ${codeLength}-digit code I sent you.`,
+    phone: 'What’s your mobile number? Include the country code and I’ll text you a code.',
+    name: 'What’s the full name you use professionally?',
+    mobile: `Nice to meet you, ${name.trim().split(/\s+/)[0] || 'there'}. What’s your mobile number? Include the country code.`,
+    sendingCode: 'I’m sending your code…',
+    phoneOtp: `I sent a ${PHONE_CODE_LENGTH}-digit code to ${phoneShown}. Enter it below.`,
+    registering: 'I’m setting up your account…',
   };
-  const { title, body } = stepCopy[step];
 
   return (
-    // No tab bar before sign-in: no room reserved for it under the input.
-    <Screen contentStyle={styles.noTabBar}>
-      <View style={styles.topline}>
-        <Text style={styles.logo}>Ol-ga</Text>
-        <Text style={styles.eyebrow}>Professional networking</Text>
+    <Screen contentStyle={[styles.page, { paddingBottom: Math.max(bottom, 14) + 10 }]}>
+      <View style={styles.header}>
+        <View style={styles.topline}>
+          <View style={styles.mark}>
+            <OlgaMark size={27} color={colors.onInk} />
+          </View>
+          <View style={styles.headerText}>
+            <Text style={styles.logo} accessibilityRole="header">Ol-ga</Text>
+            <Text style={styles.stage}>{settingUp ? 'Setting up your account' : 'Sign in or create an account'}</Text>
+          </View>
+        </View>
+        <View style={styles.progress} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+          {[1, 2, 3].map(stage => <View key={stage} style={[styles.segment, stage <= activeStage && styles.segmentActive]} />)}
+        </View>
       </View>
 
-      <View style={styles.intro}>
-        <Text style={styles.h1} accessibilityRole="header">{title}</Text>
-        <Text style={styles.sub} accessibilityLiveRegion="polite">{body}</Text>
+      <View style={styles.conversation}>
+        <View style={styles.bubble}>
+          <Text style={styles.prompt} accessibilityLiveRegion="polite">{stepCopy[step]}</Text>
+        </View>
         {notice !== null && step === 'email' && (
           <Text style={styles.notice} accessibilityLiveRegion="polite">{notice}</Text>
         )}
@@ -341,12 +353,8 @@ export function SignUpScreen() {
 
       {step === 'email' && (
         <>
-          <ChatComposer placeholder="you@example.com" submitLabel="Send code" inputLabel="Email address" keyboardType="email-address" onSubmit={handleEmailSubmit} />
-          <View style={styles.dividerRow}>
-            <View style={styles.dividerLine} />
-            <Text style={styles.dividerText}>or</Text>
-            <View style={styles.dividerLine} />
-          </View>
+          <ChatComposer placeholder="you@example.com" submitLabel="Send code" inputLabel="Work email" keyboardType="email-address" onSubmit={handleEmailSubmit} />
+          <View style={styles.divider} />
           <SocialSignInButton provider="google" onPress={() => handleProvider('google')} />
           <SocialSignInButton provider="apple" onPress={() => handleProvider('apple')} />
           <Button label="Use mobile number" variant="ghost" onPress={handleUsePhone} />
@@ -393,7 +401,7 @@ export function SignUpScreen() {
           busyLabel="Checking your code…"
         />
       )}
-      {step === 'name' && <ChatComposer placeholder="Your name" submitLabel="Continue" inputLabel="Your name" onSubmit={handleNameSubmit} />}
+      {step === 'name' && <ChatComposer placeholder="Your name" submitLabel="Continue" inputLabel="Full name" onSubmit={handleNameSubmit} />}
       {step === 'mobile' && <ChatComposer placeholder="+60 12 345 6789" submitLabel="Send code" inputLabel="Mobile number" keyboardType="phone-pad" onSubmit={handlePhoneSubmit} />}
     </Screen>
   );
@@ -401,24 +409,21 @@ export function SignUpScreen() {
 
 const makeStyles = (colors: ThemeColors) =>
   StyleSheet.create({
-    noTabBar: { paddingBottom: 24 },
-    topline: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-    logo: { fontFamily: fonts.headingExtraBold, fontWeight: semibold, letterSpacing: 3, fontSize: 13, color: colors.text },
-    eyebrow: {
-      fontFamily: fonts.monoBold,
-      fontSize: 11,
-      letterSpacing: 1.5,
-      textTransform: 'uppercase',
-      color: colors.muted,
-      fontWeight: semibold,
-    },
-    h1: { fontFamily: fonts.headingExtraBold, fontSize: typeSize.title, fontWeight: semibold, color: colors.text, marginTop: 8 },
-    sub: { fontSize: typeSize.body, lineHeight: 24, color: colors.muted },
-    intro: { gap: 8, marginTop: 12 },
+    page: { flexGrow: 1, gap: 10 },
+    header: { gap: 10, paddingBottom: 10, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },
+    topline: { flexDirection: 'row', gap: 10, alignItems: 'center' },
+    mark: { width: 39, height: 39, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.ink },
+    headerText: { flex: 1, gap: 2 },
+    logo: { fontFamily: fonts.headingExtraBold, fontWeight: semibold, fontSize: 16, color: colors.text },
+    stage: { fontSize: typeSize.caption, color: colors.muted },
+    progress: { flexDirection: 'row', gap: 4 },
+    segment: { flex: 1, height: 3, borderRadius: 2, backgroundColor: colors.progressTrack },
+    segmentActive: { backgroundColor: colors.accent },
+    conversation: { marginTop: 'auto', paddingTop: 18, gap: 8 },
+    bubble: { alignSelf: 'flex-start', maxWidth: '90%', paddingHorizontal: 13, paddingVertical: 11, backgroundColor: colors.surface2, borderRadius: 16, borderTopLeftRadius: 4 },
+    prompt: { fontSize: typeSize.body, lineHeight: 20, color: colors.text },
     notice: { color: colors.text, backgroundColor: colors.surface2, padding: 12, borderRadius: 12, fontSize: typeSize.supporting },
-    dividerRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 4 },
-    dividerLine: { flex: 1, height: 1, backgroundColor: colors.line },
-    dividerText: { fontSize: 12, color: colors.muted },
+    divider: { height: StyleSheet.hairlineWidth, backgroundColor: colors.line, marginVertical: 2 },
     legal: { fontSize: 12, lineHeight: 18, color: colors.muted, textAlign: 'center', marginTop: 4 },
     legalLink: { color: colors.text, fontWeight: semibold, textDecorationLine: 'underline' },
   });

@@ -1,5 +1,6 @@
 import { useIsFocused } from '@react-navigation/native';
-import { Radio } from 'lucide-react-native';
+import { ClosingOlgaMark } from './ClosingOlgaMark';
+import { GoLiveMark } from './GoLiveMark';
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AccessibilityInfo,
@@ -647,9 +648,8 @@ export const GoLiveRadar = memo(function GoLiveRadar({ phase, people, disabled, 
                   accessibilityHint={phase === 'idle' ? 'Opens a confirmation before you become visible' : undefined}
                   style={styles.button}
                 >
-                  {/* The sunrise: the theme's own gradient (coral into pink on Sunrise). */}
                   <LinearGradient
-                    colors={[colors.liveFrom, colors.liveTo]}
+                    colors={live ? [colors.liveFrom, colors.liveTo] : [colors.ink, colors.ink]}
                     start={{ x: 0.15, y: 0 }}
                     end={{ x: 0.85, y: 1 }}
                     style={styles.buttonFill}
@@ -668,15 +668,15 @@ export const GoLiveRadar = memo(function GoLiveRadar({ phase, people, disabled, 
                   />
                   {live ? (
                     <>
-                      <Radio size={24} color={colors.onLive} strokeWidth={1.8} />
+                      <ClosingOlgaMark size={24} color={colors.onLive} />
                       <Text style={[styles.label, styles.labelLive]}>YOU'RE LIVE</Text>
                       {caption && <SwapText text={caption} style={styles.caption} />}
                     </>
                   ) : (
                     <>
-                      <Radio size={26} color={colors.onLive} strokeWidth={1.8} />
-                      <Text style={styles.label}>GO LIVE</Text>
-                      <Text style={styles.caption}>TAP OR HOLD</Text>
+                      <GoLiveMark size={26} color={colors.onInk} />
+                      <Text style={[styles.label, { color: colors.onInk }]}>GO LIVE</Text>
+                      <Text style={[styles.caption, { color: colors.onInk }]}>TAP OR HOLD</Text>
                     </>
                   )}
                 </Pressable>

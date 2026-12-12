@@ -21,7 +21,7 @@ export function updatedOn(iso: string | null | undefined): string {
 
 // One person in an SCI list: who they are, where the relationship stands,
 // and their score as a small dial in their band's colour.
-export function SciPersonRow({ c, muted, onPress }: { c: SciContact; muted?: boolean; onPress: (c: SciContact) => void }) {
+export function SciPersonRow({ c, muted, compact, onPress }: { c: SciContact; muted?: boolean; compact?: boolean; onPress: (c: SciContact) => void }) {
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const score = displayScore(c.score);
@@ -50,13 +50,18 @@ export function SciPersonRow({ c, muted, onPress }: { c: SciContact; muted?: boo
           {when ? ` · ${when}` : ''}
         </Text>
       </View>
-      <SciScoreDial score={score} band={c.band} estimated={c.is_estimated} size={36} />
+      {compact ? (
+        <View style={styles.compactScore}>
+          <Text style={styles.name}>{score === null ? '–' : `${score}%`}</Text>
+          {!!(b || life) && <Text style={styles.sub}>{c.is_estimated ? 'Estimated' : b || life}</Text>}
+        </View>
+      ) : <SciScoreDial score={score} band={c.band} estimated={c.is_estimated} size={36} />}
     </PressScale>
   );
 }
 
 // A list of rows with hairlines between them.
-export function SciPeopleList({ people, muted, onPress }: { people: SciContact[]; muted?: boolean; onPress: (c: SciContact) => void }) {
+export function SciPeopleList({ people, muted, compact, onPress }: { people: SciContact[]; muted?: boolean; compact?: boolean; onPress: (c: SciContact) => void }) {
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   return (
@@ -64,7 +69,7 @@ export function SciPeopleList({ people, muted, onPress }: { people: SciContact[]
       {people.map((c, i) => (
         <View key={c.link_id}>
           {i > 0 && <View style={styles.rule} />}
-          <SciPersonRow c={c} muted={muted} onPress={onPress} />
+          <SciPersonRow c={c} muted={muted} compact={compact} onPress={onPress} />
         </View>
       ))}
     </>
@@ -175,6 +180,7 @@ export function SciPersonSheet({
 const makeStyles = (colors: ThemeColors) =>
   StyleSheet.create({
     row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 8, minHeight: 54 },
+    compactScore: { alignItems: 'flex-end' },
     text: { flex: 1, gap: 2 },
     name: { fontSize: 14, fontWeight: semibold, color: colors.text },
     muted: { color: colors.muted },

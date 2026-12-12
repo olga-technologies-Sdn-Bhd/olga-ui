@@ -8,27 +8,33 @@ type Props = {
   onToggle: () => void;
   // What the switch controls, for screen readers.
   label?: string;
+  disabled?: boolean;
+  busy?: boolean;
 };
 
 // Matches the prototype's `.switch` / `.switch.on` toggle.
-export function ToggleSwitch({ on, onToggle, label }: Props) {
+export function ToggleSwitch({ on, onToggle, label, disabled, busy }: Props) {
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   return (
     <Pressable
       onPress={onToggle}
-      hitSlop={10}
+      disabled={disabled}
       accessibilityRole="switch"
       accessibilityLabel={label}
-      accessibilityState={{ checked: on }}
-      style={[styles.track, on && styles.trackOn]}
+      accessibilityState={{ checked: on, disabled, busy }}
+      style={[styles.target, disabled && styles.disabled]}
     >
-      <View style={[styles.knob, on && styles.knobOn]} />
+      <View style={[styles.track, on && styles.trackOn]}>
+        <View style={[styles.knob, on && styles.knobOn]} />
+      </View>
     </Pressable>
   );
 }
 
 const makeStyles = (colors: ThemeColors) => StyleSheet.create({
+  target: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
+  disabled: { opacity: 0.65 },
   track: {
     width: 44,
     height: 26,

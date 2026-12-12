@@ -367,9 +367,8 @@ export function GoLiveScreen({ navigation }: Props) {
   if (!room) {
     return (
       <Screen renderHeader={top(plainTitle)}>
-        <Text style={styles.h2}>Find an event</Text>
+        <Text style={styles.h2}>Go Live works where members meet</Text>
         <GoLiveDisc locked label="GO LIVE" caption="REGISTER FIRST" fill={disc.fill} textColor={disc.text} />
-        <Text style={styles.lead}>Nobody can see you.</Text>
         <Card>
           <Text style={styles.sub}>Register for an event to use Go Live there.</Text>
           <Button label="Find an event" variant="secondary" small style={styles.cardButton} onPress={() => navigation.getParent()?.navigate('EventsTab', { screen: 'Events' })} />
@@ -489,7 +488,7 @@ export function GoLiveScreen({ navigation }: Props) {
             ))}
           </View>
           <View style={styles.flex}>
-            <Text style={styles.h3}>Matches found</Text>
+            <Text style={styles.h3}>Who fits you here</Text>
             <Text style={styles.sub}>
               {Math.max(1, counted)} {counted <= 1 ? 'match' : 'matches'}
             </Text>

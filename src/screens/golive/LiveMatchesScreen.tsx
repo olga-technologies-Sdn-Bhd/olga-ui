@@ -46,7 +46,7 @@ export function MatchSummary({ card, percent }: { card: MatchCard; percent?: str
         </View>
         <Pill label={percent ?? `${Math.round(match.score * 100)}%`} tone="positive" />
       </View>
-      {!!reason && <Text style={styles.reason}><Text style={styles.h3}>Why this match? </Text>{reason}</Text>}
+      {!!reason && <Text style={styles.reason}><Text style={styles.h3}>Why you fit: </Text>{reason}</Text>}
     </>
   );
 }
@@ -95,7 +95,8 @@ export function LiveMatchesScreen({ navigation }: Props) {
       />
       <View>
         <Text style={styles.eyebrow}>{activeEvent?.name ?? 'Event'}</Text>
-        <Text style={styles.h2}>Matches</Text>
+        <Text style={styles.h2}>Who fits you here</Text>
+        <Text style={styles.sub}>Names after both accept.</Text>
       </View>
 
       {matches === null && !error && <Text style={styles.sub}>Finding people worth meeting…</Text>}
