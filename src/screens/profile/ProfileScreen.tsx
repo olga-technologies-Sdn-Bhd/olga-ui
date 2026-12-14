@@ -1,7 +1,7 @@
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useEffect, useMemo, useState } from 'react';
 import { Ban, BriefcaseBusiness, Camera, ChevronRight, Eye, FileText, Hash, LogOut, LucideIcon, Mail, Phone, Search, Server, ShieldCheck } from 'lucide-react-native';
-import { Linking, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { coreApi } from '../../api/core';
 import { Avatar } from '../../components/Avatar';
 import { BackHeader } from '../../components/BackHeader';
@@ -19,6 +19,7 @@ import { ThemeColors } from '../../theme/colors';
 import { useTheme } from '../../theme/ThemeContext';
 import { fonts, semibold, typeSize } from '../../theme/typography';
 import { showDialog } from '../../components/DialogHost';
+import { openLink } from '../../errors/openLink';
 
 type Props = NativeStackScreenProps<HomeStackParamList, 'Profile'>;
 
@@ -235,7 +236,7 @@ export function ProfileScreen({ navigation }: Props) {
           <View key={link.url}>
             {i > 0 && <View style={styles.divider} />}
             <Pressable
-              onPress={() => Linking.openURL(link.url)}
+              onPress={() => openLink(link.url)}
               accessibilityRole="link"
               style={({ pressed }) => [styles.row, pressed && styles.pressed]}
             >

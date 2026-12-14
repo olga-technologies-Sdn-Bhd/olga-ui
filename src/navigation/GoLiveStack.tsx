@@ -1,4 +1,5 @@
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
+import { screenErrorLayout } from '../errors/ErrorBoundary';
 import { AnywhereMatchesScreen } from '../screens/golive/AnywhereMatchesScreen';
 import { CommitScreen } from '../screens/golive/CommitScreen';
 import { EmptyRoomScreen } from '../screens/golive/EmptyRoomScreen';
@@ -15,7 +16,7 @@ const Stack = createNativeStackNavigator<GoLiveStackParamList>();
 
 export function GoLiveStack() {
   return (
-    <Stack.Navigator screenOptions={STACK_OPTIONS}>
+    <Stack.Navigator screenOptions={STACK_OPTIONS} screenLayout={screenErrorLayout}>
       <Stack.Screen name="GoLive" component={GoLiveScreen} />
       <Stack.Screen name="Filters" component={FiltersScreen} />
       <Stack.Screen name="LiveMatches" component={LiveMatchesScreen} />

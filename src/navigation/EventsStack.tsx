@@ -1,4 +1,5 @@
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
+import { screenErrorLayout } from '../errors/ErrorBoundary';
 import { EventDetailScreen } from '../screens/events/EventDetailScreen';
 import { EventsScreen } from '../screens/events/EventsScreen';
 import { CheckInScanScreen } from '../screens/events/CheckInScanScreen';
@@ -10,7 +11,7 @@ const Stack = createNativeStackNavigator<EventsStackParamList>();
 
 export function EventsStack() {
   return (
-    <Stack.Navigator screenOptions={STACK_OPTIONS}>
+    <Stack.Navigator screenOptions={STACK_OPTIONS} screenLayout={screenErrorLayout}>
       <Stack.Screen name="Events" component={EventsScreen} />
       <Stack.Screen name="EventDetail" component={EventDetailScreen} />
       <Stack.Screen name="WhosGoing" component={WhosGoingScreen} />
