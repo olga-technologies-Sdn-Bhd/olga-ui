@@ -63,7 +63,8 @@ async function clearSession() {
 // Used to skip the "Sign-in failed" alert when the user just backed out.
 export function isUserCancelledLogin(error: unknown): boolean {
   const message = error instanceof Error ? error.message.toLowerCase() : '';
-  return message.includes('cancel') || message.includes('dismiss');
+  // iOS reports closing the page only as AppAuth's general error -3.
+  return message.includes('cancel') || message.includes('dismiss') || message.includes('org.openid.appauth.general error -3.');
 }
 
 // Hermes (RN 0.74+) provides atob at runtime; RN's TS lib just doesn't declare it.
