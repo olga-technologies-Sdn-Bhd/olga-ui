@@ -10,7 +10,7 @@ import { Avatar } from '../../components/Avatar';
 import { Button } from '../../components/Button';
 import { Card } from '../../components/Card';
 import { Pill } from '../../components/Pill';
-import { Screen } from '../../components/Screen';
+import { Screen, useTopInset } from '../../components/Screen';
 import { Reveal, RevealProvider } from '../../components/sci/Reveal';
 import { SciBandBar } from '../../components/sci/SciBandBar';
 import { SciHeroRing } from '../../components/sci/SciHeroRing';
@@ -55,6 +55,7 @@ export function SciScreen({ navigation, route }: Props) {
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const reduceMotion = useReduceMotion();
+  const topInset = useTopInset();
   const [focusKey, setFocusKey] = useState(0);
   const { business } = useBusiness(focusKey);
   const { inviteState, invite: quickInvite, canShareAgain, shareAgain } = useQuickInvite(business?.venture_id ?? route.params?.ventureId);
@@ -171,17 +172,15 @@ export function SciScreen({ navigation, route }: Props) {
   return (
     <Screen
       onRefresh={loadAll}
+      // As the tab's first page there is no back button, so the title shares the
+      // bar's row and sits level with the other tabs' titles.
+      contentStyle={isTabRoot ? { paddingTop: 12 + topInset } : undefined}
       renderHeader={(y) => <TopBar scrollY={y} onReady={setScrollY} onBack={() => navigation.goBack()} showBack={!isTabRoot} total={total} styles={styles} colors={colors} />}
     >
       <RevealProvider scrollY={scrollY}>
-        <Animated.View style={[styles.titleBlock, titleFade]}>
+        <Animated.View style={[styles.titleBlock, isTabRoot && styles.tabTitle, titleFade]}>
           <Text style={styles.heading}>{isTabRoot ? 'Network' : 'Your network'}</Text>
-          {isTabRoot && sciCount !== null ? (
-            <View style={styles.networkCount}>
-              <Text style={styles.networkNumber}>{formatCount(sciCount)}</Text>
-              <Text style={styles.lead}>{goal ? `of ${formatCount(goal.value)} in your SCI` : 'in your SCI'}</Text>
-            </View>
-          ) : <Text style={styles.lead}>See how your connections match what you’re looking for.</Text>}
+          {!isTabRoot && <Text style={styles.lead}>See how your connections match what you’re looking for.</Text>}
         </Animated.View>
 
         {isTabRoot && top.length > 0 && <SciPeopleList people={top} onPress={setPerson} compact />}
@@ -510,8 +509,7 @@ const makeStyles = (colors: ThemeColors) =>
     titleBlock: { gap: 2, marginTop: -4 },
     heading: { fontFamily: fonts.headingBold, fontSize: typeSize.title, fontWeight: semibold, color: colors.text, letterSpacing: -0.3 },
     lead: { fontSize: 13, lineHeight: 18, color: colors.muted },
-    networkCount: { flexDirection: 'row', alignItems: 'baseline', flexWrap: 'wrap', gap: 8 },
-    networkNumber: { fontSize: 30, fontWeight: semibold, color: colors.text },
+    tabTitle: { minHeight: 40, justifyContent: 'center', marginTop: 0 },
     link: { fontSize: 13, fontWeight: semibold, color: colors.accent },
     textLink: { alignSelf: 'center', paddingVertical: 8 },
     section: { fontSize: 11, fontWeight: semibold, color: colors.muted, textTransform: 'uppercase', letterSpacing: 1 },
