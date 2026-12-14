@@ -109,9 +109,9 @@ export function BusinessScreen({ navigation }: Props) {
               </View>
             </View>
           </Card>
-          <Button label="Your goals" onPress={() => navigation.navigate('OfferWant', { ventureId: business.venture_id })} />
-          <Button label="Invite people" variant="secondary" onPress={() => navigation.navigate('Invite', { ventureId: business.venture_id })} />
-          <Button
+          <Button track="your_goals" label="Your goals" onPress={() => navigation.navigate('OfferWant', { ventureId: business.venture_id })} />
+          <Button track="invite_people" label="Invite people" variant="secondary" onPress={() => navigation.navigate('Invite', { ventureId: business.venture_id })} />
+          <Button track="your_network"
             label="Your network"
             variant="secondary"
             // Back to the SCI page if it opened this one, else open it.
@@ -135,7 +135,7 @@ export function BusinessScreen({ navigation }: Props) {
             accessibilityLabel="Business or project name"
           />
           <Text style={styles.note}>You can add more details later.</Text>
-          <Button label="Save" loading={saving} disabled={!clean} onPress={save} style={styles.save} />
+          <Button track="save" label="Save" loading={saving} disabled={!clean} onPress={save} style={styles.save} />
         </>
       )}
     </Screen>

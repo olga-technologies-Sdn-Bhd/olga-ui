@@ -1,6 +1,7 @@
 import { ChevronRight, TrendingUp } from 'lucide-react-native';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, Easing, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Animated, Easing, StyleSheet, Text, View } from 'react-native';
+import { Pressable } from '../Pressable';
 import { formatCount } from '../../sci/score';
 import type { GoalView } from '../../sci/visual';
 import { radius, ThemeColors } from '../../theme/colors';
@@ -77,7 +78,7 @@ export function SciHeroRing({ count, monthChange, potential, goal, recalculating
         <Text style={styles.title} accessibilityRole="header">
           Social Capital Index (SCI)
         </Text>
-        <Pressable
+        <Pressable track="sci_business"
           onPress={onBusiness}
           hitSlop={8}
           style={({ pressed }) => [styles.business, pressed && styles.pressed]}
@@ -106,7 +107,7 @@ export function SciHeroRing({ count, monthChange, potential, goal, recalculating
             </View>
           ) : null}
           {recalculating && stillUpdating && onCheckAgain && (
-            <Pressable onPress={onCheckAgain} hitSlop={10} accessibilityRole="button">
+            <Pressable track="sci_check_again" onPress={onCheckAgain} hitSlop={10} accessibilityRole="button">
               <Text style={styles.link}>Check again</Text>
             </Pressable>
           )}

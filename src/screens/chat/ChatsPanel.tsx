@@ -2,7 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useIsFocused, useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { BellOff } from 'lucide-react-native';
-import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Platform, StyleSheet, Text, View } from 'react-native';
+import { Pressable } from '../../components/Pressable';
 import { OlgaSpinner } from '../../components/OlgaSpinner';
 import { ApiError } from '../../api/client';
 import { coreApi } from '../../api/core';
@@ -197,7 +198,7 @@ export function ChatsPanel() {
         </View>
       )}
 
-      {hasMore && <Button label="Load more" variant="secondary" small loading={loadingMore} onPress={loadMore} />}
+      {hasMore && <Button track="load_more" label="Load more" variant="secondary" small loading={loadingMore} onPress={loadMore} />}
     </Screen>
   );
 }
@@ -231,7 +232,7 @@ function ChatRow({
 }) {
   const hasUnread = unread > 0;
   return (
-    <Pressable
+    <Pressable track="chat_open"
       onPress={onPress}
       android_ripple={{ color: colors.accentFill }}
       style={({ pressed }) => [styles.row, pressed && Platform.OS === 'ios' && styles.rowPressed]}

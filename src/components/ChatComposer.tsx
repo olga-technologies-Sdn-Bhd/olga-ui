@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable } from './Pressable';
 import { ChevronLeft, Mic, Paperclip, SendHorizontal } from 'lucide-react-native';
 import { formatDuration } from '../chat/attachments';
 import { useTheme } from '../theme/ThemeContext';
@@ -121,7 +122,7 @@ export function ChatComposer({
     <View style={[submitLabel ? styles.form : styles.wrap, disabled && styles.disabled]}>
       {submitLabel && inputLabel && <Text style={styles.formLabel} accessible={false}>{inputLabel}</Text>}
       {onAttach && recordingMs === null && (
-        <Pressable style={styles.attach} onPress={onAttach} disabled={disabled} accessibilityRole="button" accessibilityLabel="Attach a photo or file">
+        <Pressable track="attach_a_photo_or_file" style={styles.attach} onPress={onAttach} disabled={disabled} accessibilityRole="button" accessibilityLabel="Attach a photo or file">
           <Paperclip size={21} color={colors.muted} strokeWidth={1.9} />
         </Pressable>
       )}
@@ -158,7 +159,7 @@ export function ChatComposer({
         />
       )}
       {submitLabel ? (
-        <Button label={submitLabel} onPress={handleSend} disabled={disabled || !value.trim()} />
+        <Button track="composer_send" label={submitLabel} onPress={handleSend} disabled={disabled || !value.trim()} />
       ) : canRecord && (!value.trim() || recordingMs !== null) ? (
         // A plain responder view, not a Pressable: it has to follow the
         // finger sliding left while held.
@@ -187,7 +188,7 @@ export function ChatComposer({
           <Mic size={20} color={colors.onInk} strokeWidth={2.1} />
         </View>
       ) : (
-        <Pressable style={styles.send} onPress={handleSend} disabled={disabled || !value.trim()} accessibilityRole="button" accessibilityLabel="Send message">
+        <Pressable track="send_message" style={styles.send} onPress={handleSend} disabled={disabled || !value.trim()} accessibilityRole="button" accessibilityLabel="Send message">
           <SendHorizontal size={19} color={colors.onInk} strokeWidth={2.2} style={styles.sendIcon} />
         </Pressable>
       )}

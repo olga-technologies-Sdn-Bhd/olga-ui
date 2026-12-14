@@ -1,6 +1,7 @@
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { LayoutAnimation, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { LayoutAnimation, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable } from '../../components/Pressable';
 import { coreApi } from '../../api/core';
 import type { SciContact, SciSummary } from '../../api/types';
 import { BackHeader } from '../../components/BackHeader';
@@ -160,7 +161,7 @@ export function SciPeopleScreen({ navigation, route }: Props) {
           const on = band === f.key;
           const n = counts[f.key ?? 'ALL'];
           return (
-            <Pressable
+            <Pressable track="sci_people_band"
               key={f.label}
               onPress={() => setBand(f.key)}
               style={[styles.filter, on && styles.filterOn]}
@@ -180,7 +181,7 @@ export function SciPeopleScreen({ navigation, route }: Props) {
         <Text style={styles.count}>
           {formatCount(shown.length)} {shown.length === 1 ? 'person' : 'people'}
         </Text>
-        <Pressable
+        <Pressable track="sci_people_sort"
           onPress={() => {
             smooth();
             setSort(sort === 'fit' ? 'name' : 'fit');
@@ -210,7 +211,7 @@ export function SciPeopleScreen({ navigation, route }: Props) {
         ) : problem && items.length === 0 ? (
           <>
             <Text style={styles.body}>{problem}</Text>
-            <Button label="Try again" variant="secondary" small onPress={load} style={styles.action} />
+            <Button track="try_again" label="Try again" variant="secondary" small onPress={load} style={styles.action} />
           </>
         ) : shown.length === 0 ? (
           <Text style={styles.body}>{q ? `No one called "${query.trim()}".` : items.length === 0 ? 'No one here yet.' : 'No one in this band yet.'}</Text>
@@ -219,7 +220,7 @@ export function SciPeopleScreen({ navigation, route }: Props) {
         )}
       </Card>
 
-      {cursor && <Button label="Load more" variant="secondary" loading={loadingMore} onPress={more} />}
+      {cursor && <Button track="load_more" label="Load more" variant="secondary" loading={loadingMore} onPress={more} />}
       {problem && items.length > 0 && <Text style={styles.sub}>{problem}</Text>}
 
       {history.length > 0 && !q && (
@@ -231,7 +232,7 @@ export function SciPeopleScreen({ navigation, route }: Props) {
         </>
       )}
 
-      <Button label="Invite more people" variant="secondary" onPress={invite} />
+      <Button track="invite_more_people" label="Invite more people" variant="secondary" onPress={invite} />
 
       <SciPersonSheet
         person={person}

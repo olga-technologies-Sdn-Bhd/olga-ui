@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { Lock } from 'lucide-react-native';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
+import { Pressable } from '../../components/Pressable';
 import { OlgaSpinner } from '../../components/OlgaSpinner';
 import { ApiError } from '../../api/client';
 import { coreApi } from '../../api/core';
@@ -100,7 +101,7 @@ export function WhosGoingScreen({ route, navigation }: Props) {
       {error && (
         <View style={styles.error}>
           <Text style={styles.note}>{error}</Text>
-          <Button label="Try again" variant="secondary" small onPress={load} />
+          <Button track="try_again" label="Try again" variant="secondary" small onPress={load} />
         </View>
       )}
       {data && attendees.length === 0 && <Text style={styles.note}>You're among the first to register.</Text>}
@@ -121,7 +122,7 @@ export function WhosGoingScreen({ route, navigation }: Props) {
         </View>
       )}
       {!showAll && attendees.length > TOP && (
-        <Pressable onPress={() => setShowAll(true)} style={styles.more} accessibilityRole="button" hitSlop={8}>
+        <Pressable track="whos_going_show_all" onPress={() => setShowAll(true)} style={styles.more} accessibilityRole="button" hitSlop={8}>
           <Text style={styles.moreText}>Show all {attendees.length}</Text>
         </Pressable>
       )}

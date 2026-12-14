@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
-import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Image, StyleSheet, Text, View } from 'react-native';
+import { Pressable } from './Pressable';
 import { OlgaSpinner } from './OlgaSpinner';
 import { Clock, FileText, Pause, Play, X } from 'lucide-react-native';
 import { viewDocument } from '@react-native-documents/viewer';
@@ -114,7 +115,7 @@ export function ChatAttachment({ mine, messageId, attachment, local, progress, o
   let body: React.ReactNode;
   if (kind === 'image') {
     body = uri ? (
-      <Pressable onPress={open} accessibilityRole="imagebutton" accessibilityLabel="Photo">
+      <Pressable track="photo" onPress={open} accessibilityRole="imagebutton" accessibilityLabel="Photo">
         <Image
           source={{ uri }}
           style={[styles.image, { height: Math.min(IMAGE_WIDTH / aspect, 300) }]}
@@ -126,7 +127,7 @@ export function ChatAttachment({ mine, messageId, attachment, local, progress, o
         />
       </Pressable>
     ) : (
-      <Pressable style={styles.placeholder} onPress={fetched.state === 'failed' ? open : undefined} accessibilityLabel={status ?? 'Photo'}>
+      <Pressable track="attachment_retry" style={styles.placeholder} onPress={fetched.state === 'failed' ? open : undefined} accessibilityLabel={status ?? 'Photo'}>
         {!restored && (fetched.state === 'loading' || fetched.state === 'idle') ? (
           <OlgaSpinner color={colors.muted} />
         ) : (
@@ -143,7 +144,7 @@ export function ChatAttachment({ mine, messageId, attachment, local, progress, o
     const fraction = duration > 0 ? Math.min(playback.positionMs / duration, 1) : 0;
     body = (
       <View style={styles.player}>
-        <Pressable
+        <Pressable track="voice_message_play"
           style={styles.play}
           onPress={() => (uri ? togglePlay(uri) : open())}
           disabled={!uri && fetched.state !== 'failed'}
@@ -167,7 +168,7 @@ export function ChatAttachment({ mine, messageId, attachment, local, progress, o
     );
   } else {
     body = (
-      <Pressable style={styles.card} onPress={open} disabled={restored || opening || fetched.state === 'loading'} accessibilityRole="button" accessibilityLabel={restored ? name : `Open ${name}`}>
+      <Pressable track="attachment_open" style={styles.card} onPress={open} disabled={restored || opening || fetched.state === 'loading'} accessibilityRole="button" accessibilityLabel={restored ? name : `Open ${name}`}>
         <View style={styles.cardIcon}>
           {opening || fetched.state === 'loading' ? <OlgaSpinner color={colors.brand} /> : <FileText size={20} color={colors.brand} />}
         </View>
@@ -190,7 +191,7 @@ export function ChatAttachment({ mine, messageId, attachment, local, progress, o
             <View style={[styles.uploadFill, { width: `${Math.round(progress * 100)}%` }]} />
           </View>
           {onCancel && (
-            <Pressable onPress={onCancel} hitSlop={14} style={styles.cancel} accessibilityRole="button" accessibilityLabel="Cancel attachment">
+            <Pressable track="cancel_attachment" onPress={onCancel} hitSlop={14} style={styles.cancel} accessibilityRole="button" accessibilityLabel="Cancel attachment">
               <X size={14} color={colors.muted} />
             </Pressable>
           )}

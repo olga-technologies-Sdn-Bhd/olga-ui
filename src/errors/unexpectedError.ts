@@ -1,6 +1,7 @@
 import { CircleAlert, WifiOff } from 'lucide-react-native';
 import { ApiError, isTransient, REQUEST_CANCELLED } from '../api/client';
 import { showDialog } from '../components/DialogHost';
+import { reportError, startCrashReports } from './crashReports';
 
 // The last line of defence. Screens handle the errors they expect and say what
 // happened; anything they miss ends here as a dialog, instead of closing the
@@ -8,7 +9,7 @@ import { showDialog } from '../components/DialogHost';
 // rejected promise nobody caught).
 //
 // It can't catch a crash in native code (Swift, Kotlin or a library's own):
-// the system closes the app before any JavaScript runs.
+// the system closes the app before any JavaScript runs. Crashlytics reports those.
 
 type GlobalHandler = (error: unknown, isFatal?: boolean) => void;
 declare const ErrorUtils: { getGlobalHandler(): GlobalHandler; setGlobalHandler(handler: GlobalHandler): void };
@@ -37,8 +38,9 @@ function logUnexpected(source: string, error: unknown) {
 export function showUnexpectedError(source: string, error: unknown) {
   if (isCancelled(error)) return;
   logUnexpected(source, error);
-  if (dialogOpen) return;
   const connection = isTransient(error);
+  if (!connection) reportError(source, error);
+  if (dialogOpen) return;
   if (connection) {
     if (Date.now() - connectionShownAt < CONNECTION_QUIET_MS) return;
     connectionShownAt = Date.now();
@@ -66,6 +68,7 @@ export function installErrorGuards() {
   if (__DEV__ || installed) return;
   installed = true;
   const previous = ErrorUtils.getGlobalHandler();
+  startCrashReports();
   ErrorUtils.setGlobalHandler((error, isFatal) => {
     if (!appShown) {
       previous(error, isFatal);

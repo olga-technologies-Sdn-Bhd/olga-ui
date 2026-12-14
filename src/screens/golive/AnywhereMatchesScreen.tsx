@@ -92,7 +92,7 @@ export function AnywhereMatchesScreen({ navigation }: Props) {
           <Card key={card.match.member_id}>
             <MatchSummary card={card} />
             <View style={styles.actions}>
-              <Button
+              <Button track="send_request"
                 label={s?.state === 'sent' ? 'Request sent' : 'Send request'}
                 variant="charcoal"
                 small
@@ -103,7 +103,7 @@ export function AnywhereMatchesScreen({ navigation }: Props) {
               />
             </View>
             {s?.state === 'error' && <Text style={styles.error}>{s.message}</Text>}
-            <ReportMemberLink onPress={() => setReporting(card)} />
+            <ReportMemberLink track="report" onPress={() => setReporting(card)} />
           </Card>
         );
       })}

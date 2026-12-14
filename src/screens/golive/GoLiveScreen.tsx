@@ -2,7 +2,8 @@ import Slider from '@react-native-community/slider';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronDown, ChevronRight, Clock, Radio, Sparkles } from 'lucide-react-native';
-import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Animated, StyleSheet, Text, View } from 'react-native';
+import { Pressable } from '../../components/Pressable';
 import { ApiError } from '../../api/client';
 import { MatchCard, MatchingError, MatchingFailure } from '../../api/matching';
 import { BottomSheet, SheetGroup, SheetOption } from '../../components/BottomSheet';
@@ -28,6 +29,7 @@ import { AnywhereView } from './AnywhereView';
 import { showDialog } from '../../components/DialogHost';
 import { LiveDuration, usePrefs } from '../../context/PrefsContext';
 import { haptics } from '../../utils/haptics';
+import { trackTap } from '../../analytics/analytics';
 
 type Props = NativeStackScreenProps<GoLiveStackParamList, 'GoLive'>;
 
@@ -357,7 +359,7 @@ export function GoLiveScreen({ navigation }: Props) {
     <BottomSheet visible={pickerOpen} onClose={() => setPickerOpen(false)} title="Choose your event" subtitle="You Go Live in one event at a time.">
       <SheetGroup>
         {myRooms.map((e) => (
-          <SheetOption key={e.event_id} label={e.name} selected={e.event_id === room?.event_id} onPress={() => pickRoom(e.event_id)} />
+          <SheetOption track="event_pick" key={e.event_id} label={e.name} selected={e.event_id === room?.event_id} onPress={() => pickRoom(e.event_id)} />
         ))}
       </SheetGroup>
     </BottomSheet>
@@ -371,7 +373,7 @@ export function GoLiveScreen({ navigation }: Props) {
         <GoLiveDisc locked label="GO LIVE" caption="REGISTER FIRST" fill={disc.fill} textColor={disc.text} />
         <Card>
           <Text style={styles.sub}>Register for an event to use Go Live there.</Text>
-          <Button label="Find an event" variant="secondary" small style={styles.cardButton} onPress={() => navigation.getParent()?.navigate('EventsTab', { screen: 'Events' })} />
+          <Button track="find_an_event" label="Find an event" variant="secondary" small style={styles.cardButton} onPress={() => navigation.getParent()?.navigate('EventsTab', { screen: 'Events' })} />
         </Card>
         <FilterSummary title="Who you'll see" intent={intentText} filters={filters} onChange={openFilter} />
       </Screen>
@@ -385,7 +387,7 @@ export function GoLiveScreen({ navigation }: Props) {
         <Text style={styles.h2}>Your event hasn’t started</Text>
         <GoLiveDisc locked label="GO LIVE" caption="OPENS AT START" fill={disc.fill} textColor={disc.text} />
         <Text style={styles.lead}>Nobody can see you.</Text>
-        <Pressable onPress={canPick ? () => setPickerOpen(true) : undefined} disabled={!canPick} accessibilityRole={canPick ? 'button' : undefined}>
+        <Pressable track="event_picker_open" onPress={canPick ? () => setPickerOpen(true) : undefined} disabled={!canPick} accessibilityRole={canPick ? 'button' : undefined}>
           <Card style={styles.roomCard}>
             <DateBlock iso={room.starts_at} size="sm" />
             <View style={styles.flex}>
@@ -409,7 +411,7 @@ export function GoLiveScreen({ navigation }: Props) {
   const roomTitle = (
     <View style={styles.header}>
         {/* The event's name; with more than one event, it picks between them. */}
-        <Pressable
+        <Pressable track="event_picker_open"
           onPress={() => setPickerOpen(true)}
           disabled={!canPick}
           accessibilityRole={canPick ? 'button' : undefined}
@@ -454,7 +456,7 @@ export function GoLiveScreen({ navigation }: Props) {
             <Text style={styles.sub}>
               {activeUntil ? `Live until ${String(activeUntil.getHours()).padStart(2, '0')}:${String(activeUntil.getMinutes()).padStart(2, '0')}. ` : ''}
               {activeUntil && (
-                <Text style={styles.extend} onPress={() => setExtendOpen(true)} accessibilityRole="button" suppressHighlighting>
+                <Text style={styles.extend} onPress={() => { trackTap('go_live_extend'); setExtendOpen(true); }} accessibilityRole="button" suppressHighlighting>
                   Extend
                 </Text>
               )}
@@ -462,7 +464,7 @@ export function GoLiveScreen({ navigation }: Props) {
               {LIVE_LINE}
             </Text>
           </View>
-          <Button label="End Go Live" variant="secondary" small loading={stopping} disabled={searching} onPress={handleGoInvisible} />
+          <Button track="end_go_live" label="End Go Live" variant="secondary" small loading={stopping} disabled={searching} onPress={handleGoInvisible} />
         </View>
       )}
 
@@ -474,7 +476,7 @@ export function GoLiveScreen({ navigation }: Props) {
       )}
       {phase === 'searching' && <Text style={styles.searching}>Finding the most relevant people…</Text>}
       {phase === 'found' && (
-        <Pressable
+        <Pressable track="view_matches"
           onPress={openMatches}
           accessibilityRole="button"
           accessibilityLabel={`${count} ${count === 1 ? 'match' : 'matches'} found. View matches.`}
@@ -500,13 +502,13 @@ export function GoLiveScreen({ navigation }: Props) {
         <>
           <Text style={styles.lead}>No matches right now</Text>
           <Text style={styles.center}>Adjust your filters to see more people.</Text>
-          <Button label="Adjust filters" variant="secondary" small style={styles.widen} onPress={openFilter} />
+          <Button track="adjust_filters" label="Adjust filters" variant="secondary" small style={styles.widen} onPress={openFilter} />
         </>
       )}
       {awaitingCheckIn && <Text style={styles.center}>{CHECK_IN_NOTE}</Text>}
       {error && <Text style={styles.error}>{error}</Text>}
       {isLive && matchingFailed && !manualRetryUsed && (
-        <Button
+        <Button track="try_matching_again"
           label="Try matching again"
           variant="secondary"
           onPress={() => {
@@ -558,7 +560,7 @@ export function GoLiveScreen({ navigation }: Props) {
       >
         <SheetGroup>
           {EXTEND_OPTIONS.map((o) => (
-            <SheetOption key={o.minutes} label={o.label} onPress={() => extend(o.minutes)} />
+            <SheetOption track="extend_choice" key={o.minutes} label={o.label} onPress={() => extend(o.minutes)} />
           ))}
         </SheetGroup>
       </BottomSheet>

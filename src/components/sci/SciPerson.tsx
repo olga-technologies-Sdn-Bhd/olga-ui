@@ -32,7 +32,7 @@ export function SciPersonRow({ c, muted, compact, onPress }: { c: SciContact; mu
     .filter(Boolean)
     .join(' · ');
   return (
-    <PressScale
+    <PressScale track="sci_person"
       onPress={() => onPress(c)}
       scaleTo={0.98}
       style={styles.row}
@@ -169,7 +169,7 @@ export function SciPersonSheet({
             (inviteState === 'sent' ? (
               <Pill label="Invitation sent" tone="positive" />
             ) : (
-              <Button label="Invite to Ol-ga" onPress={onInvite} loading={inviteState === 'sending'} />
+              <Button track="invite_to_ol_ga" label="Invite to Ol-ga" onPress={onInvite} loading={inviteState === 'sending'} />
             ))}
         </View>
       )}

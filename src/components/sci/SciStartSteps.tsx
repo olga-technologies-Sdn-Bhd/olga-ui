@@ -65,7 +65,7 @@ export function SciStartSteps({ hasBusiness, hasPeople, scored, onBusiness, onIn
               <Text style={[styles.stepTitle, !s.done && !current && styles.waiting, s.done && styles.doneTitle]}>{s.title}</Text>
               {(current || !s.done) && <Text style={styles.body}>{s.body}</Text>}
               {current && s.action && (
-                <PressScale onPress={s.action.onPress} style={styles.action} accessibilityRole="button">
+                <PressScale track="sci_start_step" onPress={s.action.onPress} style={styles.action} accessibilityRole="button">
                   <Text style={styles.actionText}>{s.action.label}</Text>
                   <ChevronRight size={16} color={colors.onBrand} />
                 </PressScale>

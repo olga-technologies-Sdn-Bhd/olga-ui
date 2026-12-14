@@ -2,7 +2,8 @@ import { useFocusEffect } from '@react-navigation/native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { ArrowLeft, Briefcase, Check, ChevronRight, UserPlus } from 'lucide-react-native';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Animated, StyleSheet, Text, View } from 'react-native';
+import { Pressable } from '../../components/Pressable';
 import { OlgaSpinner } from '../../components/OlgaSpinner';
 import { coreApi } from '../../api/core';
 import type { SciContact, SciReachOut, SciSummary } from '../../api/types';
@@ -256,7 +257,7 @@ export function SciScreen({ navigation, route }: Props) {
                     return (
                       <View key={r.recommendation_id}>
                         {i > 0 && <View style={styles.rule} />}
-                        <PressScale
+                        <PressScale track="sci_reach_out"
                           onPress={() => c && setPerson(c)}
                           disabled={!c}
                           scaleTo={0.98}
@@ -289,13 +290,13 @@ export function SciScreen({ navigation, route }: Props) {
                     );
                   })}
                   {reachCursor && (
-                    <Pressable onPress={moreReachOut} hitSlop={8} accessibilityRole="button" style={styles.textLink}>
+                    <Pressable track="sci_more_reach_out" onPress={moreReachOut} hitSlop={8} accessibilityRole="button" style={styles.textLink}>
                       <Text style={styles.link}>See more</Text>
                     </Pressable>
                   )}
                 </View>
               )}
-              {!items.length && <Button label="Invite more people" variant="secondary" small onPress={invite} style={styles.cta} />}
+              {!items.length && <Button track="invite_more_people" label="Invite more people" variant="secondary" small onPress={invite} style={styles.cta} />}
             </Card>
           </Reveal>
         )}
@@ -308,7 +309,7 @@ export function SciScreen({ navigation, route }: Props) {
               {problem ? (
                 <>
                   <Text style={styles.body}>{problem}</Text>
-                  <Button label="Try again" variant="secondary" small onPress={loadAll} style={styles.action} />
+                  <Button track="try_again" label="Try again" variant="secondary" small onPress={loadAll} style={styles.action} />
                 </>
               ) : (
                 // Quiet placeholders in the shape of the list, so the page
@@ -341,7 +342,7 @@ export function SciScreen({ navigation, route }: Props) {
                   <SciPeopleList people={top} onPress={setPerson} />
                 </>
               )}
-              <PressScale
+              <PressScale track="sci_see_all"
                 onPress={() => openPeople()}
                 style={styles.seeAll}
                 accessibilityRole="button"
@@ -357,7 +358,7 @@ export function SciScreen({ navigation, route }: Props) {
         {items.length > 0 && (
           <Reveal>
             <Card>
-              <PressScale onPress={openBusiness} scaleTo={0.98} style={styles.linkRow} accessibilityRole="button">
+              <PressScale track="sci_business" onPress={openBusiness} scaleTo={0.98} style={styles.linkRow} accessibilityRole="button">
                 <View style={styles.linkIcon}>
                   <Briefcase size={18} color={colors.text} strokeWidth={1.8} />
                 </View>
@@ -370,7 +371,7 @@ export function SciScreen({ navigation, route }: Props) {
                 <ChevronRight size={18} color={colors.muted} />
               </PressScale>
               <View style={styles.rule} />
-              <PressScale onPress={invite} scaleTo={0.98} style={styles.linkRow} accessibilityRole="button">
+              <PressScale track="sci_invite" onPress={invite} scaleTo={0.98} style={styles.linkRow} accessibilityRole="button">
                 <View style={styles.linkIcon}>
                   <UserPlus size={18} color={colors.text} strokeWidth={1.8} />
                 </View>
@@ -414,7 +415,7 @@ function ReachAction({
   const life = c?.lifecycle_state;
   if ((state === 'sent' || life === 'INVITED') && onShareAgain) {
     return (
-      <PressScale onPress={onShareAgain} hitSlop={8} style={styles.reachStatus} accessibilityRole="button" accessibilityLabel={`${name} is invited. Share the link again`}>
+      <PressScale track="sci_share_again" onPress={onShareAgain} hitSlop={8} style={styles.reachStatus} accessibilityRole="button" accessibilityLabel={`${name} is invited. Share the link again`}>
         <Check size={14} color={colors.positive} strokeWidth={2.6} />
         <Text style={styles.reachStatusText}>Invited · </Text>
         <Text style={styles.shareAgain}>Share</Text>
@@ -431,7 +432,7 @@ function ReachAction({
   }
   if (life === 'ESTIMATED' || state === 'sending') {
     return (
-      <PressScale
+      <PressScale track="sci_invite_person"
         onPress={onInvite}
         disabled={state === 'sending'}
         style={[styles.inviteBtn, state === 'sending' && styles.inviteBusy]}
@@ -477,7 +478,7 @@ function TopBar({
     <View style={styles.topBar}>
       <Animated.View style={[styles.topGround, { opacity: fade }]} pointerEvents="none" />
       {showBack ? (
-        <Pressable onPress={onBack} hitSlop={12} style={styles.back} accessibilityRole="button" accessibilityLabel="Back">
+        <Pressable track="back" onPress={onBack} hitSlop={12} style={styles.back} accessibilityRole="button" accessibilityLabel="Back">
           <ArrowLeft size={24} color={colors.text} />
         </Pressable>
       ) : <View style={styles.back} />}

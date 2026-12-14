@@ -109,7 +109,7 @@ export function AcceptInvitationScreen({ navigation, route }: Props) {
               {opened ? `You can now chat with ${opened.inviter_display_name}.` : 'You can now chat with the person who invited you.'}
             </Text>
           </Card>
-          <Button label="Open chat" onPress={openChat} />
+          <Button track="open_chat" label="Open chat" onPress={openChat} />
         </>
       ) : stuck || !token ? (
         <Card>
@@ -124,8 +124,8 @@ export function AcceptInvitationScreen({ navigation, route }: Props) {
               {opened ? 'If you accept, you will be connected and can chat.' : 'Someone you know invited you on Ol-ga. If you accept, you will be connected and can chat.'}
             </Text>
           </Card>
-          <Button label="Accept" loading={busy || opening} onPress={accept} />
-          <Button label="Not now" variant="secondary" onPress={notNow} />
+          <Button track="accept" label="Accept" loading={busy || opening} onPress={accept} />
+          <Button track="not_now" label="Not now" variant="secondary" onPress={notNow} />
         </>
       )}
     </Screen>

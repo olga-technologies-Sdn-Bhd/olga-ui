@@ -63,7 +63,7 @@ export function FiltersScreen({ navigation, route }: Props) {
     <Screen>
       <View style={styles.header}>
         <Text style={styles.h2}>Match filters</Text>
-        <Button label="Save filters" small onPress={handleDone} />
+        <Button track="save_filters" label="Save filters" small onPress={handleDone} />
       </View>
 
       <Text style={styles.sectionTitle}>What you're looking for</Text>
@@ -90,21 +90,21 @@ export function FiltersScreen({ navigation, route }: Props) {
       <Text style={styles.label}>Looking for</Text>
       <View style={styles.tagRow}>
         {LOOKING_FOR.map((tag) => (
-          <Pill key={tag} label={tag} tone={lookingFor.includes(tag) ? 'active' : 'default'} onPress={() => toggle(lookingFor, setLookingFor, tag)} />
+          <Pill track="filter_looking_for" key={tag} label={tag} tone={lookingFor.includes(tag) ? 'active' : 'default'} onPress={() => toggle(lookingFor, setLookingFor, tag)} />
         ))}
       </View>
 
       <Text style={styles.label}>Industry</Text>
       <View style={styles.tagRow}>
         {INDUSTRIES.map((tag) => (
-          <Pill key={tag} label={tag} tone={industries.includes(tag) ? 'active' : 'default'} onPress={() => toggle(industries, setIndustries, tag)} />
+          <Pill track="filter_industry" key={tag} label={tag} tone={industries.includes(tag) ? 'active' : 'default'} onPress={() => toggle(industries, setIndustries, tag)} />
         ))}
       </View>
 
       <Text style={styles.label}>Seniority</Text>
       <View style={styles.tagRow}>
         {SENIORITIES.map((s) => (
-          <Pill key={s.key} label={s.label} tone={seniority === s.key ? 'active' : 'default'} onPress={() => setSeniority(s.key)} />
+          <Pill track="filter_seniority" key={s.key} label={s.label} tone={seniority === s.key ? 'active' : 'default'} onPress={() => setSeniority(s.key)} />
         ))}
       </View>
 

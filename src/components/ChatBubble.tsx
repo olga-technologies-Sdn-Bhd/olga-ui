@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
+import { Pressable } from './Pressable';
 import { Check, CheckCheck } from 'lucide-react-native';
 import { useTheme } from '../theme/ThemeContext';
 import { OlgaMark } from './OlgaMark';
@@ -88,7 +89,7 @@ export function ChatBubble({ from, text, person, time, status, pendingText = 'Se
   const meta = status === 'pending' ? pendingText : time;
   return (
     <View style={[styles.wrap, from === 'me' && styles.wrapMe]}>
-      <Pressable onPress={onPress} onLongPress={onLongPress} disabled={!onLongPress && !onPress} delayLongPress={350}>
+      <Pressable track="message" onPress={onPress} onLongPress={onLongPress} disabled={!onLongPress && !onPress} delayLongPress={350}>
         {media && !deleted && !hidden ? (
           <View style={[styles.mediaBox, from === 'me' ? styles.me : styles.them]}>
             {media}
@@ -108,7 +109,7 @@ export function ChatBubble({ from, text, person, time, status, pendingText = 'Se
         )}
       </Pressable>
       {status === 'failed' ? (
-        <Pressable onPress={onRetry} hitSlop={8} accessibilityRole="button">
+        <Pressable track="message_retry" onPress={onRetry} hitSlop={8} accessibilityRole="button">
           <Text style={styles.failed}>
             {failedText ?? 'Not sent'}
             {onRetry ? ' · Tap to retry' : ''}

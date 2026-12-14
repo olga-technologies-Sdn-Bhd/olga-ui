@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
+import { Pressable } from './Pressable';
 import { OlgaSpinner } from './OlgaSpinner';
 import Svg, { Path } from 'react-native-svg';
 import type { EntraProvider } from '../auth/useEntraLogin';
@@ -91,7 +92,7 @@ export function SocialSignInButton({ provider, onPress, loading, disabled }: Pro
   const label = provider === 'google' ? 'Continue with Google' : 'Continue with Apple';
 
   return (
-    <Pressable
+    <Pressable track={`sign_in_${provider}`}
       onPress={onPress}
       disabled={disabled || loading}
       accessibilityRole="button"

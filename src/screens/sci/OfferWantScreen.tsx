@@ -171,7 +171,7 @@ export function OfferWantScreen({ navigation, route }: Props) {
           {tags.length < MAX_TAGS && <TagInput placeholder="e.g. Manufacturing" onAdd={(t) => changeTags([...tags, t])} />}
           <Text style={styles.note}>Add at least one tag. You can change your tags once every 24 hours. You can edit the wording without changing the tags.</Text>
 
-          {!preview && <Button label="Preview details" loading={busy === 'preview'} disabled={!ready} onPress={runPreview} style={styles.action} />}
+          {!preview && <Button track="preview_details" label="Preview details" loading={busy === 'preview'} disabled={!ready} onPress={runPreview} style={styles.action} />}
 
           {preview && (
             <>
@@ -179,8 +179,8 @@ export function OfferWantScreen({ navigation, route }: Props) {
                 <Text style={styles.title}>Draft for review</Text>
                 <Text style={styles.body}>{preview.preview_text}</Text>
               </Card>
-              <Button label="Save changes" loading={busy === 'save'} onPress={save} />
-              <Button label="Edit" variant="secondary" onPress={() => setPreview(null)} />
+              <Button track="save_changes" label="Save changes" loading={busy === 'save'} onPress={save} />
+              <Button track="edit" label="Edit" variant="secondary" onPress={() => setPreview(null)} />
             </>
           )}
 
@@ -188,10 +188,10 @@ export function OfferWantScreen({ navigation, route }: Props) {
             <Card>
               <Text style={styles.title}>Saved</Text>
               <Text style={styles.body}>Ol-ga is updating your scores. Your current numbers stay on screen until they are ready.</Text>
-              <Button label="See your network" small onPress={seeNetwork} style={styles.action} />
+              <Button track="see_your_network" label="See your network" small onPress={seeNetwork} style={styles.action} />
             </Card>
           )}
-          {saved && !justSaved && !preview && <Button label="See your network" variant="secondary" onPress={seeNetwork} />}
+          {saved && !justSaved && !preview && <Button track="see_your_network" label="See your network" variant="secondary" onPress={seeNetwork} />}
         </>
       )}
     </Screen>

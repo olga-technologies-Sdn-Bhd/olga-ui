@@ -1,7 +1,8 @@
 import type { BottomTabBarProps } from '@react-navigation/bottom-tabs';
 import { useMemo } from 'react';
 import type { ComponentType } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
+import { Pressable } from '../components/Pressable';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { TAB_BAR_HEIGHT } from '../components/Screen';
 import { ThemeColors } from '../theme/colors';
@@ -34,7 +35,7 @@ export function GlassTabBar({ state, navigation, tabs, hidden }: Props) {
         const iconColor = tab.primary ? (tab.strong ? colors.white : colors.onInk) : color;
 
         return (
-          <Pressable
+          <Pressable track={route.name}
             key={route.key}
             accessibilityRole="tab"
             accessibilityState={{ selected }}

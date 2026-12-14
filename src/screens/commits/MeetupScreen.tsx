@@ -1,7 +1,8 @@
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { Check } from 'lucide-react-native';
 import { useMemo } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
+import { Pressable } from '../../components/Pressable';
 import { Avatar } from '../../components/Avatar';
 import { BackHeader } from '../../components/BackHeader';
 import { Button } from '../../components/Button';
@@ -33,7 +34,7 @@ export function MeetupScreen({ route, navigation }: Props) {
         <Text style={styles.sub}>You can both see each other's names now.</Text>
       </View>
 
-      <Pressable
+      <Pressable track="meetup_member_profile"
         onPress={() => memberId && navigation.navigate('MemberProfile', { memberId, name, headline })}
         disabled={!memberId}
         accessibilityRole="button"
@@ -68,7 +69,7 @@ export function MeetupScreen({ route, navigation }: Props) {
         </Text>
       </View>
 
-      <Button label="Done" variant="secondary" onPress={() => navigation.goBack()} />
+      <Button track="done" label="Done" variant="secondary" onPress={() => navigation.goBack()} />
     </Screen>
   );
 }

@@ -62,7 +62,7 @@ export function PendingInvitations() {
             </Text>
           )}
           <Text style={styles.body}>If you accept, you will be connected and can chat.</Text>
-          <Button label="Accept" small loading={busy === p.invitation_id} onPress={() => accept(p)} style={styles.action} />
+          <Button track="accept" label="Accept" small loading={busy === p.invitation_id} onPress={() => accept(p)} style={styles.action} />
         </Card>
       ))}
     </View>

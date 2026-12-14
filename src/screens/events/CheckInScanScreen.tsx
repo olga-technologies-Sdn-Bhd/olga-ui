@@ -1,7 +1,8 @@
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { CircleCheck, CircleAlert, X } from 'lucide-react-native';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AppState, Linking, PermissionsAndroid, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { AppState, Linking, PermissionsAndroid, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable } from '../../components/Pressable';
 import { OlgaSpinner } from '../../components/OlgaSpinner';
 import CameraKit, { Camera, CameraType } from 'react-native-camera-kit';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -155,8 +156,8 @@ export function CheckInScanScreen({ navigation, route }: Props) {
           </Text>
         </View>
         <View style={styles.resultActions}>
-          {!ok && problem?.retry && <Button label="Scan again" onPress={scanAgain} />}
-          <Button label={ok ? 'Done' : 'Close'} variant={ok ? 'primary' : 'secondary'} onPress={close} />
+          {!ok && problem?.retry && <Button track="scan_again" label="Scan again" onPress={scanAgain} />}
+          <Button track="close" label={ok ? 'Done' : 'Close'} variant={ok ? 'primary' : 'secondary'} onPress={close} />
         </View>
       </ScrollView>
     );
@@ -192,7 +193,7 @@ export function CheckInScanScreen({ navigation, route }: Props) {
       </View>
 
       <View style={[styles.top, { paddingTop: insets.top + 8 }]}>
-        <Pressable onPress={close} hitSlop={12} style={styles.closeBtn} accessibilityRole="button" accessibilityLabel="Close">
+        <Pressable track="close" onPress={close} hitSlop={12} style={styles.closeBtn} accessibilityRole="button" accessibilityLabel="Close">
           <X size={22} color="#FFFFFF" />
         </Pressable>
       </View>
@@ -204,7 +205,7 @@ export function CheckInScanScreen({ navigation, route }: Props) {
           <>
             <Text style={styles.text}>Ol-ga needs the camera to scan the check-in code. Allow it in Settings.</Text>
             {hint && <Text style={styles.text} accessibilityLiveRegion="polite">{hint}</Text>}
-            <Button label="Open Settings" variant="secondary" style={styles.settings} onPress={() => {
+            <Button track="open_settings" label="Open Settings" variant="secondary" style={styles.settings} onPress={() => {
               returningFromSettings.current = true;
               setHint(null);
               Linking.openSettings().catch(() => {

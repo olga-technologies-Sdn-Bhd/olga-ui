@@ -1,6 +1,7 @@
 import { RotateCcw } from 'lucide-react-native';
 import { useEffect, useMemo, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
+import { Pressable } from './Pressable';
 import { TEAM_TOOLS } from '../config/env';
 import { useOfflineChat } from '../context/OfflineChatContext';
 import { useNearby } from '../context/NearbyContext';
@@ -58,7 +59,7 @@ function Panel() {
     <View style={styles.panel}>
       <View style={styles.row}>
         <Text style={styles.title}>BLUETOOTH · DEV</Text>
-        <Pressable onPress={confirmReset} accessibilityRole="button" hitSlop={8}>
+        <Pressable track="ble_debug_reset" onPress={confirmReset} accessibilityRole="button" hitSlop={8}>
           <Text style={styles.reset}>Reset Nearby</Text>
         </Pressable>
       </View>

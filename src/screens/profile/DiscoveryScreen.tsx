@@ -1,7 +1,8 @@
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { ChevronRight, CircleAlert, Mail, Phone } from 'lucide-react-native';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
+import { Pressable } from '../../components/Pressable';
 import { OlgaSpinner } from '../../components/OlgaSpinner';
 import { withRetries } from '../../api/client';
 import { coreApi } from '../../api/core';
@@ -78,7 +79,7 @@ export function DiscoveryScreen({ navigation }: Props) {
         {failed ? (
           <Card>
             <Text style={styles.body}>Couldn't load your discovery settings.</Text>
-            <Button label="Try again" variant="secondary" small onPress={load} style={styles.action} />
+            <Button track="try_again" label="Try again" variant="secondary" small onPress={load} style={styles.action} />
           </Card>
         ) : !setting ? (
           <View style={styles.feedback} accessibilityLiveRegion="polite">
@@ -95,7 +96,7 @@ export function DiscoveryScreen({ navigation }: Props) {
                 <Text style={styles.label}>Phone number</Text>
                 <Text style={styles.sub}>People who have your number saved</Text>
               </View>
-              <ToggleSwitch on={setting.find_by_phone} onToggle={() => change('find_by_phone')} label="Find me by phone number" disabled={saving !== null} busy={saving === 'find_by_phone'} />
+              <ToggleSwitch track="find_me_by_phone_number" on={setting.find_by_phone} onToggle={() => change('find_by_phone')} label="Find me by phone number" disabled={saving !== null} busy={saving === 'find_by_phone'} />
             </View>
             <View style={styles.row}>
               <View style={styles.icon} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
@@ -105,7 +106,7 @@ export function DiscoveryScreen({ navigation }: Props) {
                 <Text style={styles.label}>Email</Text>
                 <Text style={styles.sub}>People who have your email saved</Text>
               </View>
-              <ToggleSwitch on={setting.find_by_email} onToggle={() => change('find_by_email')} label="Find me by email" disabled={saving !== null} busy={saving === 'find_by_email'} />
+              <ToggleSwitch track="find_me_by_email" on={setting.find_by_email} onToggle={() => change('find_by_email')} label="Find me by email" disabled={saving !== null} busy={saving === 'find_by_email'} />
             </View>
             {saving && (
               <View style={styles.feedback} accessibilityLiveRegion="polite">
@@ -118,7 +119,7 @@ export function DiscoveryScreen({ navigation }: Props) {
       </View>
       <View style={styles.sectionGroup}>
         <Text style={styles.section} accessibilityRole="header">GO LIVE</Text>
-        <Pressable
+        <Pressable track="discovery_go_live"
           accessibilityRole="button"
           onPress={() => navigation.getParent()?.navigate('GoLiveTab', { screen: 'Filters', initial: false })}
           style={({ pressed }) => [styles.row, pressed && styles.pressed]}

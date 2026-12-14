@@ -147,17 +147,17 @@ export function ProfileSetupScreen({ navigation }: Props) {
         {step === 'headline' && (
           <>
             <ChatComposer key="role" inputLabel="Your role" placeholder="What do you work on?" submitLabel="Continue" onSubmit={answerHeadline} />
-            {currentHeadline && <Button label="Keep my current role" variant="ghost" small onPress={() => answerHeadline(currentHeadline)} />}
+            {currentHeadline && <Button track="keep_my_current_role" label="Keep my current role" variant="ghost" small onPress={() => answerHeadline(currentHeadline)} />}
           </>
         )}
         {step === 'summary' && (
           <>
             <ChatComposer key="introduction" inputLabel="About you" placeholder="What you do and who you help" submitLabel="Save introduction" onSubmit={answerSummary} />
-            {currentSummary && <Button label="Keep my introduction" variant="ghost" small onPress={() => answerSummary(currentSummary)} />}
+            {currentSummary && <Button track="keep_my_introduction" label="Keep my introduction" variant="ghost" small onPress={() => answerSummary(currentSummary)} />}
           </>
         )}
         {step === 'saving' && <Text style={styles.sub}>Updating your introduction…</Text>}
-        {step === 'done' && <Button label="Done" onPress={() => navigation.goBack()} />}
+        {step === 'done' && <Button track="done" label="Done" onPress={() => navigation.goBack()} />}
       </ScrollView>
     </Screen>
   );

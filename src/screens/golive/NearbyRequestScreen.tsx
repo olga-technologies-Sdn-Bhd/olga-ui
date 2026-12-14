@@ -70,8 +70,8 @@ export function NearbyRequestScreen({ route, navigation }: Props) {
             </Text>
           </View>
           <View style={styles.actions}>
-            <Button label="Accept" variant="charcoal" style={styles.flex} onPress={() => respond(request.id, true)} />
-            <Button label="Decline" variant="secondary" style={styles.flex} onPress={() => respond(request.id, false)} />
+            <Button track="accept" label="Accept" variant="charcoal" style={styles.flex} onPress={() => respond(request.id, true)} />
+            <Button track="decline" label="Decline" variant="secondary" style={styles.flex} onPress={() => respond(request.id, false)} />
           </View>
         </>
       ) : (

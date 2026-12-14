@@ -1,7 +1,8 @@
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { CalendarDays, TrendingUp, UsersRound, X } from 'lucide-react-native';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Pressable, ScrollView, ScrollViewInstance, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, ScrollViewInstance, StyleSheet, Text, View } from 'react-native';
+import { Pressable } from '../../components/Pressable';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Avatar } from '../../components/Avatar';
 import { ChatBubble } from '../../components/ChatBubble';
@@ -74,7 +75,7 @@ export function OlgaAgentScreen({ navigation, route }: Props) {
   return (
     <Screen scroll={false} style={styles.ground} contentStyle={[styles.screen, { paddingBottom: 10 + bottom }]}>
       <View style={styles.header}>
-        <Pressable onPress={() => navigation.goBack()} hitSlop={10} accessibilityRole="button" accessibilityLabel="Close">
+        <Pressable track="close" onPress={() => navigation.goBack()} hitSlop={10} accessibilityRole="button" accessibilityLabel="Close">
           <X size={24} color={colors.text} strokeWidth={1.8} />
         </Pressable>
         <View style={styles.titleWrap}>
@@ -107,7 +108,7 @@ export function OlgaAgentScreen({ navigation, route }: Props) {
           {messages.length === 0 && (
             <View style={styles.prompts}>
               {OLGA_PROMPTS.map(({ icon: Icon, label }) => (
-                <Pressable
+                <Pressable track="agent_prompt"
                   key={label}
                   onPress={() => send(label)}
                   accessibilityRole="button"
@@ -126,7 +127,7 @@ export function OlgaAgentScreen({ navigation, route }: Props) {
               {m.id === messages[messages.length - 1]?.id && m.suggestions && (
                 <View style={styles.prompts}>
                   {m.suggestions.map((suggestion) => (
-                    <Button key={suggestion.destination} label={suggestion.label} variant="secondary" small
+                    <Button track="agent_suggestion" key={suggestion.destination} label={suggestion.label} variant="secondary" small
                       onPress={() => openSuggestion(suggestion, m.goal)} />
                   ))}
                 </View>

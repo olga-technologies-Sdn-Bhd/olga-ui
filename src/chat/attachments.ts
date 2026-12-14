@@ -6,6 +6,7 @@ import ReactNativeBlobUtil from 'react-native-blob-util';
 import { CORE_API_URL } from '../config/env';
 import { ApiError, apiErrorFrom, imageHeaders, INVALID_RESPONSE, NETWORK_ERROR, TIMEOUT } from '../api/client';
 import type { ChatAttachment } from '../api/types';
+import { trackApi } from '../analytics/analytics';
 
 // Chat attachments: a photo, a PDF or a voice note. Sending is two steps,
 // upload (POST .../attachments, multipart `file`) then a FILE message with the
@@ -183,6 +184,12 @@ export function uploadAttachment(
     form.append('file', { uri: file.uri, name: file.name, type: file.type } as unknown as Blob);
     xhr.send(form);
   });
+  const startedAt = Date.now();
+  const path = `/v1/conversations/${conversationId}/attachments`;
+  done.then(
+    () => trackApi('POST', path, startedAt, { status: xhr.status }),
+    (e) => e instanceof ApiError && e.code !== 'ABORTED' && trackApi('POST', path, startedAt, { status: e.status, code: e.code })
+  );
   return { done, abort: () => xhr.abort() };
 }
 

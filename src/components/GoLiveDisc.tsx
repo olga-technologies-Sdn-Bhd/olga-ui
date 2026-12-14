@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef } from 'react';
-import { Animated, Easing, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Animated, Easing, StyleSheet, Text, View } from 'react-native';
+import { Pressable } from './Pressable';
 import Svg, { Circle } from 'react-native-svg';
 import { ThemeColors } from '../theme/colors';
 import { useTheme } from '../theme/ThemeContext';
@@ -104,7 +105,7 @@ export function GoLiveDisc({
             transform={`rotate(-90 ${RING / 2} ${RING / 2})`}
           />
         </Svg>
-        <Pressable
+        <Pressable track="go_live_disc"
           onPressIn={startHold}
           onPressOut={endHold}
           onPress={onPress}

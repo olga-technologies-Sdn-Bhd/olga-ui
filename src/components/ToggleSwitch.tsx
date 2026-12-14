@@ -1,9 +1,11 @@
 import { useMemo } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+import { Pressable } from './Pressable';
 import { ThemeColors } from '../theme/colors';
 import { useTheme } from '../theme/ThemeContext';
 
 type Props = {
+  track: string;
   on: boolean;
   onToggle: () => void;
   // What the switch controls, for screen readers.
@@ -13,11 +15,11 @@ type Props = {
 };
 
 // Matches the prototype's `.switch` / `.switch.on` toggle.
-export function ToggleSwitch({ on, onToggle, label, disabled, busy }: Props) {
+export function ToggleSwitch({ track, on, onToggle, label, disabled, busy }: Props) {
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   return (
-    <Pressable
+    <Pressable track={track}
       onPress={onToggle}
       disabled={disabled}
       accessibilityRole="switch"

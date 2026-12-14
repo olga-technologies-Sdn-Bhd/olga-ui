@@ -1,6 +1,7 @@
 import { ArrowLeft, ChevronLeft } from 'lucide-react-native';
 import { useMemo } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
+import { Pressable } from './Pressable';
 import { ThemeColors } from '../theme/colors';
 import { useTheme } from '../theme/ThemeContext';
 import { fonts, semibold, touchTarget, typeSize } from '../theme/typography';
@@ -23,7 +24,7 @@ export function BackHeader({ onBack, title, left, right, chevron }: Props) {
   const styles = useMemo(() => makeStyles(colors), [colors]);
   return (
     <View style={styles.row}>
-      <Pressable
+      <Pressable track="back"
         onPress={onBack}
         accessibilityRole="button"
         accessibilityLabel="Back"

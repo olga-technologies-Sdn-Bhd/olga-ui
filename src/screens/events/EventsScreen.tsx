@@ -3,7 +3,8 @@ import { CompositeScreenProps, useFocusEffect } from '@react-navigation/native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { Check, ChevronDown } from 'lucide-react-native';
 import { useCallback, useMemo, useState } from 'react';
-import { Modal, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Modal, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable } from '../../components/Pressable';
 import { ApiError } from '../../api/client';
 import { CoreEvent } from '../../api/core';
 import { Avatar } from '../../components/Avatar';
@@ -111,7 +112,7 @@ export function EventsScreen({ navigation }: Props) {
         ? `${event.attendee_count.toLocaleString('en-US')} ${event.attendee_count === 1 ? 'member' : 'members'} ${isPast ? 'attended' : 'attending'}`
         : null;
     return (
-      <Pressable
+      <Pressable track="event_open"
         key={event.event_id}
         style={styles.row}
         onPress={() => navigation.navigate('EventDetail', { eventId: event.event_id })}
@@ -136,7 +137,7 @@ export function EventsScreen({ navigation }: Props) {
             {attending}
           </Text>
           {!mine && !isPast && (
-            <Button
+            <Button track="register"
               label="Register"
               variant="ghost"
               small
@@ -155,7 +156,7 @@ export function EventsScreen({ navigation }: Props) {
       <View style={[styles.top, { paddingTop: 12 + topInset }]}>
         <View style={styles.header}>
           <Text style={styles.title}>Events</Text>
-          <Pressable
+          <Pressable track="events_location"
             style={styles.locationButton}
             onPress={() => setChoosingLocation(true)}
             accessibilityRole="button"
@@ -166,7 +167,7 @@ export function EventsScreen({ navigation }: Props) {
             </Text>
             <ChevronDown size={16} color={colors.text} />
           </Pressable>
-          <Pressable
+          <Pressable track="your_account"
             onPress={() => navigation.navigate('HomeTab', { screen: 'Profile' })}
             hitSlop={8}
             accessibilityRole="button"
@@ -180,7 +181,7 @@ export function EventsScreen({ navigation }: Props) {
           {(['upcoming', 'past'] as const).map((key) => {
             const active = tab === key;
             return (
-              <Pressable
+              <Pressable track="events_tab"
                 key={key}
                 style={[styles.tab, active && styles.tabActive]}
                 onPress={() => setTab(key)}
@@ -203,7 +204,7 @@ export function EventsScreen({ navigation }: Props) {
           {error && (
             <View>
               <Text style={[styles.note, styles.error]} accessibilityLiveRegion="polite">{error}</Text>
-              <Button label="Try again" variant="secondary" small onPress={handleRefresh} loading={refreshing} style={styles.retry} />
+              <Button track="try_again" label="Try again" variant="secondary" small onPress={handleRefresh} loading={refreshing} style={styles.retry} />
             </View>
           )}
           {registerError && <Text style={[styles.note, styles.error]}>{registerError}</Text>}
@@ -214,7 +215,7 @@ export function EventsScreen({ navigation }: Props) {
                 <View style={styles.featureSection}>
                   <Text style={styles.featureLabel}>{featuredLabel}</Text>
                   <View style={styles.featureCard}>
-                    <Pressable accessibilityRole="button" onPress={() => navigation.navigate('EventDetail', { eventId: featured.event_id })}>
+                    <Pressable track="featured_event_open" accessibilityRole="button" onPress={() => navigation.navigate('EventDetail', { eventId: featured.event_id })}>
                       <Text style={styles.featureTitle}>{featured.name}</Text>
                       <Text style={styles.featureMeta}>
                         {[featured.venue, new Date(featured.starts_at).toLocaleString(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' }), featured.registration_status === 'CHECKED_IN' ? 'Checked in' : 'Seat reserved'].filter(Boolean).join(' · ')}
@@ -226,7 +227,7 @@ export function EventsScreen({ navigation }: Props) {
                         <Text style={styles.featureLive}>● {featured.live_count.toLocaleString()} live</Text>
                       )}
                     </Pressable>
-                    <Pressable
+                    <Pressable track="featured_event_action"
                       accessibilityRole="button"
                       style={({ pressed }) => [styles.featureButton, pressed && styles.featurePressed]}
                       onPress={() => canScan(featured, Date.now())
@@ -260,8 +261,8 @@ export function EventsScreen({ navigation }: Props) {
       </View>
 
       <Modal visible={choosingLocation} transparent animationType="fade" onRequestClose={() => setChoosingLocation(false)}>
-        <Pressable style={styles.backdrop} onPress={() => setChoosingLocation(false)} accessibilityLabel="Close">
-          <Pressable style={[styles.menu, { marginTop: 64 + topInset }]}>
+        <Pressable track="close" style={styles.backdrop} onPress={() => setChoosingLocation(false)} accessibilityLabel="Close">
+          <Pressable track={null} style={[styles.menu, { marginTop: 64 + topInset }]}>
             <ScrollView style={styles.menuScroll}>
               {locations.length === 0 && (
                 <View style={styles.menuEmpty}>
@@ -272,7 +273,7 @@ export function EventsScreen({ navigation }: Props) {
               {locations.length > 0 && [null, ...locations].map((option) => {
                 const selected = option === activeLocation;
                 return (
-                  <Pressable
+                  <Pressable track="events_location_pick"
                     key={option ?? 'all'}
                     style={styles.menuRow}
                     onPress={() => {

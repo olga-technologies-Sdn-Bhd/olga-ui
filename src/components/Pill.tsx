@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
+import { Pressable } from './Pressable';
 import { useTheme } from '../theme/ThemeContext';
 import { fonts, semibold, touchTarget, typeSize } from '../theme/typography';
 
@@ -9,9 +10,10 @@ type Props = {
   label: string;
   tone?: Tone;
   onPress?: () => void;
+  track?: string; // with onPress
 };
 
-export function Pill({ label, tone = 'default', onPress }: Props) {
+export function Pill({ label, tone = 'default', onPress, track }: Props) {
   const { colors } = useTheme();
   const styles = useMemo(
     () =>
@@ -68,5 +70,5 @@ export function Pill({ label, tone = 'default', onPress }: Props) {
   );
 
   if (!onPress) return content;
-  return <Pressable onPress={onPress} accessibilityRole="button" accessibilityState={{ selected: tone === 'active' }} style={styles.control}>{content}</Pressable>;
+  return <Pressable track={track ?? null} onPress={onPress} accessibilityRole="button" accessibilityState={{ selected: tone === 'active' }} style={styles.control}>{content}</Pressable>;
 }

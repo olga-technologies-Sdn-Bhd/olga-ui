@@ -95,7 +95,7 @@ export function SciBandBar({ parts, selected, onSelect, hideTrack, asLinks }: Pr
           return (
             <View key={b.key}>
               {i > 0 && <View style={styles.rule} />}
-              <PressScale
+              <PressScale track="sci_band"
                 onPress={() => {
                   haptics.tick();
                   onSelect(asLinks ? b.key : on ? null : b.key);

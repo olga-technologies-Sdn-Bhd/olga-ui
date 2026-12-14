@@ -1,6 +1,7 @@
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useEffect, useMemo, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
+import { Pressable } from '../../components/Pressable';
 import { Avatar } from '../../components/Avatar';
 import { SlidingUnderline } from '../../components/SlidingUnderline';
 import { useTopInset } from '../../components/Screen';
@@ -43,7 +44,7 @@ export function ChatScreen({ navigation, route }: Props) {
       <View style={[styles.top, { paddingTop: 12 + topInset }]}>
         <View style={styles.header}>
           <Text style={styles.title}>Chat</Text>
-          <Pressable
+          <Pressable track="your_account"
             onPress={() => navigation.getParent()?.navigate('HomeTab', { screen: 'Profile' })}
             hitSlop={8}
             accessibilityRole="button"
@@ -57,7 +58,7 @@ export function ChatScreen({ navigation, route }: Props) {
             const active = tab === key;
             const inviteCount = key === 'commits' ? invitations.length : 0;
             return (
-              <Pressable
+              <Pressable track={`chat_tab_${key}`}
                 key={key}
                 style={styles.tab}
                 onPress={() => setTab(key)}

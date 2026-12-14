@@ -85,7 +85,7 @@ export function HowYouAppearScreen({ navigation }: Props) {
       <Text style={styles.sectionTitle}>After you both accept</Text>
       <Text style={styles.body}>You see each other's name and can chat in Ol-ga.</Text>
 
-      <Button label="Edit your introduction" variant="secondary" onPress={() => navigation.navigate('ProfileSetup')} style={styles.edit} />
+      <Button track="edit_your_introduction" label="Edit your introduction" variant="secondary" onPress={() => navigation.navigate('ProfileSetup')} style={styles.edit} />
     </Screen>
   );
 }
