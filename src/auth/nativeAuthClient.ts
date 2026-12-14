@@ -1,4 +1,5 @@
 import { entraConfig, entraScopes } from './entraConfig';
+import { trackApi } from '../analytics/analytics';
 
 // Microsoft Entra External ID Native Authentication REST API (email OTP kept
 // inside the app). There is no React Native SDK — Microsoft ships MSAL native
@@ -104,6 +105,7 @@ async function post<T>(path: string, params: Record<string, string>): Promise<T>
     console.info(`[auth] ${path} HTTP ${response.status} in ${Date.now() - started} ms`);
     if (!response.ok || json.error) {
       console.warn(`[auth] ${path} error=${json.error} codes=${(json.error_codes ?? []).join(',')} correlation_id=${json.correlation_id}`);
+      trackApi('POST', path, started, { status: response.status, code: json.error ?? 'unknown_error' });
       throw new NativeAuthError(
         json.error ?? 'unknown_error',
         json.error_description ?? `HTTP ${response.status}`,
@@ -112,10 +114,12 @@ async function post<T>(path: string, params: Record<string, string>): Promise<T>
         json.correlation_id
       );
     }
+    trackApi('POST', path, started, { status: response.status });
     return json as T;
   } catch (error) {
     if (error instanceof NativeAuthError) throw error;
     console.warn(`[auth] ${path} network error after ${Date.now() - started} ms`);
+    trackApi('POST', path, started, { status: 0, code: 'network_error' });
     throw new NativeAuthError('network_error', 'Network request failed');
   } finally {
     clearTimeout(timer);

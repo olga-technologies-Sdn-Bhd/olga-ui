@@ -1,5 +1,6 @@
 import { Children, Fragment, isValidElement, useMemo } from 'react';
-import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Platform, StyleSheet, Text, View } from 'react-native';
+import { Pressable } from './Pressable';
 import { radius, ThemeColors } from '../theme/colors';
 import { useTheme } from '../theme/ThemeContext';
 import { fonts, semibold } from '../theme/typography';
@@ -43,15 +44,16 @@ type RowProps = {
   threeLines?: boolean;
   trailing?: React.ReactNode;
   onPress?: () => void;
+  track?: string; // with onPress
   disabled?: boolean;
   accessibilityLabel?: string;
 };
 
-export function ListRow({ leading, title, subtitle, detail, threeLines, trailing, onPress, disabled, accessibilityLabel }: RowProps) {
+export function ListRow({ leading, title, subtitle, detail, threeLines, trailing, onPress, track, disabled, accessibilityLabel }: RowProps) {
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   return (
-    <Pressable
+    <Pressable track={track ?? null}
       onPress={onPress}
       disabled={disabled || !onPress}
       android_ripple={onPress ? { color: colors.accentFill } : undefined}

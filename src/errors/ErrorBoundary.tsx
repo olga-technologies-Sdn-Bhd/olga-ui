@@ -37,8 +37,8 @@ function FailedScreen({ onRetry, onGoBack }: { onRetry: () => void; onGoBack?: (
         This screen couldn't open
       </Text>
       <Text style={[styles.body, { color: colors.text }]}>Try again. If it keeps happening, close Ol-ga and open it again.</Text>
-      <Button label="Try again" variant="charcoal" onPress={onRetry} />
-      {onGoBack && <Button label="Go back" variant="ghost" onPress={onGoBack} />}
+      <Button track="try_again" label="Try again" variant="charcoal" onPress={onRetry} />
+      {onGoBack && <Button track="go_back" label="Go back" variant="ghost" onPress={onGoBack} />}
     </View>
   );
 }

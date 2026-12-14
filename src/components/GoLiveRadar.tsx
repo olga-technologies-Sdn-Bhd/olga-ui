@@ -8,13 +8,13 @@ import {
   Easing,
   LayoutAnimation,
   LayoutChangeEvent,
-  Pressable,
   StyleProp,
   StyleSheet,
   Text,
   TextStyle,
   View,
 } from 'react-native';
+import { Pressable } from './Pressable';
 import LinearGradient from 'react-native-linear-gradient';
 import Svg, { Circle, Defs, RadialGradient, Stop } from 'react-native-svg';
 import { showDialog } from './DialogHost';
@@ -630,7 +630,7 @@ export const GoLiveRadar = memo(function GoLiveRadar({ phase, people, disabled, 
                   ],
                 }}
               >
-                <Pressable
+                <Pressable track="go_live_radar"
                   onPressIn={handlePressIn}
                   onPressOut={handlePressOut}
                   onPress={canOpen ? onOpenMatches : phase === 'idle' ? confirmGoLive : undefined}

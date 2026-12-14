@@ -5,6 +5,14 @@ require Pod::Executable.execute_command('node', ['-p',
     {paths: [process.argv[1]]},
   )', __dir__]).strip
 
+# Firebase (crash reports) from CocoaPods. Its Swift package needs dynamic
+# frameworks, which would change how the whole app is linked; that is also why
+# @react-native-firebase stays on 26 (27 dropped CocoaPods).
+$RNFirebaseDisableSPM = true
+$RNFirebaseAsStaticFramework = true
+# No advertising ID, so no App Tracking Transparency prompt.
+$RNFirebaseAnalyticsWithoutAdIdSupport = true
+
 platform :ios, min_ios_version_supported
 prepare_react_native_project!
 
@@ -19,6 +27,12 @@ target 'OlgaMobile' do
 
   # AppDelegate.swift imports react_native_app_auth, which needs a module map.
   pod 'react-native-app-auth', :path => '../node_modules/react-native-app-auth', :modular_headers => true
+
+  # Firebase's Swift pods need module maps from these when linked statically.
+  %w[FirebaseCore FirebaseCoreInternal FirebaseCoreExtension FirebaseInstallations FirebaseSessions
+     FirebaseRemoteConfigInterop FirebaseCrashlytics GoogleUtilities GoogleDataTransport nanopb].each do |name|
+    pod name, :modular_headers => true
+  end
 
   use_react_native!(
     :path => config[:reactNativePath],

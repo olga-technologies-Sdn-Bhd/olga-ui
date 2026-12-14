@@ -1,6 +1,7 @@
 import { BriefcaseBusiness, Building2, Gauge, LucideIcon, Plus, Target } from 'lucide-react-native';
 import { useMemo } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
+import { Pressable } from './Pressable';
 import { MatchFilters } from '../context/PrefsContext';
 import { radius, ThemeColors } from '../theme/colors';
 import { useTheme } from '../theme/ThemeContext';
@@ -35,7 +36,7 @@ export function FilterSummary({ title, intent, filters, onChange, hideFilters }:
   ];
 
   return (
-    <Pressable
+    <Pressable track="filter_summary"
       onPress={onChange}
       accessibilityRole="button"
       accessibilityLabel={`${title}: ${wanted || 'nothing added yet'}. Edit`}

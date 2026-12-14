@@ -38,7 +38,7 @@ export function EmptyRoomScreen({ navigation }: Props) {
         <Text style={styles.h2}>No matches right now</Text>
         <Text style={styles.sub}>Adjust your filters to see more people.</Text>
         <View style={styles.actions}>
-          <Button label="Adjust filters" variant="secondary" onPress={() => navigation.navigate('Filters')} />
+          <Button track="adjust_filters" label="Adjust filters" variant="secondary" onPress={() => navigation.navigate('Filters')} />
         </View>
       </View>
     </Screen>

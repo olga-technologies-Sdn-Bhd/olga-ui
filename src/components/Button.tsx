@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
-import { Pressable, StyleSheet, Text, ViewStyle } from 'react-native';
+import { StyleSheet, Text, ViewStyle } from 'react-native';
+import { Pressable } from './Pressable';
 import { OlgaSpinner } from './OlgaSpinner';
 import { useTheme } from '../theme/ThemeContext';
 import { radius } from '../theme/colors';
@@ -11,6 +12,8 @@ type Variant = 'primary' | 'secondary' | 'ghost' | 'charcoal' | 'danger';
 
 type Props = {
   label: string;
+  // Fixed name for analytics (see components/Pressable.tsx).
+  track: string;
   accessibilityLabel?: string;
   onPress?: () => void;
   variant?: Variant;
@@ -25,7 +28,7 @@ type Props = {
   labelColor?: string;
 };
 
-export function Button({ label, accessibilityLabel = label, onPress, variant = 'primary', loading, disabled, small, style, onDark, labelColor }: Props) {
+export function Button({ label, track, accessibilityLabel = label, onPress, variant = 'primary', loading, disabled, small, style, onDark, labelColor }: Props) {
   const { colors } = useTheme();
   const styles = useMemo(
     () =>
@@ -65,7 +68,7 @@ export function Button({ label, accessibilityLabel = label, onPress, variant = '
   const ghostLabelStyle = onDark ? styles.labelOnDark : styles.labelGhost;
 
   return (
-    <Pressable
+    <Pressable track={track}
       onPress={onPress}
       disabled={disabled || loading}
       accessibilityRole="button"

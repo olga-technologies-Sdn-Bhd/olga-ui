@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Flag, LucideIcon } from 'lucide-react-native';
-import { Pressable, StyleSheet, Text, TextInput } from 'react-native';
+import { StyleSheet, Text, TextInput } from 'react-native';
+import { Pressable } from './Pressable';
 import { ApiError } from '../api/client';
 import { coreApi } from '../api/core';
 import type { MemberReportCategory, MemberReportRequest } from '../api/types';
@@ -102,10 +103,10 @@ export function ReportMemberSheet({ visible, onClose, target, who, resource }: P
             maxLength={MAX_NOTE}
           />
           {error && <Text style={styles.error}>{error}</Text>}
-          <Button label="Send report" loading={busy} disabled={!category} onPress={send} />
+          <Button track="send_report" label="Send report" loading={busy} disabled={!category} onPress={send} />
         </>
       ) : (
-        <Button label="Done" onPress={onClose} />
+        <Button track="done" label="Done" onPress={onClose} />
       )}
     </BottomSheet>
   );
@@ -113,11 +114,11 @@ export function ReportMemberSheet({ visible, onClose, target, who, resource }: P
 
 // A quiet link (Report, or Block with its own icon): on match cards, profiles
 // and incoming Commits.
-export function ReportMemberLink({ onPress, label = 'Report', icon: Icon = Flag }: { onPress: () => void; label?: string; icon?: LucideIcon }) {
+export function ReportMemberLink({ onPress, track, label = 'Report', icon: Icon = Flag }: { onPress: () => void; track: string; label?: string; icon?: LucideIcon }) {
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   return (
-    <Pressable
+    <Pressable track={track}
       onPress={onPress}
       hitSlop={10}
       accessibilityRole="button"

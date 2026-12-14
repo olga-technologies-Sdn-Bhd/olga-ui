@@ -1,6 +1,7 @@
 import { Globe, Ticket } from 'lucide-react-native';
 import { useEffect, useMemo, useRef } from 'react';
-import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Animated, StyleSheet, Text, View } from 'react-native';
+import { Pressable } from './Pressable';
 import LinearGradient from 'react-native-linear-gradient';
 import type { GoLiveMode } from '../context/NearbyContext';
 import { ThemeColors } from '../theme/colors';
@@ -61,7 +62,7 @@ export function GoLiveModeSwitch({ mode, onChange, disabled, offline, scrollY }:
           const on = mode === value;
           const faded = offline && value === 'event';
           return (
-            <Pressable
+            <Pressable track="go_live_mode"
               key={value}
               onPress={() => !disabled && value !== mode && onChange(value)}
               accessibilityRole="tab"

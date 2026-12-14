@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
+import { Pressable } from './Pressable';
 import { ThemeColors } from '../theme/colors';
 import { useTheme } from '../theme/ThemeContext';
 import { fonts, semibold } from '../theme/typography';
@@ -16,7 +17,7 @@ export function RemovableTag({ label, onRemove }: Props) {
   return (
     <View style={styles.wrap}>
       <Text style={styles.label}>{label}</Text>
-      <Pressable onPress={onRemove} hitSlop={6}>
+      <Pressable track="tag_remove" onPress={onRemove} hitSlop={6}>
         <Text style={styles.remove}>×</Text>
       </Pressable>
     </View>

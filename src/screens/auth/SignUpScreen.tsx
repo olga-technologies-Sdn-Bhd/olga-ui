@@ -20,6 +20,7 @@ import { useTheme } from '../../theme/ThemeContext';
 import { fonts, semibold, typeSize } from '../../theme/typography';
 import { showDialog } from '../../components/DialogHost';
 import { openLink } from '../../errors/openLink';
+import { trackTap } from '../../analytics/analytics';
 
 type Step = 'email' | 'verifying' | 'otp' | 'name' | 'mobile' | 'phone' | 'sendingCode' | 'phoneOtp' | 'registering';
 
@@ -372,15 +373,15 @@ export function SignUpScreen() {
           <View style={styles.divider} />
           <SocialSignInButton provider="google" onPress={() => handleProvider('google')} />
           <SocialSignInButton provider="apple" onPress={() => handleProvider('apple')} />
-          <Button label="Use mobile number" variant="ghost" onPress={handleUsePhone} />
+          <Button track="use_mobile_number" label="Use mobile number" variant="ghost" onPress={handleUsePhone} />
           {/* Accepted before any account exists, whichever way they sign in. */}
           <Text style={styles.legal}>
             By continuing, you agree to Ol-ga's{' '}
-            <Text style={styles.legalLink} onPress={() => openLink(TERMS_URL)} accessibilityRole="link">
+            <Text style={styles.legalLink} onPress={() => { trackTap('terms'); openLink(TERMS_URL); }} accessibilityRole="link">
               Terms of use
             </Text>{' '}
             and{' '}
-            <Text style={styles.legalLink} onPress={() => openLink(PRIVACY_URL)} accessibilityRole="link">
+            <Text style={styles.legalLink} onPress={() => { trackTap('privacy'); openLink(PRIVACY_URL); }} accessibilityRole="link">
               Privacy notice
             </Text>
             .
@@ -399,7 +400,7 @@ export function SignUpScreen() {
         <>
           <ChatComposer placeholder="+60 12 345 6789" submitLabel="Send code" inputLabel="Mobile number" keyboardType="phone-pad" onSubmit={handlePhoneSubmit} />
           <Text style={styles.legal}>
-            <Text style={styles.legalLink} onPress={handleUseEmail} accessibilityRole="link">
+            <Text style={styles.legalLink} onPress={() => { trackTap('use_email'); handleUseEmail(); }} accessibilityRole="link">
               Use email instead
             </Text>
           </Text>

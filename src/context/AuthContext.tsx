@@ -26,6 +26,7 @@ import {
 import { loadMemberStore, saveMemberStore } from '../auth/memberStore';
 import { normalizePhone, PhoneProof, PhoneProofExpiredError, proofFrom, proofIsFresh, withPhoneRetries } from '../auth/phone';
 import { EmailStartResult, EntraLoginOptions, useEntraLogin } from '../auth/useEntraLogin';
+import { trackEvent } from '../analytics/analytics';
 
 type AuthState = {
   isAuthenticated: boolean;
@@ -240,6 +241,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
       await persist(resolved.store);
       applyMember(resolved.member);
+      if (resolved.member) trackEvent('login');
       console.info(`[auth] member resolved in ${Date.now() - started} ms (existing=${resolved.member !== null})`);
       return resolved.member !== null;
     },
@@ -276,6 +278,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       await persist(resolved.store);
       phoneRef.current = null; // the proof did its job
       applyMember(resolved.member);
+      trackEvent('login');
       return true;
     },
     [applyMember, persist, signOutPendingDeletion]

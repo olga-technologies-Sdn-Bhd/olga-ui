@@ -2,7 +2,8 @@ import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { Check, CircleAlert, Ellipsis, Trash2 } from 'lucide-react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AppState, FlatList, Keyboard, Pressable, Share, StyleSheet, Text, TextInput, View } from 'react-native';
+import { AppState, FlatList, Keyboard, Share, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable } from '../../components/Pressable';
 import { newIdempotencyKey, withRetries } from '../../api/client';
 import { coreApi } from '../../api/core';
 import type { ImportedContact, InvitationStatus } from '../../api/types';
@@ -313,7 +314,7 @@ export function InviteScreen({ navigation, route }: Props) {
     ]);
 
   const moreButton = (person: Person) => (
-    <Pressable
+    <Pressable track="invite_person_more"
       onPress={() => manage(person)}
       disabled={!!working}
       hitSlop={10}
@@ -337,7 +338,7 @@ export function InviteScreen({ navigation, route }: Props) {
             </View>
             <View style={styles.row}>
               {canResend(p.invitation_status) && (
-                <Button label="New link" accessibilityLabel={`Create new link for ${p.label}`} small variant="secondary" loading={resending === p.invitation_id} onPress={() => resend(p)} />
+                <Button track="invite_new_link" label="New link" accessibilityLabel={`Create new link for ${p.label}`} small variant="secondary" loading={resending === p.invitation_id} onPress={() => resend(p)} />
               )}
               {moreButton({ link_id: p.link_id, invitation_id: p.invitation_id, name: p.label, status: p.invitation_status })}
             </View>
@@ -361,7 +362,7 @@ export function InviteScreen({ navigation, route }: Props) {
             name, their email or phone number, and their job title, company and city if you have them saved. Ol-ga uses them to show how well each person fits your business, and keeps them as long as its policy says.
           </Text>
         </Card>
-        <Button label="Continue" loading={phase === 'reading'} onPress={start} />
+        <Button track="continue" label="Continue" loading={phase === 'reading'} onPress={start} />
         {sentList}
       </Screen>
     );
@@ -375,7 +376,7 @@ export function InviteScreen({ navigation, route }: Props) {
           <Text style={styles.title}>Contacts are turned off</Text>
           <Text style={styles.body}>Allow Ol-ga to access your contacts in Settings, then return here to choose who to invite.</Text>
         </Card>
-        <Button label="Open settings" onPress={() => openPhoneSettings()} />
+        <Button track="open_settings" label="Open settings" onPress={() => openPhoneSettings()} />
       </Screen>
     );
   }
@@ -394,13 +395,13 @@ export function InviteScreen({ navigation, route }: Props) {
               {l.status && <Text style={styles.note}>{INVITE_STATUS_LABEL[l.status]}</Text>}
             </View>
             <View style={styles.row}>
-              {l.status !== 'REVOKED' && <Button label="Share link" accessibilityLabel={`Share link for ${l.name}`} small onPress={() => share(l)} />}
+              {l.status !== 'REVOKED' && <Button track="invite_share_link" label="Share link" accessibilityLabel={`Share link for ${l.name}`} small onPress={() => share(l)} />}
               {moreButton({ link_id: l.link_id, invitation_id: l.invitation_id, name: l.name, status: l.status })}
             </View>
           </Card>
         ))}
         {links.length > 0 && <Text style={styles.note}>The links are shown only here. If you leave, use New link to replace one.</Text>}
-        <Button label="Done" variant="secondary" onPress={() => navigation.goBack()} />
+        <Button track="done" label="Done" variant="secondary" onPress={() => navigation.goBack()} />
       </Screen>
     );
   }
@@ -422,7 +423,7 @@ export function InviteScreen({ navigation, route }: Props) {
           ? 'No contacts with an email or a phone number with its country code were found.'
           : `Pick up to ${INVITE_BATCH_MAX} people. ${selected.size} picked.`}
       </Text>
-      <Pressable onPress={pickDialCode} accessibilityRole="button" accessibilityLabel={`Country code for numbers without one: ${dialName} ${dialCode}. Change`}>
+      <Pressable track="invite_country_code" onPress={pickDialCode} accessibilityRole="button" accessibilityLabel={`Country code for numbers without one: ${dialName} ${dialCode}. Change`}>
         <Text style={styles.note}>
           Numbers without a country code use {dialCode} ({dialName}). <Text style={styles.link}>Change</Text>
         </Text>
@@ -436,7 +437,7 @@ export function InviteScreen({ navigation, route }: Props) {
           const on = selected.has(item.id);
           const already = invitedByName.get(item.name);
           return (
-            <Pressable
+            <Pressable track="invite_person_select"
               onPress={() => toggle(item.id)}
               style={styles.person}
               accessibilityRole="checkbox"
@@ -460,7 +461,7 @@ export function InviteScreen({ navigation, route }: Props) {
       />
       {/* Hidden while typing so the results get the room; back when the keyboard closes. */}
       {!typing && (
-        <Button
+        <Button track="invite_create_links"
           label={selected.size ? `Create links (${selected.size})` : 'Select contacts'}
           loading={busy}
           disabled={selected.size === 0}

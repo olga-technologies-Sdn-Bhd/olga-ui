@@ -2,7 +2,8 @@ import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useFocusEffect } from '@react-navigation/native';
 import { useCallback, useMemo, useState } from 'react';
 import { Check, ChevronRight, Plus, Users } from 'lucide-react-native';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable } from '../../components/Pressable';
 import { ApiError } from '../../api/client';
 import { intentIdFor, nlpApi } from '../../api/nlp';
 import { BackHeader } from '../../components/BackHeader';
@@ -87,7 +88,7 @@ export function EventDetailScreen({ route, navigation }: Props) {
         <Text style={styles.sub} accessibilityLiveRegion="polite">
           {gone ? 'This event is no longer available.' : eventsError ? "Couldn't load this event." : 'Loading event…'}
         </Text>
-        {!gone && eventsError && <Button label="Try again" onPress={refresh} />}
+        {!gone && eventsError && <Button track="try_again" label="Try again" onPress={refresh} />}
       </Screen>
     );
   }
@@ -173,17 +174,17 @@ export function EventDetailScreen({ route, navigation }: Props) {
             </View>
           </View>
         )}
-        {!registered && <Button label="Register" onPress={handleRegister} loading={registering} />}
-        {prioritizeScan && <Button label="Scan QR code" onPress={() => navigation.navigate('CheckInScan', { eventId })} />}
-        {liveAvailable && <Button label="Go Live" variant={prioritizeScan ? 'secondary' : 'primary'} onPress={handleGoLive} />}
+        {!registered && <Button track="register" label="Register" onPress={handleRegister} loading={registering} />}
+        {prioritizeScan && <Button track="scan_qr_code" label="Scan QR code" onPress={() => navigation.navigate('CheckInScan', { eventId })} />}
+        {liveAvailable && <Button track="go_live" label="Go Live" variant={prioritizeScan ? 'secondary' : 'primary'} onPress={handleGoLive} />}
         {scanAvailable && !prioritizeScan && (
-          <Button label="Scan QR code" variant="secondary" onPress={() => navigation.navigate('CheckInScan', { eventId })} />
+          <Button track="scan_qr_code" label="Scan QR code" variant="secondary" onPress={() => navigation.navigate('CheckInScan', { eventId })} />
         )}
         {error && <Text style={styles.error} accessibilityLiveRegion="polite">{error}</Text>}
       </View>
 
       {/* Attendee information sits below the member's next action. */}
-      <Pressable
+      <Pressable track="whos_going"
         onPress={() => navigation.navigate('WhosGoing', { eventId })}
         accessibilityRole="button"
         style={({ pressed }) => [styles.going, pressed && styles.pressed]}
@@ -217,7 +218,7 @@ export function EventDetailScreen({ route, navigation }: Props) {
         <View style={styles.space}>
           <Text style={styles.sectionTitle}>What you're looking for</Text>
           {!editing && !!intentText.trim() && (
-            <Pressable onPress={startEditing} hitSlop={10} accessibilityRole="button">
+            <Pressable track="edit_intent" onPress={startEditing} hitSlop={10} accessibilityRole="button">
               <Text style={styles.link}>Edit</Text>
             </Pressable>
           )}
@@ -235,8 +236,8 @@ export function EventDetailScreen({ route, navigation }: Props) {
             />
             <Text style={styles.hint}>Applies to all events.</Text>
             <View style={styles.editorActions}>
-              <Button label="Cancel" variant="ghost" small style={styles.flex} onPress={() => setEditing(false)} />
-              <Button label="Save changes" small style={styles.flex} onPress={saveIntent} disabled={!draft.trim()} />
+              <Button track="cancel" label="Cancel" variant="ghost" small style={styles.flex} onPress={() => setEditing(false)} />
+              <Button track="save_changes" label="Save changes" small style={styles.flex} onPress={saveIntent} disabled={!draft.trim()} />
             </View>
           </View>
         ) : intentText.trim() ? (
@@ -244,7 +245,7 @@ export function EventDetailScreen({ route, navigation }: Props) {
             <Text style={styles.intent}>{intentText.trim()}</Text>
           </View>
         ) : (
-          <Pressable
+          <Pressable track="edit_intent"
             onPress={startEditing}
             accessibilityRole="button"
             style={({ pressed }) => [styles.intentEmpty, pressed && styles.pressed]}

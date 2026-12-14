@@ -2,7 +2,8 @@ import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { Ban, Check } from 'lucide-react-native';
 import { useCallback, useMemo, useRef, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
+import { Pressable } from '../../components/Pressable';
 import { OlgaSpinner } from '../../components/OlgaSpinner';
 import { usePollWhileFocused } from '../../utils/usePollWhileFocused';
 import { newIdempotencyKey } from '../../api/client';
@@ -173,7 +174,7 @@ export function CommitsPanel() {
   return (
     <Screen glow={false} onRefresh={load} contentStyle={styles.panel}>
       <View>
-        <Pressable
+        <Pressable track="commits_filters"
           onPress={() => navigation.getParent()?.navigate('GoLiveTab', { screen: 'Filters' })}
           accessibilityRole="link"
           style={styles.filterLine}
@@ -234,13 +235,13 @@ export function CommitsPanel() {
             </>
           )}
           <View style={styles.actions}>
-            <Button label="Accept" variant="charcoal" small style={styles.flex} loading={busy === c.request_id} disabled={busy !== null} onPress={() => accept(c)} />
-            <Button label="Decline" variant="secondary" small style={styles.flex} disabled={busy !== null} onPress={() => decline(c)} />
+            <Button track="accept" label="Accept" variant="charcoal" small style={styles.flex} loading={busy === c.request_id} disabled={busy !== null} onPress={() => accept(c)} />
+            <Button track="decline" label="Decline" variant="secondary" small style={styles.flex} disabled={busy !== null} onPress={() => decline(c)} />
           </View>
           {SHOW_COMMIT_SAFETY && (
             <View style={styles.safety}>
-              <ReportMemberLink onPress={() => setReporting(c)} />
-              <ReportMemberLink label="Block" icon={Ban} onPress={() => confirmBlock(c)} />
+              <ReportMemberLink track="report" onPress={() => setReporting(c)} />
+              <ReportMemberLink track="block" label="Block" icon={Ban} onPress={() => confirmBlock(c)} />
             </View>
           )}
           {rowErrors[c.request_id] && <Text style={styles.error}>{rowErrors[c.request_id]}</Text>}
@@ -253,7 +254,7 @@ export function CommitsPanel() {
           <Text style={styles.sectionTitle}>Meetings</Text>
           <ListGroup>
             {meetings.map((m) => (
-              <ListRow
+              <ListRow track="meeting_open"
                 key={m.conversation_id}
                 leading={<Avatar initials={m.display_name ? getInitials(m.display_name) : '?'} memberId={m.member_id} />}
                 title={m.display_name ?? 'Your meeting'}
@@ -287,7 +288,7 @@ export function CommitsPanel() {
               const accepted = o.status === 'ACCEPTED';
               const named = accepted && !!o.recipient.display_name;
               return (
-                <ListRow
+                <ListRow track="sent_commit_open"
                   key={o.request_id}
                   leading={named ? <Avatar initials={getInitials(o.recipient.display_name!)} /> : <Silhouette />}
                   // The name appears only once they accept.

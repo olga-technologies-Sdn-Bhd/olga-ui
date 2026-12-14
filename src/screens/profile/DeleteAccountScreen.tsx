@@ -80,8 +80,8 @@ export function DeleteAccountScreen({ navigation }: Props) {
       </View>
 
       {error && <Text style={styles.error}>{error}</Text>}
-      <Button label={error ? 'Try again' : 'Delete account'} variant="danger" loading={deleting} onPress={confirm} />
-      <Button label="Keep my account" variant="secondary" disabled={deleting} onPress={() => navigation.goBack()} />
+      <Button track="delete_account_confirm" label={error ? 'Try again' : 'Delete account'} variant="danger" loading={deleting} onPress={confirm} />
+      <Button track="keep_my_account" label="Keep my account" variant="secondary" disabled={deleting} onPress={() => navigation.goBack()} />
 
       {/* The safe choice is the ink button; deleting is the quiet one below it. */}
       <ConfirmDialog

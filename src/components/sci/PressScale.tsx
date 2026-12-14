@@ -1,5 +1,6 @@
 import { useRef } from 'react';
-import { Animated, Pressable, PressableProps, StyleProp, ViewStyle } from 'react-native';
+import { Animated, StyleProp, ViewStyle } from 'react-native';
+import { Pressable, PressableProps } from '../Pressable';
 import { useReduceMotion } from './useReduceMotion';
 
 type Props = Omit<PressableProps, 'style'> & { style?: StyleProp<ViewStyle>; pressedStyle?: StyleProp<ViewStyle>; scaleTo?: number };

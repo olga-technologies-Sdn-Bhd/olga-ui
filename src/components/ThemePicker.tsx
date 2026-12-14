@@ -1,6 +1,7 @@
 import { Check } from 'lucide-react-native';
 import { useMemo } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
+import { Pressable } from './Pressable';
 import { ThemeColors } from '../theme/colors';
 import { useTheme } from '../theme/ThemeContext';
 import { THEMES, ThemeInfo } from '../theme/themes';
@@ -17,7 +18,7 @@ export function ThemePicker() {
       {THEMES.map((t) => {
         const selected = t.name === theme;
         return (
-          <Pressable
+          <Pressable track="theme_pick"
             key={t.name}
             onPress={() => setTheme(t.name)}
             accessibilityRole="radio"

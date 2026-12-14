@@ -1,5 +1,6 @@
 import { useEffect, useMemo } from 'react';
-import { AppState, Pressable, StyleSheet, Text, View } from 'react-native';
+import { AppState, StyleSheet, Text, View } from 'react-native';
+import { Pressable } from './Pressable';
 import { consumeOpenedNotification, subscribeNotificationOpened } from '../bluetooth/bleDiscovery';
 import { useNearby } from '../context/NearbyContext';
 import { navigationRef } from '../navigation/navigationRef';
@@ -62,7 +63,7 @@ export function NearbyBanner() {
 
   return (
     <View pointerEvents="box-none" style={[styles.wrap, { top: top + 8 }]}>
-      <Pressable onPress={open} accessibilityRole="button" style={({ pressed }) => [styles.banner, pressed && styles.pressed]}>
+      <Pressable track="nearby_banner" onPress={open} accessibilityRole="button" style={({ pressed }) => [styles.banner, pressed && styles.pressed]}>
         <NearbyAvatar card={banner.peer} size={42} />
         <View style={styles.flex}>
           <Text style={styles.title}>Someone nearby wants to meet</Text>

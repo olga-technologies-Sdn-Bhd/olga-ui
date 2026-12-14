@@ -62,7 +62,7 @@ export function NearbyCommitScreen({ route, navigation }: Props) {
       {shown ? (
         <Card>
           {person ? <NearbyPersonSummary person={person} /> : <NearbyPersonSummary person={shown} />}
-          <ReportMemberLink onPress={() => setReporting(true)} />
+          <ReportMemberLink track="report" onPress={() => setReporting(true)} />
         </Card>
       ) : (
         <Text style={styles.sub}>This person is no longer nearby.</Text>
@@ -94,9 +94,9 @@ export function NearbyCommitScreen({ route, navigation }: Props) {
 
       {error && <Text style={styles.error}>{error}</Text>}
       {sent ? (
-        <Button label="Back to people nearby" variant="secondary" onPress={() => navigation.goBack()} />
+        <Button track="back_to_people_nearby" label="Back to people nearby" variant="secondary" onPress={() => navigation.goBack()} />
       ) : (
-        <Button label="Send request" variant="charcoal" loading={sending} disabled={!person} onPress={send} />
+        <Button track="send_request" label="Send request" variant="charcoal" loading={sending} disabled={!person} onPress={send} />
       )}
       <ReportMemberSheet visible={reporting} onClose={() => setReporting(false)} target={{ memberId }} />
     </Screen>

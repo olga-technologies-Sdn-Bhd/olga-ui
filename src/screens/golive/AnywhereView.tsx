@@ -3,7 +3,8 @@ import { useFocusEffect } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { Bluetooth, ChevronRight, Search, Sparkles, WifiOff } from 'lucide-react-native';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Platform, StyleSheet, Text, View } from 'react-native';
+import { Pressable } from '../../components/Pressable';
 import { ApiError } from '../../api/client';
 import { GENERAL_DURATIONS, MatchCard, MatchingError, MatchingFailure } from '../../api/matching';
 import { BleDebugPanel } from '../../components/BleDebugPanel';
@@ -358,7 +359,7 @@ export function AnywhereView({ navigation, onSwitchMode }: Props) {
             <Text style={styles.h3}>{sharing ? 'Sharing your intent' : 'Visible close by'}</Text>
             <Text style={styles.sub}>{visibleSub}</Text>
           </View>
-          <Button label="End Go Live" variant="secondary" small loading={stopping} disabled={searching} onPress={stop} />
+          <Button track="end_go_live" label="End Go Live" variant="secondary" small loading={stopping} disabled={searching} onPress={stop} />
         </View>
       )}
 
@@ -376,7 +377,7 @@ export function AnywhereView({ navigation, onSwitchMode }: Props) {
         </>
       )}
       {phase === 'found' && shown.length > 0 && (
-        <Pressable
+        <Pressable track="view_matches"
           onPress={openMatches}
           accessibilityRole="button"
           accessibilityLabel={`${shown.length} ${shown.length === 1 ? 'match' : 'matches'} found. View matches.`}
@@ -399,7 +400,7 @@ export function AnywhereView({ navigation, onSwitchMode }: Props) {
         </Pressable>
       )}
       {phase === 'found' && close.length > 0 && (
-        <Pressable
+        <Pressable track="view_nearby"
           onPress={openNearby}
           accessibilityRole="button"
           accessibilityLabel={`${close.length} ${close.length === 1 ? 'person' : 'people'} close by. Open`}
@@ -432,15 +433,15 @@ export function AnywhereView({ navigation, onSwitchMode }: Props) {
       {offline && (
         <Text style={styles.center}>Nearby discovery and new Commits are paused until Ol-ga can reach your privacy settings.</Text>
       )}
-      {sharing && !searching && generalMatches !== null && <Button label="Search again" variant="secondary" small style={styles.again} onPress={find} />}
+      {sharing && !searching && generalMatches !== null && <Button track="search_again" label="Search again" variant="secondary" small style={styles.again} onPress={find} />}
       {/* Live close by only (matching declined or failed): share anywhere too. */}
-      {nearbyOn && !sharing && !searching && !offline && <Button label="Share anywhere too" variant="secondary" small style={styles.again} onPress={find} />}
+      {nearbyOn && !sharing && !searching && !offline && <Button track="share_anywhere_too" label="Share anywhere too" variant="secondary" small style={styles.again} onPress={find} />}
 
       {incoming.length > 0 && (
         <View style={styles.section}>
           <Text style={styles.eyebrow}>Wants to meet you</Text>
           {incoming.map((r) => (
-            <Pressable key={r.id} onPress={() => openRequest(r)} style={({ pressed }) => [styles.request, pressed && styles.pressed]}>
+            <Pressable track="nearby_request_open" key={r.id} onPress={() => openRequest(r)} style={({ pressed }) => [styles.request, pressed && styles.pressed]}>
               <NearbyAvatar card={r.peer} />
               <View style={styles.flex}>
                 <Text style={styles.h3} numberOfLines={1}>
@@ -460,7 +461,7 @@ export function AnywhereView({ navigation, onSwitchMode }: Props) {
         <View style={styles.section}>
           <Text style={styles.eyebrow}>Connected close by</Text>
           {recent.map((r) => (
-            <Pressable key={r.id} onPress={() => openRequest(r)} style={({ pressed }) => [styles.request, pressed && styles.pressed]}>
+            <Pressable track="nearby_request_open" key={r.id} onPress={() => openRequest(r)} style={({ pressed }) => [styles.request, pressed && styles.pressed]}>
               <NearbyAvatar card={r.peer} />
               <View style={styles.flex}>
                 <Text style={styles.h3} numberOfLines={1}>

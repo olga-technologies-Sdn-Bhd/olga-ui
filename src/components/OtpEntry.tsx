@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable } from './Pressable';
 import { OlgaSpinner } from './OlgaSpinner';
 import { ThemeColors } from '../theme/colors';
 import { useTheme } from '../theme/ThemeContext';
@@ -107,14 +108,14 @@ export function OtpEntry({
         </View>
       )}
       {error && <Text style={styles.error} accessibilityRole="alert" accessibilityLiveRegion="polite">{error}</Text>}
-      <Button label="Verify" onPress={() => submit(code)} disabled={busy || code.length !== codeLength} />
+      <Button track="verify" label="Verify" onPress={() => submit(code)} disabled={busy || code.length !== codeLength} />
       <View style={styles.links}>
-        <Pressable onPress={resend} disabled={busy || cooldown > 0} hitSlop={8}>
+        <Pressable track="otp_resend" onPress={resend} disabled={busy || cooldown > 0} hitSlop={8}>
           <Text style={[styles.link, (busy || cooldown > 0) && styles.linkDisabled]}>
             {cooldown > 0 ? `Resend code in ${cooldown}s` : 'Resend code'}
           </Text>
         </Pressable>
-        <Pressable onPress={onChangeEmail} disabled={busy} hitSlop={8}>
+        <Pressable track="otp_change_contact" onPress={onChangeEmail} disabled={busy} hitSlop={8}>
           <Text style={[styles.link, busy && styles.linkDisabled]}>{changeLabel}</Text>
         </Pressable>
       </View>

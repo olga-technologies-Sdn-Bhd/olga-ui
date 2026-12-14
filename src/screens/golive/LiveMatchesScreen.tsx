@@ -111,16 +111,16 @@ export function LiveMatchesScreen({ navigation }: Props) {
         <Card key={card.match.member_id}>
           <MatchSummary card={card} />
           <View style={styles.actions}>
-            <Button
+            <Button track="match_commit"
               label={committedIds.includes(card.match.member_id) ? 'Commit sent' : 'Commit'}
               variant="charcoal"
               small
               style={styles.flex}
               onPress={() => navigation.navigate('Commit', { memberId: card.match.member_id })}
             />
-            <Button label="Pass" variant="secondary" small style={styles.flex} onPress={() => pass(card.match.member_id)} />
+            <Button track="pass" label="Pass" variant="secondary" small style={styles.flex} onPress={() => pass(card.match.member_id)} />
           </View>
-          <ReportMemberLink onPress={() => setReporting(card)} />
+          <ReportMemberLink track="report" onPress={() => setReporting(card)} />
         </Card>
       ))}
 

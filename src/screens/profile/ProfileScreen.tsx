@@ -1,7 +1,8 @@
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useEffect, useMemo, useState } from 'react';
 import { Ban, BriefcaseBusiness, Camera, ChevronRight, Eye, FileText, Hash, LogOut, LucideIcon, Mail, Phone, Search, Server, ShieldCheck } from 'lucide-react-native';
-import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Platform, StyleSheet, Text, View } from 'react-native';
+import { Pressable } from '../../components/Pressable';
 import { coreApi } from '../../api/core';
 import { Avatar } from '../../components/Avatar';
 import { BackHeader } from '../../components/BackHeader';
@@ -99,7 +100,7 @@ export function ProfileScreen({ navigation }: Props) {
       <BackHeader onBack={() => navigation.goBack()} title="Account" />
 
       <View style={styles.identity}>
-        <Pressable
+        <Pressable track="profile_photo"
           onPress={openPhotoSheet}
           accessibilityRole="button"
           accessibilityLabel={picture.hasPicture ? 'Change your photo' : 'Add a photo'}
@@ -131,15 +132,15 @@ export function ProfileScreen({ navigation }: Props) {
 
       <BottomSheet visible={photoSheet} onClose={() => setPhotoSheet(false)} title="Your photo" subtitle="Other members see it next to your name once you are connected.">
         <SheetGroup>
-          <SheetOption label="Take a photo" onPress={() => choosePhoto('camera')} />
-          <SheetOption label="Choose from your photos" onPress={() => choosePhoto('library')} />
-          {picture.hasPicture && <SheetOption label="Remove photo" danger onPress={confirmRemovePhoto} />}
+          <SheetOption track="take_a_photo" label="Take a photo" onPress={() => choosePhoto('camera')} />
+          <SheetOption track="choose_from_your_photos" label="Choose from your photos" onPress={() => choosePhoto('library')} />
+          {picture.hasPicture && <SheetOption track="remove_photo" label="Remove photo" danger onPress={confirmRemovePhoto} />}
         </SheetGroup>
       </BottomSheet>
 
       <Text style={styles.sectionTitle}>Profile</Text>
       <Card style={styles.list}>
-        <Pressable
+        <Pressable track="profile_setup"
           onPress={() => navigation.navigate('ProfileSetup')}
           accessibilityRole="button"
           style={({ pressed }) => [styles.row, pressed && styles.pressed]}
@@ -152,7 +153,7 @@ export function ProfileScreen({ navigation }: Props) {
           <ChevronRight size={18} color={colors.muted} />
         </Pressable>
         <View style={styles.divider} />
-        <Pressable
+        <Pressable track="how_you_appear"
           onPress={() => navigation.navigate('HowYouAppear')}
           accessibilityRole="button"
           style={({ pressed }) => [styles.row, pressed && styles.pressed]}
@@ -166,7 +167,7 @@ export function ProfileScreen({ navigation }: Props) {
         </Pressable>
         <View style={styles.divider} />
         {/* Intent is edited in the Go Live filter. */}
-        <Pressable
+        <Pressable track="profile_go_live"
           onPress={() => navigation.getParent()?.navigate('GoLiveTab', { screen: 'Filters' })}
           accessibilityRole="button"
           style={({ pressed }) => [styles.row, pressed && styles.pressed]}
@@ -201,7 +202,7 @@ export function ProfileScreen({ navigation }: Props) {
 
       <Text style={styles.sectionTitle}>Privacy and safety</Text>
       <Card style={styles.list}>
-        <Pressable
+        <Pressable track="blocked_members"
           onPress={() => navigation.navigate('BlockedMembers')}
           accessibilityRole="button"
           style={({ pressed }) => [styles.row, pressed && styles.pressed]}
@@ -213,7 +214,7 @@ export function ProfileScreen({ navigation }: Props) {
           <ChevronRight size={18} color={colors.muted} />
         </Pressable>
         <View style={styles.divider} />
-        <Pressable
+        <Pressable track="discovery"
           onPress={() => navigation.navigate('Discovery')}
           accessibilityRole="button"
           style={({ pressed }) => [styles.row, pressed && styles.pressed]}
@@ -235,7 +236,7 @@ export function ProfileScreen({ navigation }: Props) {
         ].map((link, i) => (
           <View key={link.url}>
             {i > 0 && <View style={styles.divider} />}
-            <Pressable
+            <Pressable track="profile_link"
               onPress={() => openLink(link.url)}
               accessibilityRole="link"
               style={({ pressed }) => [styles.row, pressed && styles.pressed]}
@@ -260,8 +261,8 @@ export function ProfileScreen({ navigation }: Props) {
         <ThemePicker />
       </Card>
 
-      <Button label="Sign out" variant="secondary" loading={loggingOut} onPress={confirmLogOut} style={styles.logout} />
-      <Pressable
+      <Button track="sign_out" label="Sign out" variant="secondary" loading={loggingOut} onPress={confirmLogOut} style={styles.logout} />
+      <Pressable track="delete_account"
         onPress={() => navigation.navigate('DeleteAccount')}
         accessibilityRole="button"
         hitSlop={8}

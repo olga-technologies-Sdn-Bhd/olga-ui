@@ -1,3 +1,4 @@
+import { trackApi } from '../analytics/analytics';
 import type { ApiErrorBody, WithEtag } from './types';
 
 // The dev Azure containers scale to zero and can take ~50 s to answer the
@@ -230,6 +231,22 @@ export function withEtag<T extends { e_tag?: string }>(r: { data: T; headers: He
   return { ...rest, etag: e_tag ?? r.headers.get('ETag') ?? '' };
 }
 
+// Every call goes through here, so failures, slow calls and key actions are
+// recorded in one place. A cancelled call is neither.
+async function sendTracked<T>(baseUrl: string, method: Method, path: string, body: unknown, options?: RequestOptions) {
+  const startedAt = Date.now();
+  try {
+    const response = await send<T>(baseUrl, method, path, body, options);
+    trackApi(method, path, startedAt, { status: response.status }, body);
+    return response;
+  } catch (error) {
+    if (error instanceof ApiError && error.code !== REQUEST_CANCELLED) {
+      trackApi(method, path, startedAt, { status: error.status, code: error.code });
+    }
+    throw error;
+  }
+}
+
 type ClientConfig = {
   // Add the signed-in user's Entra access token as a Bearer header.
   sendAccessToken?: boolean;
@@ -241,7 +258,7 @@ export function makeApiClient(baseUrl: string, config: ClientConfig = {}) {
     return token ? { ...options, headers: { Authorization: `Bearer ${token}`, ...options?.headers } } : options;
   };
   const data = <T>(method: Method, path: string, body: unknown, options?: RequestOptions) =>
-    send<T>(baseUrl, method, path, body, withAuth(options)).then((r) => r.data);
+    sendTracked<T>(baseUrl, method, path, body, withAuth(options)).then((r) => r.data);
 
   return {
     get: <T>(path: string, options?: RequestOptions) => data<T>('GET', path, undefined, options),
@@ -251,6 +268,6 @@ export function makeApiClient(baseUrl: string, config: ClientConfig = {}) {
     del: <T>(path: string, options?: RequestOptions) => data<T>('DELETE', path, undefined, options),
     // Same as the above but also returns status + response headers (e.g. ETag).
     send: <T>(method: Method, path: string, body?: unknown, options?: RequestOptions) =>
-      send<T>(baseUrl, method, path, body, withAuth(options)),
+      sendTracked<T>(baseUrl, method, path, body, withAuth(options)),
   };
 }

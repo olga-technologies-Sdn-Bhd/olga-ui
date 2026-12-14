@@ -2,7 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useFocusEffect, useIsFocused } from '@react-navigation/native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { BellOff, EllipsisVertical, Lock, ShieldAlert } from 'lucide-react-native';
-import { FlatList, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type ViewToken } from 'react-native';
+import { FlatList, Platform, ScrollView, StyleSheet, Text, TextInput, View, type ViewToken } from 'react-native';
+import { Pressable } from '../../components/Pressable';
 import { OlgaSpinner } from '../../components/OlgaSpinner';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ApiError, getMemberId, INVALID_RESPONSE, newIdempotencyKey, REQUEST_CANCELLED } from '../../api/client';
@@ -1105,7 +1106,7 @@ function ConversationThread({ route, navigation }: Props) {
       <Screen>
         <BackHeader onBack={() => navigation.goBack()} />
         <Text style={styles.h3}>This conversation isn't available any more.</Text>
-        <Button label="Back to chat" variant="secondary" onPress={() => navigation.goBack()} />
+        <Button track="back_to_chat" label="Back to chat" variant="secondary" onPress={() => navigation.goBack()} />
       </Screen>
     );
   }
@@ -1115,7 +1116,7 @@ function ConversationThread({ route, navigation }: Props) {
       <Screen>
         <BackHeader onBack={() => navigation.goBack()} />
         <Text style={styles.h3}>{unavailable}</Text>
-        <Button label="Back to chat" variant="secondary" onPress={() => navigation.goBack()} />
+        <Button track="back_to_chat" label="Back to chat" variant="secondary" onPress={() => navigation.goBack()} />
       </Screen>
     );
   }
@@ -1127,7 +1128,7 @@ function ConversationThread({ route, navigation }: Props) {
           chevron
         onBack={() => navigation.goBack()}
         left={
-          <Pressable
+          <Pressable track="chat_member_profile"
             style={styles.header}
             onPress={() => peerId && navigation.navigate('MemberProfile', { memberId: peerId, name: displayName, headline: conversation?.headline || peer?.headline })}
             disabled={!peerId}
@@ -1151,7 +1152,7 @@ function ConversationThread({ route, navigation }: Props) {
           </Pressable>
         }
         right={
-          <Pressable
+          <Pressable track="conversation_options"
             onPress={() => (conversation || peer) && openSheet({ kind: 'menu' })}
             style={styles.menu}
             hitSlop={8}
@@ -1171,7 +1172,7 @@ function ConversationThread({ route, navigation }: Props) {
         {loadError && (
           <View>
             <Text style={styles.error} accessibilityLiveRegion="polite">{loadError}</Text>
-            <Button label="Try again" variant="secondary" small onPress={sync} />
+            <Button track="try_again" label="Try again" variant="secondary" small onPress={sync} />
           </View>
         )}
         {outboxError && <Text style={styles.error} accessibilityLiveRegion="polite">{outboxError}</Text>}
@@ -1188,7 +1189,7 @@ function ConversationThread({ route, navigation }: Props) {
           {olderCursor && (
             <View style={styles.connected}>
               {olderError && <Text style={styles.error} accessibilityLiveRegion="polite">Couldn’t load older messages.</Text>}
-              <Button label={olderError ? 'Try again' : 'Load older messages'} accessibilityLabel={loadingOlder ? 'Loading older messages' : 'Load older messages'} loading={loadingOlder} variant="secondary" small onPress={loadOlder} />
+              <Button track="load_older_messages" label={olderError ? 'Try again' : 'Load older messages'} accessibilityLabel={loadingOlder ? 'Loading older messages' : 'Load older messages'} loading={loadingOlder} variant="secondary" small onPress={loadOlder} />
             </View>
           )}
           {!olderCursor && (conversation || peer) && (
@@ -1246,14 +1247,14 @@ function ConversationThread({ route, navigation }: Props) {
                 </View>
               )}
             </Text>
-            {reach === 'key-changed' && peerId && <Pill label="Trust new phone" tone="active" onPress={() => chat.trustNewKey(peerId)} />}
+            {reach === 'key-changed' && peerId && <Pill track="trust_new_phone" label="Trust new phone" tone="active" onPress={() => chat.trustNewKey(peerId)} />}
           </View>
         )}
         {/* Quick replies sit right above the input, and step aside while typing. */}
         {canSend && !draft.trim() && recordingMs === null && (
           <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.quickReplies}>
             {QUICK_REPLIES.map((q) => (
-              <Pill key={q.label} label={q.label} tone="white" onPress={() => setDraft(q.text)} />
+              <Pill track="quick_reply" key={q.label} label={q.label} tone="white" onPress={() => setDraft(q.text)} />
             ))}
           </ScrollView>
         )}
@@ -1298,7 +1299,7 @@ function ConversationThread({ route, navigation }: Props) {
       <BottomSheet visible={sheet !== null} onClose={closeSheet} title={sheetTitle(sheet, name)} subtitle={sheetSubtitle(sheet, name)}>
         {sheet?.kind === 'mine' && (
           <SheetGroup>
-            <SheetOption
+            <SheetOption track="delete_message"
               label="Delete message"
               danger
               onPress={() => openSheet({ kind: 'confirmDelete', message: sheet.message, idempotencyKey: newIdempotencyKey() })}
@@ -1307,14 +1308,14 @@ function ConversationThread({ route, navigation }: Props) {
         )}
         {sheet?.kind === 'confirmDelete' && (
           <>
-            <Button label="Delete" variant="danger" loading={sheetBusy} onPress={() => deleteMessage(sheet.message, sheet.idempotencyKey)} />
-            <Button label="Cancel" variant="secondary" disabled={sheetBusy} onPress={closeSheet} />
+            <Button track="delete" label="Delete" variant="danger" loading={sheetBusy} onPress={() => deleteMessage(sheet.message, sheet.idempotencyKey)} />
+            <Button track="cancel" label="Cancel" variant="secondary" disabled={sheetBusy} onPress={closeSheet} />
           </>
         )}
         {sheet?.kind === 'theirs' && (
           <SheetGroup>
-            <SheetOption label="Report message" onPress={() => openSheet({ kind: 'report', message: sheet.message })} />
-            <SheetOption label={`Block ${firstName ?? 'this member'}`} danger onPress={() => openSheet({ kind: 'confirmBlock' })} />
+            <SheetOption track="report_message" label="Report message" onPress={() => openSheet({ kind: 'report', message: sheet.message })} />
+            <SheetOption track="block" label={`Block ${firstName ?? 'this member'}`} danger onPress={() => openSheet({ kind: 'confirmBlock' })} />
           </SheetGroup>
         )}
         {sheet?.kind === 'report' && (
@@ -1329,14 +1330,14 @@ function ConversationThread({ route, navigation }: Props) {
               multiline
               maxLength={MAX_REPORT_NOTE}
             />
-            <Button label="Send report" loading={sheetBusy} disabled={!reportCategory} onPress={() => submitReport(sheet.message)} />
+            <Button track="send_report" label="Send report" loading={sheetBusy} disabled={!reportCategory} onPress={() => submitReport(sheet.message)} />
           </>
         )}
         {sheet?.kind === 'reported' && (
           <>
-            <Button label="Done" onPress={closeSheet} />
+            <Button track="done" label="Done" onPress={closeSheet} />
             {conversation?.can_send && (
-              <Button
+              <Button track="block"
                 label={`Block ${firstName ?? 'this member'}`}
                 variant="secondary"
                 onPress={() => openSheet({ kind: 'confirmBlock' })}
@@ -1346,15 +1347,15 @@ function ConversationThread({ route, navigation }: Props) {
         )}
         {sheet?.kind === 'confirmBlock' && (
           <>
-            <Button label="Block" variant="danger" loading={sheetBusy} onPress={block} />
-            <Button label="Cancel" variant="secondary" disabled={sheetBusy} onPress={closeSheet} />
+            <Button track="block" label="Block" variant="danger" loading={sheetBusy} onPress={block} />
+            <Button track="cancel" label="Cancel" variant="secondary" disabled={sheetBusy} onPress={closeSheet} />
           </>
         )}
         {sheet?.kind === 'menu' && (
           <SheetGroup>
-            {conversation && !networkDown && <SheetOption label="Mute notifications" onPress={() => openSheet({ kind: 'mute' })} />}
+            {conversation && !networkDown && <SheetOption track="mute_notifications" label="Mute notifications" onPress={() => openSheet({ kind: 'mute' })} />}
             {peerId && (
-              <SheetOption
+              <SheetOption track="report"
                 label={`Report ${firstName ?? 'this member'}`}
                 onPress={() => {
                   closeSheet();
@@ -1363,22 +1364,22 @@ function ConversationThread({ route, navigation }: Props) {
                 }}
               />
             )}
-            <SheetOption label={`Block ${firstName ?? 'this member'}`} danger onPress={() => openSheet({ kind: 'confirmBlock' })} />
+            <SheetOption track="block" label={`Block ${firstName ?? 'this member'}`} danger onPress={() => openSheet({ kind: 'confirmBlock' })} />
           </SheetGroup>
         )}
         {sheet?.kind === 'attach' && (
           <SheetGroup>
-            <SheetOption label="Take a photo" onPress={() => attach(() => pickPhoto('camera'))} />
-            <SheetOption label="Choose a photo" onPress={() => attach(() => pickPhoto('library'))} />
-            <SheetOption label="PDF document" onPress={() => attach(pickPdf)} />
+            <SheetOption track="take_a_photo" label="Take a photo" onPress={() => attach(() => pickPhoto('camera'))} />
+            <SheetOption track="choose_a_photo" label="Choose a photo" onPress={() => attach(() => pickPhoto('library'))} />
+            <SheetOption track="pdf_document" label="PDF document" onPress={() => attach(pickPdf)} />
           </SheetGroup>
         )}
         {sheet?.kind === 'mute' && (
           <SheetGroup>
             {MUTE_OPTIONS.map((o) => (
-              <SheetOption key={o.label} label={o.label} onPress={() => mute(o.ms)} />
+              <SheetOption track="mute_choice" key={o.label} label={o.label} onPress={() => mute(o.ms)} />
             ))}
-            {conversation?.muted_until && <SheetOption label="Unmute" onPress={() => mute(null)} />}
+            {conversation?.muted_until && <SheetOption track="unmute" label="Unmute" onPress={() => mute(null)} />}
           </SheetGroup>
         )}
         {sheetError && <Text style={styles.error}>{sheetError}</Text>}

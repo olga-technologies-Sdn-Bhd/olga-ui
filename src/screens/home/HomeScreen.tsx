@@ -4,7 +4,8 @@ import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useFocusEffect } from '@react-navigation/native';
 import { Check, ChevronRight, SlidersHorizontal, Ticket, TrendingUp } from 'lucide-react-native';
 import { ElementRef, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, AppState, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Animated, AppState, Platform, RefreshControl, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Pressable } from '../../components/Pressable';
 import { OlgaSpinner } from '../../components/OlgaSpinner';
 import { hiddenRefreshIndicatorProps, OlgaRefreshIndicator } from '../../components/OlgaRefreshIndicator';
 import { coreApi } from '../../api/core';
@@ -434,7 +435,7 @@ export function HomeScreen({ navigation }: Props) {
               {period === 'morning' ? 'Good morning' : period === 'noon' ? 'Good afternoon' : 'Good evening'}, {firstName || 'there'}
             </Text>
           </Animated.View>
-          <Pressable
+          <Pressable track="your_social_capital_index_sci"
             style={({ pressed }) => [styles.capital, pressed && styles.pressed]}
             onPress={() => navigation.navigate('NetworkTab', { screen: 'Sci' })}
             accessibilityRole="button"
@@ -478,7 +479,7 @@ export function HomeScreen({ navigation }: Props) {
 
         {/* Prompts fade as they pass under the pinned Ask bar. */}
         <Animated.View style={[styles.body, { opacity: cardFade }]}>
-          <Pressable
+          <Pressable track="home_next_action"
             style={({ pressed }) => [styles.nextAction, pressed && styles.pressed]}
             accessibilityRole="button"
             onPress={nextAction.open}
@@ -491,7 +492,7 @@ export function HomeScreen({ navigation }: Props) {
             <ChevronRight size={20} color={colors.accent} />
           </Pressable>
 
-          <Pressable
+          <Pressable track="home_complete_profile"
             onPress={() => navigation.navigate('ProfileSetup')}
             accessibilityRole="button"
             hitSlop={8}
@@ -519,7 +520,7 @@ export function HomeScreen({ navigation }: Props) {
                 // "Network · 3h" -> a small label on the left, the time on the right.
                 const [label, when] = u.meta.split(' · ');
                 return (
-                  <Pressable
+                  <Pressable track="home_update"
                     key={u.key}
                     onPress={u.onPress}
                     disabled={!u.onPress}
@@ -562,7 +563,7 @@ export function HomeScreen({ navigation }: Props) {
               </View>
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.weekCards}>
                 {weekEvents.map(event => (
-                  <Pressable
+                  <Pressable track="home_event_open"
                     key={event.event_id}
                     style={styles.weekCard}
                     accessibilityRole="button"
@@ -591,7 +592,7 @@ export function HomeScreen({ navigation }: Props) {
           {FILTERS.map(f => {
             const active = f.key === filter;
             return (
-              <Pressable
+              <Pressable track="home_filter"
                 key={f.key}
                 onPress={() => setFilter(f.key)}
                 style={styles.tab}
@@ -612,7 +613,7 @@ export function HomeScreen({ navigation }: Props) {
         </Animated.View>
 
         <View style={[styles.header, { height: headerHeight, paddingTop: topInset }]} pointerEvents="box-none">
-          <Pressable
+          <Pressable track="home_period"
             disabled={!TEAM_TOOLS}
             onLongPress={() => setTryPeriod(PERIODS[(PERIODS.indexOf(period) + 1) % PERIODS.length])}
             accessibilityElementsHidden
@@ -626,7 +627,7 @@ export function HomeScreen({ navigation }: Props) {
             </Animated.View>
           </Pressable>
           <View style={styles.me}>
-            <Pressable
+            <Pressable track="home_chat"
               style={styles.headerAction}
               onPress={() => navigation.navigate('ChatTab', { screen: 'ChatHome', params: { tab: invitations.length ? 'commits' : 'chats' } })}
               accessibilityRole="button"
@@ -639,14 +640,14 @@ export function HomeScreen({ navigation }: Props) {
                 </View>
               )}
             </Pressable>
-            <Pressable onPress={() => navigation.navigate('Profile')} hitSlop={8} accessibilityRole="button" accessibilityLabel="Your account">
+            <Pressable track="your_account" onPress={() => navigation.navigate('Profile')} hitSlop={8} accessibilityRole="button" accessibilityLabel="Your account">
               <Avatar own initials={(firstName || '?').slice(0, 1).toUpperCase()} size="sm" dark />
             </Pressable>
           </View>
         </View>
 
         <Animated.View style={[styles.askWrap, { height: askBand, top: headerHeight, transform: [{ translateY: askY }] }]} pointerEvents="box-none">
-          <Pressable
+          <Pressable track="ask_ol_ga_who_can_help"
             onPress={() => navigation.navigate('OlgaAgent')}
             accessibilityRole="button"
             accessibilityLabel="Ask Ol-ga who can help"

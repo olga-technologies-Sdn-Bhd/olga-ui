@@ -1,6 +1,7 @@
 import { LucideIcon } from 'lucide-react-native';
 import { useEffect, useMemo, useRef } from 'react';
-import { Animated, Easing, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Animated, Easing, Modal, StyleSheet, Text, View } from 'react-native';
+import { Pressable } from './Pressable';
 import { radius, ThemeColors } from '../theme/colors';
 import { useTheme } from '../theme/ThemeContext';
 import { fonts, semibold } from '../theme/typography';
@@ -70,9 +71,9 @@ export function Dialog({ visible, icon: Icon, tone = 'info', title, message, act
   return (
     <Modal visible={visible} transparent animationType="none" statusBarTranslucent onRequestClose={() => leave(onDismiss)}>
       <Animated.View style={[StyleSheet.absoluteFill, styles.dim, { opacity: dim }]} />
-      <Pressable style={styles.backdrop} onPress={() => leave(onDismiss)}>
+      <Pressable track="dialog_dismiss" style={styles.backdrop} onPress={() => leave(onDismiss)}>
         <Animated.View style={[styles.cardWrap, { opacity, transform: [{ scale }] }]}>
-          <Pressable style={styles.card} onPress={() => {}} accessibilityRole="alert">
+          <Pressable track={null} style={styles.card} onPress={() => {}} accessibilityRole="alert">
             {Icon && (
               <View style={[styles.iconWrap, { backgroundColor: iconFill }]}>
                 <Icon size={24} color={iconColor} strokeWidth={2} />
@@ -84,7 +85,7 @@ export function Dialog({ visible, icon: Icon, tone = 'info', title, message, act
               {actions.map((a, i) => {
                 const kind = a.kind ?? (i === 0 ? 'primary' : 'secondary');
                 return (
-                  <Button
+                  <Button track={i === 0 ? 'dialog_first' : 'dialog_other'}
                     key={a.label}
                     label={a.label}
                     variant={kind === 'primary' ? 'charcoal' : 'ghost'}

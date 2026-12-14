@@ -113,21 +113,21 @@ export function CommitScreen({ route, navigation }: Props) {
           {card ? (
             <Card>
               <MatchSummary card={card} />
-              <ReportMemberLink onPress={() => setReporting(true)} />
+              <ReportMemberLink track="report" onPress={() => setReporting(true)} />
             </Card>
           ) : <Text style={styles.sub}>This person is no longer available.</Text>}
           <Text style={styles.sectionTitle}>Where</Text>
           <View style={styles.tags}>
             {spots.map((s) => (
-              <Pill key={s.spot_id} label={s.label} tone={where === s.spot_id ? 'active' : 'default'} onPress={() => setWhere(s.spot_id)} />
+              <Pill track="commit_place" key={s.spot_id} label={s.label} tone={where === s.spot_id ? 'active' : 'default'} onPress={() => setWhere(s.spot_id)} />
             ))}
-            <Pill label={THEIR_CHOICE_LABEL} tone={where === THEIR_CHOICE ? 'active' : 'default'} onPress={() => setWhere(THEIR_CHOICE)} />
+            <Pill track="commit_place_their_choice" label={THEIR_CHOICE_LABEL} tone={where === THEIR_CHOICE ? 'active' : 'default'} onPress={() => setWhere(THEIR_CHOICE)} />
           </View>
 
           <Text style={styles.sectionTitle}>When</Text>
           <View style={styles.tags}>
             {WHEN_ORDER.map((w) => (
-              <Pill key={w} label={WHEN_LABELS[w]} tone={when === w ? 'active' : 'default'} onPress={() => setWhen(w)} />
+              <Pill track="commit_time" key={w} label={WHEN_LABELS[w]} tone={when === w ? 'active' : 'default'} onPress={() => setWhen(w)} />
             ))}
           </View>
 
@@ -143,18 +143,18 @@ export function CommitScreen({ route, navigation }: Props) {
 
       {error && <Text style={styles.error}>{error}</Text>}
       {notLive && (
-        <Button label="Go Live" variant="secondary" onPress={() => navigation.navigate('GoLive')} />
+        <Button track="go_live" label="Go Live" variant="secondary" onPress={() => navigation.navigate('GoLive')} />
       )}
 
       {sent ? (
         <View style={styles.confirmationActions}>
-          <Button label="Back to matches" variant="secondary" onPress={() => navigation.goBack()} />
-          {!!card && <ReportMemberLink onPress={() => setReporting(true)} />}
+          <Button track="back_to_matches" label="Back to matches" variant="secondary" onPress={() => navigation.goBack()} />
+          {!!card && <ReportMemberLink track="report" onPress={() => setReporting(true)} />}
         </View>
       ) : (
         <>
           {remaining !== undefined && <Text style={styles.sub}>{remaining} of {limit} Commits left</Text>}
-          <Button
+          <Button track="send_commit"
             label="Send Commit"
             variant="charcoal"
             loading={sending}

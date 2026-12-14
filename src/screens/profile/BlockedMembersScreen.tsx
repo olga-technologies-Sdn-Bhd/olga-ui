@@ -1,7 +1,8 @@
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { Ban, CircleAlert } from 'lucide-react-native';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { LayoutAnimation, Pressable, StyleSheet, Text } from 'react-native';
+import { LayoutAnimation, StyleSheet, Text } from 'react-native';
+import { Pressable } from '../../components/Pressable';
 import { OlgaSpinner } from '../../components/OlgaSpinner';
 import { ApiError } from '../../api/client';
 import { coreApi } from '../../api/core';
@@ -83,7 +84,7 @@ export function BlockedMembersScreen({ navigation }: Props) {
       {failed && (
         <Card style={styles.empty}>
           <Text style={styles.emptyText}>Couldn't load your blocked members.</Text>
-          <Button label="Try again" variant="secondary" small onPress={load} />
+          <Button track="try_again" label="Try again" variant="secondary" small onPress={load} />
         </Card>
       )}
 
@@ -103,7 +104,7 @@ export function BlockedMembersScreen({ navigation }: Props) {
               title={m.display_name ?? 'Member'}
               subtitle={`Blocked ${blockedOn(m.blocked_at)}`}
               trailing={
-                <Pressable
+                <Pressable track="unblock"
                   onPress={() => confirmUnblock(m)}
                   disabled={busy !== null}
                   accessibilityRole="button"

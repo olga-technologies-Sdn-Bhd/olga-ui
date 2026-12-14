@@ -32,7 +32,7 @@ export function TagInput({ placeholder, onAdd }: Props) {
         onSubmitEditing={handleAdd}
         returnKeyType="done"
       />
-      <Button label="Add" small onPress={handleAdd} />
+      <Button track="add" label="Add" small onPress={handleAdd} />
     </View>
   );
 }

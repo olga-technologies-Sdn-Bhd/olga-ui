@@ -85,7 +85,7 @@ export function MemberProfileScreen({ route, navigation }: Props) {
               <Text style={styles.note} accessibilityLiveRegion="polite">
                 Couldn't load this profile.
               </Text>
-              <Button label="Try again" variant="secondary" onPress={load} />
+              <Button track="try_again" label="Try again" variant="secondary" onPress={load} />
             </>
           )}
         </>

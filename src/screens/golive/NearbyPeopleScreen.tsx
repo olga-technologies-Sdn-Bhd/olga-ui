@@ -81,14 +81,14 @@ export function NearbyPeopleScreen({ navigation }: Props) {
           <Card key={person.card.m}>
             <NearbyPersonSummary person={person} />
             <View style={styles.actions}>
-              <Button
+              <Button track="nearby_commit"
                 label={status ?? 'Commit'}
                 variant="charcoal"
                 small
                 style={styles.flex}
                 onPress={() => navigation.navigate('NearbyCommit', { memberId: person.card.m })}
               />
-              <Button label="Pass" variant="secondary" small style={styles.flex} onPress={() => pass(person.card.m)} />
+              <Button track="pass" label="Pass" variant="secondary" small style={styles.flex} onPress={() => pass(person.card.m)} />
             </View>
           </Card>
         );

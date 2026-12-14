@@ -1,6 +1,7 @@
 import { Check } from 'lucide-react-native';
 import { Children, Fragment, isValidElement, useMemo } from 'react';
-import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { KeyboardAvoidingView, Modal, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable } from './Pressable';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { radius, ThemeColors } from '../theme/colors';
 import { useTheme } from '../theme/ThemeContext';
@@ -25,8 +26,8 @@ export function BottomSheet({ visible, onClose, title, subtitle, children }: Pro
       {/* The modal window doesn't resize for the keyboard, so lift the sheet
           itself above it (e.g. the report note). */}
       <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
-        <Pressable style={styles.backdrop} onPress={onClose}>
-          <Pressable style={[styles.sheet, { paddingBottom: 20 + bottom }]} onPress={() => {}}>
+        <Pressable track="sheet_dismiss" style={styles.backdrop} onPress={onClose}>
+          <Pressable track={null} style={[styles.sheet, { paddingBottom: 20 + bottom }]} onPress={() => {}}>
             <View style={styles.handle} />
             {title && <Text style={styles.title}>{title}</Text>}
             {subtitle && <Text style={styles.subtitle}>{subtitle}</Text>}
@@ -42,6 +43,7 @@ export function BottomSheet({ visible, onClose, title, subtitle, children }: Pro
 
 type OptionProps = {
   label: string;
+  track: string;
   onPress: () => void;
   danger?: boolean;
   selected?: boolean;
@@ -49,11 +51,11 @@ type OptionProps = {
 
 // One slim row in a sheet's option group (actions, mute options). Put rows in
 // a SheetGroup so they sit together like the report reasons.
-export function SheetOption({ label, onPress, danger, selected }: OptionProps) {
+export function SheetOption({ label, track, onPress, danger, selected }: OptionProps) {
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   return (
-    <Pressable
+    <Pressable track={track}
       onPress={onPress}
       style={({ pressed }) => [styles.option, selected && styles.optionSelected, pressed && styles.optionPressed]}
       accessibilityRole="button"
@@ -101,7 +103,7 @@ export function SheetChoices<T extends string>({
       {options.map((o, i) => {
         const selected = o.value === value;
         return (
-          <Pressable
+          <Pressable track="sheet_choice"
             key={o.value}
             onPress={() => onChange(o.value)}
             style={({ pressed }) => [styles.choice, i > 0 && styles.choiceDivider, pressed && styles.optionPressed]}
