@@ -6,7 +6,10 @@ import react_native_app_auth
 
 @main
 class AppDelegate: UIResponder, UIApplicationDelegate, RNAppAuthAuthorizationFlowManager {
-  // The window lives in SceneDelegate (iOS 27 stops an app that has none).
+  // SceneDelegate creates the window (iOS 27 stops an app that has no scene) and
+  // sets it here too: react-native-app-auth reads appDelegate.window to show the
+  // sign-in page, and the app crashes if this property is missing.
+  var window: UIWindow?
   weak var authorizationFlowManagerDelegate: RNAppAuthAuthorizationFlowManagerDelegate?
 
   var reactNativeDelegate: ReactNativeDelegate?
@@ -76,6 +79,7 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 
     let window = UIWindow(windowScene: windowScene)
     self.window = window
+    app.window = window
 
     factory.startReactNative(
       withModuleName: "OlgaMobile",
