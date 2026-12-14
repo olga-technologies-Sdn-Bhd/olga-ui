@@ -1,3 +1,5 @@
+import { VolumeX } from 'lucide-react-native';
+import { showDialog } from '../components/DialogHost';
 import { useSyncExternalStore } from 'react';
 import { PermissionsAndroid, Platform } from 'react-native';
 import Sound, { AudioEncoderAndroidType, createSound, OutputFormatAndroidType, type AudioSet } from 'react-native-nitro-sound';
@@ -118,6 +120,7 @@ export async function togglePlay(uri: string) {
     await player.startPlayer(uri);
   } catch {
     set({ playing: false });
+    showDialog("Couldn't play this message", 'Please try again.', undefined, { icon: VolumeX, tone: 'danger' });
   }
 }
 

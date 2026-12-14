@@ -1,4 +1,5 @@
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
+import { screenErrorLayout } from '../errors/ErrorBoundary';
 import { ChatScreen } from '../screens/chat/ChatScreen';
 import { ConversationScreen } from '../screens/chat/ConversationScreen';
 import { MeetupScreen } from '../screens/commits/MeetupScreen';
@@ -10,7 +11,7 @@ const Stack = createNativeStackNavigator<ChatStackParamList>();
 
 export function ChatStack() {
   return (
-    <Stack.Navigator screenOptions={STACK_OPTIONS}>
+    <Stack.Navigator screenOptions={STACK_OPTIONS} screenLayout={screenErrorLayout}>
       <Stack.Screen name="ChatHome" component={ChatScreen} />
       <Stack.Screen name="Meetup" component={MeetupScreen} />
       <Stack.Screen name="Conversation" component={ConversationScreen} />

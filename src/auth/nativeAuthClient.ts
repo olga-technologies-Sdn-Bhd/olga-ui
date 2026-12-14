@@ -49,6 +49,13 @@ export function isUserNotFound(error: unknown): boolean {
   return error instanceof NativeAuthError && (error.code === 'user_not_found' || error.errorCodes.includes(50034));
 }
 
+// Sign-up refused because the email already has an account. Sign-in by code is
+// tried first, so this means an account with no email-code sign-in: usually one
+// created with Google or Apple.
+export function isUserAlreadyExists(error: unknown): boolean {
+  return error instanceof NativeAuthError && (error.code === 'user_already_exists' || error.errorCodes.includes(1003037));
+}
+
 // Wrong or expired code: let the user retry or resend.
 export function isInvalidCode(error: unknown): boolean {
   return (

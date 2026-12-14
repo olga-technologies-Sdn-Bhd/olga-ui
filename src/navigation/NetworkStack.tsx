@@ -1,4 +1,5 @@
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
+import { screenErrorLayout } from '../errors/ErrorBoundary';
 import { MemberProfileScreen } from '../screens/profile/MemberProfileScreen';
 import { BusinessScreen } from '../screens/sci/BusinessScreen';
 import { InviteScreen } from '../screens/sci/InviteScreen';
@@ -15,7 +16,7 @@ const Stack = createNativeStackNavigator<HomeStackParamList>();
 // or replacing any of their data and invitation flows.
 export function NetworkStack() {
   return (
-    <Stack.Navigator initialRouteName="Sci" screenOptions={STACK_OPTIONS}>
+    <Stack.Navigator initialRouteName="Sci" screenOptions={STACK_OPTIONS} screenLayout={screenErrorLayout}>
       <Stack.Screen name="Sci" component={SciScreen} />
       <Stack.Screen name="SciPeople" component={SciPeopleScreen} />
       <Stack.Screen name="Business" component={BusinessScreen} />

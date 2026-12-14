@@ -4,6 +4,8 @@ import { StatusBar, Text, TextInput } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { warmUpApis } from './src/api/warmup';
 import { DialogHost } from './src/components/DialogHost';
+import { ErrorBoundary } from './src/errors/ErrorBoundary';
+import { markAppShown } from './src/errors/unexpectedError';
 import { flushEventLinks, startEventLinks } from './src/navigation/eventLinks';
 import { flushInviteLinks, startInviteLinks } from './src/navigation/inviteLinks';
 import { AuthProvider } from './src/context/AuthContext';
@@ -29,6 +31,7 @@ import { fonts } from './src/theme/typography';
 function ThemedApp() {
   // Wake the dev APIs (cold start) while the user is still signing in.
   useEffect(() => {
+    markAppShown();
     warmUpApis();
     // Event links (QR codes, shares) can open the app before sign-in.
     startEventLinks();
@@ -73,7 +76,9 @@ function App() {
   return (
     <SafeAreaProvider>
       <ThemeProvider>
-        <ThemedApp />
+        <ErrorBoundary where="app">
+          <ThemedApp />
+        </ErrorBoundary>
       </ThemeProvider>
     </SafeAreaProvider>
   );

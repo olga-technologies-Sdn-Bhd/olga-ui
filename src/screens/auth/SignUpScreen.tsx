@@ -1,6 +1,6 @@
 import { CircleAlert, MailX, Phone, UserRound } from 'lucide-react-native';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Linking, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Button } from '../../components/Button';
 import { ChatComposer } from '../../components/ChatComposer';
@@ -11,7 +11,7 @@ import { SocialSignInButton } from '../../components/SocialSignInButton';
 import { warmUpApis } from '../../api/warmup';
 import { PRIVACY_URL, TERMS_URL } from '../../config/env';
 import { AccountDeletionPendingError, MemberRecoveryUnavailableError } from '../../auth/memberSession';
-import { isExpiredSession, isInvalidCode, NativeAuthError } from '../../auth/nativeAuthClient';
+import { isExpiredSession, isInvalidCode, isUserAlreadyExists, NativeAuthError } from '../../auth/nativeAuthClient';
 import { maskPhone, normalizePhone, PHONE_CODE_LENGTH, PHONE_RESEND_COOLDOWN_S, phoneProblem } from '../../auth/phone';
 import { EntraProvider, isUserCancelledLogin } from '../../auth/useEntraLogin';
 import { useAuth } from '../../context/AuthContext';
@@ -19,6 +19,7 @@ import { ThemeColors } from '../../theme/colors';
 import { useTheme } from '../../theme/ThemeContext';
 import { fonts, semibold, typeSize } from '../../theme/typography';
 import { showDialog } from '../../components/DialogHost';
+import { openLink } from '../../errors/openLink';
 
 type Step = 'email' | 'verifying' | 'otp' | 'name' | 'mobile' | 'phone' | 'sendingCode' | 'phoneOtp' | 'registering';
 
@@ -116,6 +117,20 @@ export function SignUpScreen() {
     } catch (error) {
       setEmail('');
       setStep('email');
+      if (isUserAlreadyExists(error)) {
+        inProgress.current = false;
+        showDialog(
+          'Use Google or Apple',
+          'This email already has an Ol-ga account that does not sign in with a code. Continue with the option you used when you joined.',
+          [
+            { text: 'Continue with Google', onPress: () => handleProvider('google') },
+            { text: 'Continue with Apple', onPress: () => handleProvider('apple') },
+            { text: 'Use another email', style: 'cancel' },
+          ],
+          { icon: UserRound }
+        );
+        return;
+      }
       showDialog(
         "Couldn't send a code",
         error instanceof NativeAuthError && error.code === 'network_error'
@@ -361,11 +376,11 @@ export function SignUpScreen() {
           {/* Accepted before any account exists, whichever way they sign in. */}
           <Text style={styles.legal}>
             By continuing, you agree to Ol-ga's{' '}
-            <Text style={styles.legalLink} onPress={() => Linking.openURL(TERMS_URL)} accessibilityRole="link">
+            <Text style={styles.legalLink} onPress={() => openLink(TERMS_URL)} accessibilityRole="link">
               Terms of use
             </Text>{' '}
             and{' '}
-            <Text style={styles.legalLink} onPress={() => Linking.openURL(PRIVACY_URL)} accessibilityRole="link">
+            <Text style={styles.legalLink} onPress={() => openLink(PRIVACY_URL)} accessibilityRole="link">
               Privacy notice
             </Text>
             .
