@@ -143,7 +143,7 @@ export function SciScreen({ navigation, route }: Props) {
 
   const invite = () => {
     setPerson(null);
-    navigation.navigate('Invite', { ventureId: ventureId || undefined });
+    navigation.navigate('ConnectContacts', { ventureId: ventureId || undefined });
   };
   // One tap from a row or the person sheet: invite and share the link, then
   // read the lists again so they show the person as Invited.
@@ -377,7 +377,7 @@ export function SciScreen({ navigation, route }: Props) {
                 </View>
                 <View style={styles.rowText}>
                   <Text style={styles.reachName}>Invite more people</Text>
-                  <Text style={styles.sub}>From your phone's contacts</Text>
+                  <Text style={styles.sub}>From your phone or Google contacts</Text>
                 </View>
                 <ChevronRight size={18} color={colors.muted} />
               </PressScale>

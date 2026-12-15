@@ -15,6 +15,13 @@ export async function askForContactsAccess(): Promise<boolean> {
   return answer === 'authorized' || answer === 'limited';
 }
 
+// Already allowed: read again without asking.
+export async function hasContactsAccess(): Promise<boolean> {
+  if (Platform.OS === 'android') return PermissionsAndroid.check(PermissionsAndroid.PERMISSIONS.READ_CONTACTS);
+  const status = await Contacts.checkPermission();
+  return status === 'authorized' || status === 'limited';
+}
+
 // Every contact on the phone (all accounts); the screen picks who can be invited.
 export async function readDeviceContacts(): Promise<RawContact[]> {
   return Contacts.getAllWithoutPhotos();

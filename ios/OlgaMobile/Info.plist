@@ -48,7 +48,7 @@
 	<key>NSCameraUsageDescription</key>
 	<string>Ol-ga uses the camera when you choose to scan an event check-in code or take a profile or chat photo.</string>
 	<key>NSContactsUsageDescription</key>
-	<string>Ol-ga reads your contacts only when you choose to invite people you know. Only the people you pick are sent to Ol-ga.</string>
+	<string>Ol-ga looks up your contacts' phone numbers and emails to show who is already here. They are not saved. Only people you invite are kept, with the details you have for them.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Ol-ga uses the microphone when you hold the record button to make a voice message.</string>
 	<key>NSPhotoLibraryUsageDescription</key>

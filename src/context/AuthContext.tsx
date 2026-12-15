@@ -1,6 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { ApiError, newIdempotencyKey, setAccessTokenProvider, setMemberIdProvider, withRetries } from '../api/client';
 import { clearCache } from '../api/offlineCache';
+import { clearConnectedContacts } from '../sci/connectedContacts';
+import { forgetAllSources } from '../sci/contactSources';
 import { coreApi } from '../api/core';
 import { clearNearby } from '../nearby/store';
 import { registerDevice, removeDevice } from '../chat/device';
@@ -114,6 +116,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const clearNotice = useCallback(() => setNotice(null), []);
 
   const applyMember = useCallback((next: StoredMember | null) => {
+    // Imported address books belong to whoever connected them.
+    if (next?.member_id !== memberRef.current?.member_id) clearConnectedContacts();
     memberRef.current = next;
     setMember(next);
   }, []);
@@ -403,6 +407,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     await removeDevice().catch(() => {});
     // What was kept on the phone for offline use goes with the session.
     memberRef.current = null;
+    clearConnectedContacts();
+    if (member?.member_id) await forgetAllSources(member.member_id).catch(() => undefined);
     if (member?.member_id) await Promise.all([clearCache(member.member_id), clearPendingText(member.member_id).catch(() => false)]);
     await entraLogOut();
     // Keep the member records so the same email signs straight back in.

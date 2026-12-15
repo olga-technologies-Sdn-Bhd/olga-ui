@@ -30,7 +30,7 @@ export function SciStartSteps({ hasBusiness, hasPeople, scored, onBusiness, onIn
     },
     {
       title: 'Invite people you know',
-      body: 'Choose who to invite from your contacts. Ol-ga imports only the people you select.',
+      body: 'See who is already on Ol-ga, and invite the people who aren’t.',
       done: hasPeople,
       action: { label: 'Invite people', onPress: onInvite },
     },

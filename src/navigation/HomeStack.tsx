@@ -11,7 +11,9 @@ import { ProfileScreen } from '../screens/profile/ProfileScreen';
 import { ProfileSetupScreen } from '../screens/profile/ProfileSetupScreen';
 import { AcceptInvitationScreen } from '../screens/sci/AcceptInvitationScreen';
 import { BusinessScreen } from '../screens/sci/BusinessScreen';
+import { ConnectContactsScreen } from '../screens/sci/ConnectContactsScreen';
 import { InviteScreen } from '../screens/sci/InviteScreen';
+import { PeopleYouMayKnowScreen } from '../screens/sci/PeopleYouMayKnowScreen';
 import { OfferWantScreen } from '../screens/sci/OfferWantScreen';
 import { SciPeopleScreen } from '../screens/sci/SciPeopleScreen';
 import { SciScreen } from '../screens/sci/SciScreen';
@@ -35,6 +37,8 @@ export function HomeStack() {
       <Stack.Screen name="OfferWant" component={OfferWantScreen} />
       <Stack.Screen name="Sci" component={SciScreen} />
       <Stack.Screen name="SciPeople" component={SciPeopleScreen} />
+      <Stack.Screen name="ConnectContacts" component={ConnectContactsScreen} />
+      <Stack.Screen name="PeopleYouMayKnow" component={PeopleYouMayKnowScreen} />
       <Stack.Screen name="Invite" component={InviteScreen} />
       <Stack.Screen name="AcceptInvitation" component={AcceptInvitationScreen} getId={({ params }) => String(params.revision)} />
       {/* Olga rises from the bottom, like a sheet you close with X. */}

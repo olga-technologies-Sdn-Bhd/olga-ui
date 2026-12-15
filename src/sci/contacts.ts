@@ -56,12 +56,13 @@ export function phoneForImport(raw: string, dialCode?: string): string | null {
   return local ? normalizePhone(`${dialCode}${local}`) : null;
 }
 
-const looksLikeEmail = (value: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
+export const looksLikeEmail = (value: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
 
 // People who can be invited (an email or a usable phone), by name. A full
 // international number wins over one that needs dialCode.
 export function deviceContactsFrom(raw: RawContact[], dialCode?: string): DeviceContact[] {
   const people: DeviceContact[] = [];
+  const seen = new Set<string>();
   for (const c of raw) {
     const email = (c.emailAddresses ?? []).map((e) => e.email.trim()).find(looksLikeEmail) ?? null;
     const numbers = (c.phoneNumbers ?? []).map((p) => p.number);
@@ -69,6 +70,10 @@ export function deviceContactsFrom(raw: RawContact[], dialCode?: string): Device
     const assumed = full || !dialCode ? null : (numbers.map((n) => phoneForImport(n, dialCode)).find((p): p is string => !!p) ?? null);
     const phone = full ?? assumed;
     if (!email && !phone) continue;
+    // Also saved on the phone, which comes first.
+    if (c.recordID.startsWith('google:') && [email?.toLowerCase(), phone].some((v) => v && seen.has(v))) continue;
+    if (email) seen.add(email.toLowerCase());
+    if (phone) seen.add(phone);
     const name = (c.displayName || `${c.givenName ?? ''} ${c.familyName ?? ''}`).trim().replace(/\s+/g, ' ') || email || phone || '';
     people.push({
       id: c.recordID,

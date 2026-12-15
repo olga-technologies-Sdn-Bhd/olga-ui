@@ -947,6 +947,17 @@ export type ImportContact = {
   city?: string | null;
 };
 
+// POST /v1/contacts/matches: which contacts are members who allow being found.
+// ref is the app's own handle and comes back with the match; nothing is stored.
+export type ContactMatchItem = { ref: string; email?: string; phone?: string };
+export type ContactMatch = {
+  ref: string;
+  member_id: string;
+  display_name: string;
+  headline?: string | null;
+  relationship: 'NONE' | 'REQUESTED' | 'CONNECTED';
+};
+
 export type ImportContactsRequest = {
   contacts: ImportContact[];
 };

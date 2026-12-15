@@ -27,8 +27,13 @@ export type HomeStackParamList = {
   Sci: { ventureId?: string; name?: string } | undefined;
   // Everyone in the SCI, with search and band filters; band preselects one.
   SciPeople: { band?: 'NETWORK' | 'WAITLIST' | 'REPOSITORY'; ventureId?: string } | undefined;
-  // Pick people from the phone's contacts and send them invitation links.
-  Invite: { ventureId?: string };
+  // Choose where contacts come from: this phone, Google.
+  ConnectContacts: { ventureId?: string };
+  // Which of those contacts are already on Ol-ga.
+  PeopleYouMayKnow: { ventureId?: string };
+  // Pick people from those contacts and send them invitation links; manage:
+  // only the links already made.
+  Invite: { ventureId?: string; manage?: boolean };
   // Someone opened an invitation link; the token is held in memory, not here.
   AcceptInvitation: { revision: number };
   // The Olga agent (a preview); prompt: sent as the first message.

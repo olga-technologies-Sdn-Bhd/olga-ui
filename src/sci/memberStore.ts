@@ -20,6 +20,14 @@ export function makeMemberStore<T>(name: string) {
     async load(memberId: string): Promise<T | null> {
       return (await readAll())[memberId] ?? null;
     },
+    async remove(memberId: string) {
+      const rest = await readAll();
+      delete rest[memberId];
+      await Keychain.setGenericPassword(service, JSON.stringify(rest), {
+        service,
+        accessible: Keychain.ACCESSIBLE.WHEN_UNLOCKED_THIS_DEVICE_ONLY,
+      });
+    },
     async save(memberId: string, value: T) {
       const all = await readAll();
       await Keychain.setGenericPassword(service, JSON.stringify({ ...all, [memberId]: value }), {
