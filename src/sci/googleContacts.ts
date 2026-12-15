@@ -3,9 +3,11 @@ import { authorize, AuthConfiguration, refresh } from 'react-native-app-auth';
 import { environment } from '../config/environments/selected';
 import type { RawContact } from './contacts';
 
-// Reads the member's Google contacts: sign in on Google's own page once, then
-// read again silently with Google's refresh token until the member
-// disconnects. Tokens go to nobody but Google and are never logged.
+// Finds the people in the member's Google account, as Happenstance does: saved
+// contacts, "Other contacts", meeting attendees and the people they emailed
+// (headers only). Sign in on Google's own page once, then read again silently
+// with Google's refresh token until the member disconnects. Tokens and what is
+// read go to nobody but Google (and the matching lookup), and are never logged.
 const PAGE_SIZE = 1000;
 const MAX_PAGES = 10;
 const PERSON_FIELDS = 'names,emailAddresses,phoneNumbers,organizations,addresses';
@@ -35,21 +37,122 @@ const toRaw = (p: GooglePerson): RawContact => ({
   postalAddresses: (p.addresses ?? []).map((a) => ({ city: a.city })),
 });
 
-async function readAll(token: string): Promise<RawContact[]> {
+const get = async <T,>(token: string, url: string): Promise<T> => {
+  const response = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
+  if (!response.ok) throw new Error(`Google answered ${response.status}`);
+  return (await response.json()) as T;
+};
+
+// Saved contacts, and "Other contacts" (people Gmail saved for the member).
+async function readPeople(token: string, other: boolean): Promise<RawContact[]> {
   const people: RawContact[] = [];
   let page = '';
   for (let i = 0; i < MAX_PAGES; i++) {
-    const response = await fetch(
-      `https://people.googleapis.com/v1/people/me/connections?personFields=${PERSON_FIELDS}&pageSize=${PAGE_SIZE}${page ? `&pageToken=${encodeURIComponent(page)}` : ''}`,
-      { headers: { Authorization: `Bearer ${token}` } },
+    const url = other
+      ? `https://people.googleapis.com/v1/otherContacts?readMask=names,emailAddresses,phoneNumbers&pageSize=${PAGE_SIZE}`
+      : `https://people.googleapis.com/v1/people/me/connections?personFields=${PERSON_FIELDS}&pageSize=${PAGE_SIZE}`;
+    const body = await get<{ connections?: GooglePerson[]; otherContacts?: GooglePerson[]; nextPageToken?: string }>(
+      token,
+      `${url}${page ? `&pageToken=${encodeURIComponent(page)}` : ''}`,
     );
-    if (!response.ok) throw new Error(`Google contacts answered ${response.status}`);
-    const body = (await response.json()) as { connections?: GooglePerson[]; nextPageToken?: string };
-    people.push(...(body.connections ?? []).map(toRaw));
+    people.push(...(body.connections ?? body.otherContacts ?? []).map(toRaw));
     if (!body.nextPageToken) break;
     page = body.nextPageToken;
   }
   return people;
+}
+
+// People found by email address, with the name Google gave them if any.
+type Found = Map<string, string>;
+const NOT_PEOPLE = /^(no-?reply|do-?not-?reply|notifications?|mailer-daemon|calendar-notification|support|info|news(letter)?|billing|alerts?)[@+.]/i;
+function addPerson(found: Found, email: string | undefined, name: string | undefined, self: string) {
+  const address = (email ?? '').trim().toLowerCase();
+  if (!address.includes('@') || address === self || NOT_PEOPLE.test(address) || address.endsWith('calendar.google.com')) return;
+  if (!found.has(address) || (!found.get(address) && name)) found.set(address, (name ?? '').trim().replace(/^"|"$/g, ''));
+}
+const asContacts = (found: Found, kind: string): RawContact[] =>
+  [...found].map(([email, name]) => ({ recordID: `google:${kind}:${email}`, displayName: name || email, emailAddresses: [{ email }] }));
+
+// Everyone in the member's meetings over the last year (attendees only).
+const CALENDAR_PAGES = 4;
+async function readCalendar(token: string, self: string): Promise<RawContact[]> {
+  const found: Found = new Map();
+  const from = new Date(Date.now() - 365 * 24 * 3600 * 1000).toISOString();
+  let page = '';
+  for (let i = 0; i < CALENDAR_PAGES; i++) {
+    const body = await get<{ items?: { attendees?: { email?: string; displayName?: string; self?: boolean; resource?: boolean }[] }[]; nextPageToken?: string }>(
+      token,
+      `https://www.googleapis.com/calendar/v3/calendars/primary/events?singleEvents=true&maxResults=2500&timeMin=${encodeURIComponent(from)}&fields=items(attendees(email,displayName,self,resource)),nextPageToken${page ? `&pageToken=${encodeURIComponent(page)}` : ''}`,
+    );
+    for (const event of body.items ?? []) for (const a of event.attendees ?? []) if (!a.self && !a.resource) addPerson(found, a.email, a.displayName, self);
+    if (!body.nextPageToken) break;
+    page = body.nextPageToken;
+  }
+  return asContacts(found, 'calendar');
+}
+
+// The people the member wrote to: To and Cc of their sent mail, headers only
+// (never subjects or bodies), the latest few hundred messages.
+const SENT_MAX = 400;
+const PARALLEL = 8;
+// "Name" <a@b.com>, c@d.com, "Tan, Maya" <m@t.com> -> [name, address] pairs.
+export function parseAddresses(header: string): [string, string][] {
+  const parts = header.match(/(?:"[^"]*"|[^,])+/g) ?? [];
+  return parts.flatMap((part) => {
+    const angled = /<([^<>\s]+@[^<>\s]+)>/.exec(part);
+    const address = angled?.[1] ?? /[^\s<>"]+@[^\s<>"]+/.exec(part)?.[0];
+    if (!address) return [];
+    const name = angled ? part.slice(0, angled.index).trim().replace(/^"|"$/g, '') : '';
+    return [[name, address] as [string, string]];
+  });
+}
+async function readSentMail(token: string, self: string): Promise<RawContact[]> {
+  const ids: string[] = [];
+  let page = '';
+  while (ids.length < SENT_MAX) {
+    const body = await get<{ messages?: { id: string }[]; nextPageToken?: string }>(
+      token,
+      `https://gmail.googleapis.com/gmail/v1/users/me/messages?labelIds=SENT&maxResults=500&q=${encodeURIComponent('newer_than:2y')}${page ? `&pageToken=${encodeURIComponent(page)}` : ''}`,
+    );
+    ids.push(...(body.messages ?? []).map((m) => m.id));
+    if (!body.nextPageToken) break;
+    page = body.nextPageToken;
+  }
+  const found: Found = new Map();
+  const queue = ids.slice(0, SENT_MAX);
+  const work = async () => {
+    for (let id = queue.shift(); id; id = queue.shift()) {
+      const message = await get<{ payload?: { headers?: { name: string; value: string }[] } }>(
+        token,
+        `https://gmail.googleapis.com/gmail/v1/users/me/messages/${id}?format=metadata&metadataHeaders=To&metadataHeaders=Cc&fields=payload/headers`,
+      ).catch(() => null);
+      for (const h of message?.payload?.headers ?? [])
+        for (const [name, address] of parseAddresses(h.value)) addPerson(found, address, name, self);
+    }
+  };
+  await Promise.all(Array.from({ length: PARALLEL }, work));
+  return asContacts(found, 'mail');
+}
+
+export const SCOPES = {
+  contacts: 'https://www.googleapis.com/auth/contacts.readonly',
+  other: 'https://www.googleapis.com/auth/contacts.other.readonly',
+  calendar: 'https://www.googleapis.com/auth/calendar.readonly',
+  mail: 'https://www.googleapis.com/auth/gmail.metadata',
+} as const;
+
+// Reads what the member allowed (Google lets them untick any of it). A part
+// that fails is left out rather than failing the rest.
+async function readAll(token: string, granted: string[], self: string): Promise<RawContact[]> {
+  const has = (scope: string) => granted.length === 0 || granted.some((g) => g === scope || g.endsWith(scope.split('/').pop()!));
+  const parts = await Promise.allSettled([
+    has(SCOPES.contacts) ? readPeople(token, false) : Promise.resolve([]),
+    has(SCOPES.other) ? readPeople(token, true) : Promise.resolve([]),
+    has(SCOPES.calendar) ? readCalendar(token, self) : Promise.resolve([]),
+    has(SCOPES.mail) ? readSentMail(token, self) : Promise.resolve([]),
+  ]);
+  if (parts.every((p) => p.status === 'rejected')) throw (parts[0] as PromiseRejectedResult).reason;
+  return parts.flatMap((p) => (p.status === 'fulfilled' ? p.value : []));
 }
 
 const ios = Platform.OS === 'ios';
@@ -60,7 +163,7 @@ const auth = (): AuthConfiguration => {
   return {
     clientId,
     redirectUrl: `${scheme}:/google`,
-    scopes: ['https://www.googleapis.com/auth/contacts.readonly', 'email'],
+    scopes: [...Object.values(SCOPES), 'email'],
     serviceConfiguration: {
       authorizationEndpoint: 'https://accounts.google.com/o/oauth2/v2/auth',
       tokenEndpoint: 'https://oauth2.googleapis.com/token',
@@ -85,12 +188,13 @@ export async function connectGoogleContacts(): Promise<GoogleRead & { email: str
   if (!config) throw new Error('Google contacts are not set up');
   // consent + offline: Google gives a refresh token only when it asks.
   const result = await authorize({ ...auth(), additionalParameters: { prompt: 'consent', access_type: 'offline' } });
-  const [contacts, email] = await Promise.all([readAll(result.accessToken), accountEmail(result.accessToken)]);
+  const email = await accountEmail(result.accessToken);
+  const contacts = await readAll(result.accessToken, result.scopes ?? [], email.toLowerCase());
   return { contacts, email, renewal: result.refreshToken || null };
 }
 
 // Null when Google no longer accepts the renewal (revoked or expired): connect again.
-export async function rereadGoogleContacts(renewal: string): Promise<GoogleRead | null> {
+export async function rereadGoogleContacts(renewal: string, email: string): Promise<GoogleRead | null> {
   if (!config) return null;
   let token;
   try {
@@ -99,7 +203,7 @@ export async function rereadGoogleContacts(renewal: string): Promise<GoogleRead 
     if (/invalid_grant|unauthorized_client|invalid_client/i.test(String((e as Error)?.message ?? e))) return null;
     throw e;
   }
-  return { contacts: await readAll(token.accessToken), renewal: token.refreshToken ?? renewal };
+  return { contacts: await readAll(token.accessToken, [], email.toLowerCase()), renewal: token.refreshToken ?? renewal };
 }
 
 export async function disconnectGoogle(renewal: string) {

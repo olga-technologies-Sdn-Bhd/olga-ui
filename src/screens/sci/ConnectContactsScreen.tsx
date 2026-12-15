@@ -1,5 +1,5 @@
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { Check, ChevronRight, CircleAlert, Contact, Link2, Mail, Plus } from 'lucide-react-native';
+import { Check, ChevronRight, CircleAlert, Contact, Link2, Plus } from 'lucide-react-native';
 import { useEffect, useMemo, useState } from 'react';
 import { Platform, StyleSheet, Text, View } from 'react-native';
 import { isUserCancelledLogin } from '../../auth/useEntraLogin';
@@ -9,9 +9,11 @@ import { showDialog } from '../../components/DialogHost';
 import { Screen } from '../../components/Screen';
 import { ConnectHero } from '../../components/sci/ConnectHero';
 import { PressScale } from '../../components/sci/PressScale';
+import { AppleContactsMark, GoogleMark } from '../../components/sci/SourceIcons';
 import { environment } from '../../config/environments/selected';
 import { useAuth } from '../../context/AuthContext';
 import { HomeStackParamList } from '../../navigation/types';
+import type { RawContact } from '../../sci/contacts';
 import { setGoogleContacts, setPhoneContacts, useConnectedContacts } from '../../sci/connectedContacts';
 import { forgetGoogle, forgetPhone, reconnectSources, rememberGoogle, rememberPhone } from '../../sci/contactSources';
 import { askForContactsAccess, openPhoneSettings, readDeviceContacts } from '../../sci/deviceContacts';
@@ -25,6 +27,22 @@ type Props = NativeStackScreenProps<HomeStackParamList, 'ConnectContacts'>;
 
 const PHONE_TITLE = Platform.OS === 'ios' ? 'Apple Contacts' : 'Phone contacts';
 const count = (n: number) => `${n.toLocaleString('en-GB')} ${n === 1 ? 'contact' : 'contacts'}`;
+const people = (n: number) => `${n.toLocaleString('en-GB')} ${n === 1 ? 'person' : 'people'}`;
+
+// What was found in Google, by where: one person counted once (by email).
+function googleSummary(list: RawContact[]): string {
+  const seen = new Set<string>();
+  const by = { contacts: 0, mail: 0, calendar: 0 };
+  for (const c of list) {
+    const key = c.emailAddresses?.[0]?.email?.toLowerCase() ?? c.recordID;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    if (c.recordID.startsWith('google:mail:')) by.mail += 1;
+    else if (c.recordID.startsWith('google:calendar:')) by.calendar += 1;
+    else by.contacts += 1;
+  }
+  return [people(seen.size), by.mail ? `${by.mail} from Gmail` : '', by.calendar ? `${by.calendar} from Calendar` : ''].filter(Boolean).join(' · ');
+}
 
 // "Make your network searchable" (the Happenstance flow): connect the phone's
 // contacts and Google accounts once; they are read again by themselves after.
@@ -109,9 +127,13 @@ export function ConnectContactsScreen({ navigation, route }: Props) {
 
       <View style={styles.card}>
         <View style={styles.row}>
-          <View style={[styles.icon, { backgroundColor: colors.tintGreen }]}>
-            <Contact size={20} color={colors.onTintGreen} strokeWidth={2} />
-          </View>
+          {Platform.OS === 'ios' ? (
+            <AppleContactsMark size={50} />
+          ) : (
+            <View style={[styles.icon, { backgroundColor: colors.tintGreen }]}>
+              <Contact size={20} color={colors.onTintGreen} strokeWidth={2} />
+            </View>
+          )}
           <View style={styles.text}>
             <Text style={styles.name}>{PHONE_TITLE}</Text>
             <Text style={styles.sub}>{phone ? count(phone.length) : 'People from your address book'}</Text>
@@ -129,12 +151,12 @@ export function ConnectContactsScreen({ navigation, route }: Props) {
       {showGoogle && (
         <View style={styles.card}>
           <View style={styles.row}>
-            <View style={[styles.icon, { backgroundColor: colors.tintPeach }]}>
-              <Mail size={20} color={colors.onTintPeach} strokeWidth={2} />
+            <View style={styles.tile}>
+              <GoogleMark size={26} />
             </View>
             <View style={styles.text}>
               <Text style={styles.name}>Google</Text>
-              <Text style={styles.sub}>{googleAccounts.length ? count(state.google.length) : googleContactsReady ? 'Contacts' : 'Coming soon'}</Text>
+              <Text style={styles.sub}>{googleAccounts.length ? googleSummary(state.google) : googleContactsReady ? 'Gmail, Calendar and Contacts' : 'Coming soon'}</Text>
             </View>
           </View>
           {googleAccounts.map((email) => (
@@ -161,7 +183,7 @@ export function ConnectContactsScreen({ navigation, route }: Props) {
 
       {/* Placeholder wording: to be confirmed by Ol-ga before release. */}
       <Text style={styles.note}>
-        Ol-ga looks up these numbers and emails to find members who allow it. They aren’t saved, and nobody is contacted without your approval. Tap Connected to disconnect.
+        From Google, Ol-ga reads your contacts, who was in your meetings and who you emailed (names and addresses only, never subjects or messages). It looks them up to find members who allow it. Nothing is saved, and nobody is contacted without your approval. Tap Connected to disconnect.
       </Text>
 
       <Button track="continue" label="Continue" disabled={all.length === 0 || !!busy} onPress={() => navigation.navigate('PeopleYouMayKnow', { ventureId })} />
@@ -182,6 +204,8 @@ const makeStyles = (colors: ThemeColors) =>
     lead: { fontSize: typeSize.body, lineHeight: 20, color: colors.muted },
     card: { backgroundColor: colors.surface, borderRadius: radius.md, borderWidth: 1, borderColor: colors.line, padding: 14, gap: 12 },
     row: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+    // Brand marks sit on white, as on Google's own buttons, in every theme.
+    tile: { width: 50, height: 50, borderRadius: 12, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: colors.line, alignItems: 'center', justifyContent: 'center' },
     icon: { width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center' },
     text: { flex: 1, gap: 2 },
     name: { fontSize: typeSize.body, fontWeight: semibold, color: colors.text },
