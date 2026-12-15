@@ -55,7 +55,7 @@ export async function reconnectSources(memberId: string, have: { phone: boolean;
     if (have.googleAccounts.includes(account.email)) continue;
     jobs.push(
       (async () => {
-        const read = await rereadGoogleContacts(account.renewal);
+        const read = await rereadGoogleContacts(account.renewal, account.email);
         if (!read) return forgetGoogle(memberId, account.email);
         setGoogleContacts(account.email, read.contacts);
         if (read.renewal && read.renewal !== account.renewal) await rememberGoogle(memberId, { email: account.email, renewal: read.renewal });
