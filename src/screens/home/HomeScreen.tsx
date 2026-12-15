@@ -95,7 +95,24 @@ type Update = {
   body: string;
   icon: React.ReactNode;
   onPress?: () => void;
+  // Buttons under the text (e.g. "Not yet" / "Yes, we met").
+  actions?: { label: string; track: string; primary?: boolean; onPress: () => void }[];
 };
+
+// Ask "Did you meet…?" an hour after the connection was last active, for at
+// most this many people at a time.
+const ASK_AFTER_MS = 3600 * 1000;
+const MAX_ASKS = 2;
+const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+function meetingDay(iso: string, now: number): string {
+  const d = new Date(iso);
+  const day = (t: number) => Math.floor((t - new Date(t).getTimezoneOffset() * 60000) / 86400000);
+  const diff = day(now) - day(d.getTime());
+  if (diff <= 0) return ' today';
+  if (diff === 1) return ' yesterday';
+  if (diff < 7) return ` on ${WEEKDAYS[d.getDay()]}`;
+  return ` on ${d.getDate()} ${MONTHS[d.getMonth()].slice(0, 3)}`;
+}
 
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -135,7 +152,7 @@ export function HomeScreen({ navigation }: Props) {
   const { height: screenHeight } = useWindowDimensions();
   const [askHeight, setAskHeight] = useState(0);
   const askBand = Math.max(MIN_ASK_BAND, askHeight + 12);
-  const { prefs } = usePrefs();
+  const { prefs, snoozeMeeting } = usePrefs();
   // Shared, admin-managed list (soonest first): always the latest data.
   const { events, refresh: refreshEvents, refreshIfStale } = useEvents();
   const { pending: invitations } = useInvitations();
@@ -329,9 +346,45 @@ export function HomeScreen({ navigation }: Props) {
     .sort((a, b) => b.at - a.at)
     .map(x => x.update);
 
+  // People to ask "Did you meet…?": not answered yet, not put off, and quiet
+  // for an hour. One card per person, newest first.
+  const askMeetings: Meeting[] = [];
+  for (const m of recentMeetings) {
+    const answer = prefs.meetings[m.member_id];
+    if (answer?.answeredAt || (answer?.snoozedUntil ?? 0) > now) continue;
+    if (now - new Date(m.last_activity_at).getTime() < ASK_AFTER_MS) continue;
+    if (askMeetings.some(a => a.member_id === m.member_id)) continue;
+    askMeetings.push(m);
+    if (askMeetings.length === MAX_ASKS) break;
+  }
+  const asking = new Set(askMeetings.map(m => m.member_id));
+  const confirmUpdates = askMeetings.map((m): Update => {
+    const who = m.display_name ?? 'your contact';
+    const first = who.split(' ')[0] || who;
+    return {
+      key: `confirm-${m.member_id}`,
+      kind: 'network',
+      meta: 'Confirm',
+      title: `Did you meet ${first}${meetingDay(m.last_activity_at, now)}?`,
+      body: 'Confirmed meetings move people inward',
+      icon: <Avatar memberId={m.member_id} initials={m.display_name ? initialsOf(m.display_name) : '?'} size="md" />,
+      actions: [
+        { label: 'Not yet', track: 'home_meeting_not_yet', onPress: () => snoozeMeeting(m.member_id) },
+        {
+          label: 'Yes, we met',
+          track: 'home_meeting_yes',
+          primary: true,
+          onPress: () => navigation.navigate('MeetingOutcome', { memberId: m.member_id, name: who, occurredAt: m.last_activity_at }),
+        },
+      ],
+    };
+  });
+
   const updates: Update[] = [
+    ...confirmUpdates,
     ...nearbyUpdates,
     ...recentMeetings
+      .filter(m => !asking.has(m.member_id))
       .map((m): Update => {
         const who = m.display_name ?? 'A new contact';
         return {
@@ -348,7 +401,7 @@ export function HomeScreen({ navigation }: Props) {
       .filter(e => new Date(e.ends_at).getTime() > now)
       .map((e): Update => {
         const started = new Date(e.starts_at).getTime() <= now;
-        const attending = typeof e.attendee_count === 'number' ? ` ${e.attendee_count.toLocaleString('en-US')} members attending.` : '';
+        const attending = typeof e.attendee_count === 'number' ? `${e.attendee_count.toLocaleString('en-US')} attending` : '';
         return {
           key: `event-${e.event_id}`,
           kind: 'event',
@@ -365,7 +418,7 @@ export function HomeScreen({ navigation }: Props) {
         kind: 'tip',
         meta: 'Tip',
         title: t.title,
-        body: ` ${t.body}`,
+        body: t.body,
         icon: tipIcon(t.key),
         onPress: t.key === 'confirmedMeeting' ? undefined : () => openTip(t.key),
       }),
@@ -520,6 +573,7 @@ export function HomeScreen({ navigation }: Props) {
               {shown.map(u => {
                 // "Network · 3h" -> a small label on the left, the time on the right.
                 const [label, when] = u.meta.split(' · ');
+                const parts = u.body.split(' · ').map(p => p.trim()).filter(Boolean);
                 return (
                   <Pressable track="home_update"
                     key={u.key}
@@ -532,14 +586,43 @@ export function HomeScreen({ navigation }: Props) {
                     {/* People: soft grey initials. Events and tips: a caramel circle. */}
                     <View style={[styles.icon, u.kind !== 'network' && styles.iconInk]}>{u.icon}</View>
                     <View style={styles.rowBody} collapsable={false}>
-                      <View style={styles.flex}>
-                        <View style={styles.metaRow} collapsable={false}>
-                          <Text style={styles.meta}>{label}</Text>
-                          {!!when && <Text style={styles.when}>{when}</Text>}
-                        </View>
+                      <View style={styles.metaRow} collapsable={false}>
                         <Text style={styles.rowText}>{u.title}</Text>
-                        {!!u.body.trim() && <Text style={styles.updateDetail}>{u.body.trim()}</Text>}
+                        {!!when && <Text style={styles.when}>{when}</Text>}
                       </View>
+                      {/* The kind in bold, then the first detail; any further
+                          details (event status) sit on their own line. */}
+                      <Text style={styles.updateDetail}>
+                        <Text style={styles.meta}>{label}</Text>
+                        {parts[0] ? `  ·  ${parts[0]}` : ''}
+                      </Text>
+                      {!!u.actions?.length && (
+                        <View style={styles.actions}>
+                          {u.actions.map(a => (
+                            <Pressable
+                              track={a.track}
+                              key={a.label}
+                              onPress={a.onPress}
+                              accessibilityRole="button"
+                              style={({ pressed }) => [styles.action, a.primary && styles.actionPrimary, pressed && styles.actionPressed]}
+                            >
+                              <Text style={[styles.actionText, a.primary && styles.actionTextPrimary]}>{a.label}</Text>
+                            </Pressable>
+                          ))}
+                        </View>
+                      )}
+                      {parts.length > 1 && (
+                        <View style={styles.statusRow}>
+                          {parts.slice(1).map((p, i, all) => (
+                            <View key={p} style={styles.status}>
+                              {p === 'Happening now' && <View style={styles.liveDot} />}
+                              <Text style={[styles.statusText, p === 'Happening now' && styles.statusLive]}>
+                                {p}{i < all.length - 1 ? '  ·' : ''}
+                              </Text>
+                            </View>
+                          ))}
+                        </View>
+                      )}
                     </View>
                   </Pressable>
                 );
@@ -571,7 +654,7 @@ export function HomeScreen({ navigation }: Props) {
                     onPress={() => navigation.navigate('EventsTab', { screen: 'EventDetail', params: { eventId: event.event_id }, initial: false })}
                   >
                     <DateBlock iso={event.starts_at} size="sm" />
-                    <Text style={styles.nextTitle} numberOfLines={2}>{event.name}</Text>
+                    <Text style={styles.nextTitle}>{event.name}</Text>
                   </Pressable>
                 ))}
               </ScrollView>
@@ -607,7 +690,7 @@ export function HomeScreen({ navigation }: Props) {
           <SlidingUnderline
             count={FILTERS.length}
             index={FILTERS.findIndex(f => f.key === filter)}
-            lineWidth={44}
+            lineWidth={56}
             color={colors.selected}
             inset={8}
           />
@@ -723,8 +806,7 @@ const makeStyles = (colors: ThemeColors) =>
     sheet: { backgroundColor: colors.bg, paddingTop: 6 },
     panel: {
       marginHorizontal: SIDE,
-      marginTop: 10,
-      gap: 10,
+      marginTop: 2,
     },
     week: { marginTop: 18, gap: 8 },
     weekCards: { paddingHorizontal: SIDE, gap: 10 },
@@ -745,19 +827,31 @@ const makeStyles = (colors: ThemeColors) =>
     },
     // The underline sits on the divider (no gap below it).
     tab: { flex: 1, alignItems: 'center', justifyContent: 'flex-end', paddingTop: 6 },
-    tabText: { fontSize: 14, color: colors.muted, paddingBottom: 9 },
+    tabText: { fontSize: 14, color: colors.muted, paddingBottom: 10 },
     tabTextActive: { fontFamily: fonts.bodyBold, fontWeight: semibold, color: colors.text },
-    row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingLeft: 14, minHeight: 72, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.line, borderRadius: radius.lg },
-    rowBody: { flex: 1, alignSelf: 'stretch', flexDirection: 'row', alignItems: 'center', gap: 8, paddingRight: 14, paddingVertical: 12 },
+    // Flat rows split by hairlines, as in X: no cards, little padding.
+    row: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, paddingVertical: 10, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },
+    rowBody: { flex: 1, gap: 1 },
     // One soft warm circle for every update, with an ink icon.
-    icon: { width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.accentFill },
-    iconInk: { backgroundColor: colors.accentWash },
-    initials: { fontFamily: fonts.bodyBold, fontSize: 13, fontWeight: semibold, color: colors.text },
+    icon: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.accentFill },
+    iconInk: { backgroundColor: colors.accentFill },
+    initials: { fontFamily: fonts.bodyBold, fontSize: 12, fontWeight: semibold, color: colors.text },
     metaRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
     // A small uppercase label (NETWORK, EVENT, TIP) and the time on the right.
-    meta: { fontFamily: fonts.bodyBold, fontSize: 10.5, fontWeight: semibold, letterSpacing: 0.8, textTransform: 'uppercase', color: colors.muted },
-    when: { fontSize: 12, color: colors.muted },
-    rowText: { fontFamily: fonts.bodyBold, fontWeight: semibold, fontSize: 14, lineHeight: 19, color: colors.text, marginTop: 3 },
-    updateDetail: { fontSize: 13, lineHeight: 17, color: colors.muted, marginTop: 2 },
+    meta: { fontFamily: fonts.bodyBold, fontSize: 12.5, fontWeight: semibold, color: colors.text },
+    statusRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 6, rowGap: 2, marginTop: 3 },
+    status: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+    statusText: { fontSize: 12.5, lineHeight: 17, color: colors.muted },
+    statusLive: { fontFamily: fonts.bodyBold, fontWeight: semibold, color: colors.positive },
+    actions: { flexDirection: 'row', gap: 8, marginTop: 8 },
+    action: { minHeight: 30, paddingHorizontal: 14, borderRadius: 15, borderWidth: 1, borderColor: colors.outline, alignItems: 'center', justifyContent: 'center' },
+    actionPrimary: { backgroundColor: colors.ink, borderColor: colors.ink },
+    actionPressed: { opacity: 0.7 },
+    actionText: { fontFamily: fonts.bodyBold, fontSize: 13, fontWeight: semibold, color: colors.text },
+    actionTextPrimary: { color: colors.onInk },
+    liveDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: colors.liveFill },
+    when: { fontSize: 12.5, color: colors.muted },
+    rowText: { flexShrink: 1, fontFamily: fonts.bodyBold, fontWeight: semibold, fontSize: 14, lineHeight: 19, color: colors.text },
+    updateDetail: { fontSize: 13, lineHeight: 18, color: colors.muted },
     empty: { fontSize: 13, color: colors.muted, paddingHorizontal: 20, paddingVertical: 18 },
   });

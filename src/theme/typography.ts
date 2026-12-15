@@ -24,7 +24,7 @@ export const semibold = Platform.OS === 'ios' ? ('600' as const) : ('700' as con
 
 export const typeSize = {
   title: 22,
-  section: 17,
+  section: 16,
   body: 14,
   supporting: 13,
   caption: 12,

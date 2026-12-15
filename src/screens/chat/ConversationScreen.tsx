@@ -22,6 +22,7 @@ import { ReportMemberSheet } from '../../components/ReportMemberSheet';
 import { Screen } from '../../components/Screen';
 import { CHAT_MESSAGE_POLL_MS } from '../../config/env';
 import { useAuth } from '../../context/AuthContext';
+import { useEvents } from '../../context/EventsContext';
 import { ChatStackParamList } from '../../navigation/types';
 import { radius, ThemeColors } from '../../theme/colors';
 import { useTheme } from '../../theme/ThemeContext';
@@ -158,6 +159,24 @@ function ConversationThread({ route, navigation }: Props) {
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const { bottom } = useSafeAreaInsets();
   const { memberId: myId } = useAuth();
+  // "Connected at {event}": the Commit's event, from the meetings list.
+  const { events } = useEvents();
+  const [metAt, setMetAt] = useState<string | null>(null);
+  useEffect(() => {
+    if (!conversationId) return;
+    let live = true;
+    coreApi
+      .getMeetings()
+      .then((page) => {
+        const eventId = page?.items?.find((m) => m.conversation_id === conversationId)?.plan?.event_id;
+        const name = eventId ? (events ?? []).find((e) => e.event_id === eventId)?.name : undefined;
+        if (live && name) setMetAt(name);
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [conversationId, events]);
   const isFocused = useIsFocused();
 
   const [conversation, setConversation] = useState<Conversation | null>(null);
@@ -1195,6 +1214,7 @@ function ConversationThread({ route, navigation }: Props) {
           {!olderCursor && (conversation || peer) && (
             <View style={styles.connected}>
               <Text style={styles.eyebrow}>You're connected</Text>
+              {!!metAt && <Text style={styles.metAt}>Connected at {metAt}</Text>}
               {(conversation?.headline || conversation?.role_category || peer?.headline) && (
                 <Text style={styles.sub}>
                   {conversation ? [conversation.headline, conversation.role_category].filter(Boolean).join(' · ') : peer?.headline}
@@ -1510,6 +1530,7 @@ const makeStyles = (colors: ThemeColors) =>
     },
     floatingDay: { position: 'absolute', top: 6, left: 0, right: 0, alignItems: 'center' },
     threadContent: { gap: 10, paddingBottom: 12 },
+    metAt: { fontSize: 13, color: colors.text, marginTop: 2 },
     connected: {
       backgroundColor: colors.accentSoft,
       borderRadius: radius.lg,

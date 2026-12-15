@@ -18,75 +18,75 @@ export const sunriseColors = {
   bg: '#FFFFFF',
   bgClear: 'rgba(255,255,255,0)',
   surface: '#FFFFFF', // Card surface
-  surface2: '#F5F5F4',
-  text: '#171310',
-  muted: '#5C5C5C',
-  line: '#E7E5E2',
+  surface2: '#F7F9F9',
+  text: '#0F1419',
+  muted: '#536471',
+  line: '#EFF3F4',
   // Primary actions are ink; selection and links use the product blue.
-  brand: '#1F1B18',
+  brand: '#0F1419',
   // Text/icons on a brand (primary) button.
   onBrand: '#ffffff',
   // Outline button border.
-  brand2: '#D6D2CC',
+  brand2: '#CFD9DE',
   // Border of outlined buttons and pills.
-  outline: '#D6D2CC',
+  outline: '#CFD9DE',
   // Selected chips, icon-wrap fills.
-  brandSoft: '#EEF2FE',
+  brandSoft: '#E8F5FD',
   // Avatar/icon backgrounds, soft pill tint, chat "me" bubble.
-  accentSoft: '#EEF2FE',
+  accentSoft: '#E8F5FD',
   // Buttons like chat send and the mic use ink.
-  ink: '#171310',
+  ink: '#0F1419',
   onInk: '#FFFFFF',
   // Green TEXT: match scores and counts. Never used as a fill/icon color.
-  positive: '#147A3A',
+  positive: '#00875A',
   // Green tint: background behind green text (e.g. a match-count pill).
-  positiveSoft: '#E5F2E8',
+  positiveSoft: '#E0F5EE',
   // Green FILL: live dot, live ring (PulseRings), live button. Never text.
-  liveFill: '#16A34A',
+  liveFill: '#00BA7C',
   // Muted gold: outcome states only (e.g. "Confirm you met").
   amber: '#F2A93B',
   amberSoft: '#FBF0DC',
   amberText: '#7A4E0F',
   // The one large neutral accent element (default Go Live button, dark cards).
-  charcoal: '#171310',
+  charcoal: '#0F1419',
   // Text/icons on the charcoal fill.
   onCharcoal: '#FFFFFF',
   // Dark cards: a slow diagonal fade within the same warm ink.
-  cardFrom: '#171310',
-  cardTo: '#1F1B18',
+  cardFrom: '#0F1419',
+  cardTo: '#1A2129',
   // Champagne: a small title on a dark card.
   champagne: '#E3CBA4',
   // Blue agent/SCI emphasis.
-  glow: '#2F5BEA',
-  glowSoft: '#EEF2FE',
-  glowRing: '#DCE5FD',
-  glowRing2: '#EEF2FE',
+  glow: '#1D9BF0',
+  glowSoft: '#E8F5FD',
+  glowRing: '#D1EBFC',
+  glowRing2: '#E8F5FD',
   // The halo that swells behind the Social Capital orb.
-  orbHalo: '#2F5BEA',
+  orbHalo: '#1D9BF0',
   // Live-only green gradient and its foreground.
-  liveFrom: '#16A34A',
-  liveTo: '#147A3A',
+  liveFrom: '#00BA7C',
+  liveTo: '#00875A',
   onLive: '#FFFFFF',
   // The soft sunrise wash at the top of tab screens (TopGlow), to clear.
-  glowTop: '#EEF2FE',
-  glowTopClear: 'rgba(238,242,254,0)',
+  glowTop: '#E8F5FD',
+  glowTopClear: 'rgba(232,245,253,0)',
   // The floating tab bar: bright white glass. A translucent gradient (lighter
   // at the top), a bright inner top edge where light catches it, a faint outline.
   glass: 'rgba(255,255,255,0.98)',
   glassLow: 'rgba(255,255,255,0.96)',
   glassHighlight: 'rgba(255,255,255,0.95)',
-  glassLine: 'rgba(26,25,23,0.08)',
+  glassLine: 'rgba(15,20,25,0.08)',
   // Selected chip / active tab underline, and the text on it.
-  selected: '#2F5BEA',
+  selected: '#1D9BF0',
   onSelected: '#ffffff',
-  danger: '#B42318',
+  danger: '#F4212E',
   onDanger: '#FFFFFF',
-  dangerSoft: '#FDECEA',
+  dangerSoft: '#FEE8EA',
   // Active states (menu icons, links): blue. accentFill: light neutral grey.
-  accent: '#2F5BEA',
-  accentFill: '#F5F5F4',
+  accent: '#1D9BF0',
+  accentFill: '#EFF3F4',
   // A light blue wash: the selected tab's pill and highlights.
-  accentWash: '#EEF2FE',
+  accentWash: '#E8F5FD',
   // Colourful icon tints (fill + icon), so lists aren't grey: events,
   // live, tips/outcomes, people.
   tintPeach: '#FFE1CC',
@@ -99,17 +99,18 @@ export const sunriseColors = {
   onTintViolet: '#6A45E0',
   white: '#ffffff',
   // Concentric halo behind the Go Live ring, lightest to deepest.
-  tint: '#F5F5F4',
-  tint2: '#EFEDEA',
-  tintLine: '#D6D2CC',
-  track: '#D6D2CC',
-  progressTrack: '#E7E5E2',
-  // Conversations, on a white wallpaper: my messages are ink with white text.
-  bubbleMe: '#1F1B18',
+  tint: '#F7F9F9',
+  tint2: '#EFF3F4',
+  tintLine: '#CFD9DE',
+  track: '#CFD9DE',
+  progressTrack: '#EFF3F4',
+  // Conversations: my messages are X ink with white text (X blue is too faint
+  // behind white text to read comfortably).
+  bubbleMe: '#0F1419',
   onBubbleMe: '#FFFFFF',
   // Theirs: light grey, so it stands out on the white chat wallpaper.
-  bubbleThem: '#F5F5F4',
-  bubbleThemLine: '#E7E5E2',
+  bubbleThem: '#EFF3F4',
+  bubbleThemLine: '#EFF3F4',
   chatGround: '#FFFFFF',
 };
 

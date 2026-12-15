@@ -1,6 +1,7 @@
 import { useIsFocused } from '@react-navigation/native';
 import { ClosingOlgaMark } from './ClosingOlgaMark';
 import { GoLiveMark } from './GoLiveMark';
+import { User } from 'lucide-react-native';
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AccessibilityInfo,
@@ -35,6 +36,8 @@ type Props = {
   disabled?: boolean;
   onHoldComplete: () => void;
   confirmationMessage: string;
+  // Checked on tap before the confirmation (e.g. paused visibility); false stops.
+  beforeConfirm?: () => Promise<boolean>;
   // Tapping the live button once matches are in.
   onOpenMatches?: () => void;
   // How far above this component the centre of the screen's header row sits.
@@ -42,13 +45,14 @@ type Props = {
   headerAbove?: number;
 };
 
-// Geometry, in dp. The button rests a little low and rises when live, to the
+// Geometry, in dp. Idle, the button sits high so the wordmark above it starts
+// close under the header (no empty band); when live it settles into the
 // centre of the radar.
 const BUTTON = 168;
 const RING_GAP = 7; // thin outer border / hold progress, just outside the button
 // The glow that builds behind the button while it's held.
 const CHARGE = Math.round(BUTTON * 1.55);
-const LIFT = 40;
+const LIFT = -10;
 const LIVE_SCALE = 0.82;
 const BRAND_H = 34;
 const BRAND_GAP = 14;
@@ -246,7 +250,7 @@ const Avatar = memo(function Avatar({
           >
             <View style={[avatarStyles.haloFill, { backgroundColor: tint }]} />
             <View style={[avatarStyles.face, { backgroundColor: tint }]}>
-              <Text style={avatarStyles.text}>{person.initials}</Text>
+              {person.initials ? <Text style={avatarStyles.text}>{person.initials}</Text> : <User size={14} color={AVATAR_INK} strokeWidth={2.2} />}
             </View>
           </Animated.View>
         </Animated.View>
@@ -294,7 +298,7 @@ const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 
 // The Go Live control: press and hold, then it rises to the middle of a quiet
 // radar and breathes, and matches appear as initials travelling round it.
-export const GoLiveRadar = memo(function GoLiveRadar({ phase, people, disabled, onHoldComplete, confirmationMessage, onOpenMatches, headerAbove = 27 }: Props) {
+export const GoLiveRadar = memo(function GoLiveRadar({ phase, people, disabled, onHoldComplete, confirmationMessage, beforeConfirm, onOpenMatches, headerAbove = 27 }: Props) {
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const focused = useIsFocused();
@@ -372,9 +376,13 @@ export const GoLiveRadar = memo(function GoLiveRadar({ phase, people, disabled, 
     if (!fired.current) release();
   }
 
-  function confirmGoLive() {
+  async function confirmGoLive() {
     if (phase !== 'idle' || disabled || confirming.current) return;
     confirming.current = true;
+    if (beforeConfirm && !(await beforeConfirm())) {
+      confirming.current = false;
+      return;
+    }
     showDialog('Go Live?', confirmationMessage, [
       { text: 'Go Live', onPress: () => {
         confirming.current = false;

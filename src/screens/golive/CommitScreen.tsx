@@ -94,22 +94,16 @@ export function CommitScreen({ route, navigation }: Props) {
 
   return (
     <Screen contentStyle={sent && styles.confirmationPage}>
-      <View style={styles.header}>
-        <BackHeader onBack={() => navigation.goBack()} />
-        <Text style={styles.eyebrow}>
-          {activeEvent?.name ?? ''}
-        </Text>
-      </View>
+      <BackHeader onBack={() => navigation.goBack()} title={sent ? undefined : 'Commit'} />
       {sent ? (
         <View style={styles.confirmation}>
-          <ClosingOlgaMark size={104} color={colors.text} dotColor={colors.accent} />
+          <ClosingOlgaMark size={104} color={colors.text} dotColor="#1D9BF0" />
           <Text style={styles.h2} accessibilityRole="header">Commit sent</Text>
           <Text style={[styles.sub, styles.center]}>If they accept, you both see names and can chat.</Text>
           {!!activeEvent && <Text style={[styles.sub, styles.center]}>Unanswered requests expire when the event ends.</Text>}
         </View>
       ) : (
         <>
-          <Text style={styles.h2} accessibilityRole="header">Commit</Text>
           {card ? (
             <Card>
               <MatchSummary card={card} />

@@ -42,10 +42,10 @@ export function SciPersonRow({ c, muted, compact, onPress }: { c: SciContact; mu
     >
       <Avatar initials={initialsOf(c.label)} size="md" memberId={c.contact_member_id ?? undefined} />
       <View style={styles.text}>
-        <Text style={[styles.name, muted && styles.muted]} numberOfLines={1}>
+        <Text style={[styles.name, muted && styles.muted]}>
           {c.label}
         </Text>
-        <Text style={styles.sub} numberOfLines={1}>
+        <Text style={styles.sub}>
           {detail}
           {when ? ` · ${when}` : ''}
         </Text>

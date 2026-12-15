@@ -7,7 +7,7 @@ import { ACCENTS, accentLabel, MODES, modeLabel, ThemeMode } from '../theme/appe
 import { ThemeColors } from '../theme/colors';
 import { useTheme } from '../theme/ThemeContext';
 import { themeInfo } from '../theme/themes';
-import { fonts, semibold, touchTarget, typeSize } from '../theme/typography';
+import { fonts, semibold } from '../theme/typography';
 
 const MODE_ICONS: Record<ThemeMode, LucideIcon> = { system: Contrast, day: Sun, night: Moon };
 
@@ -32,7 +32,7 @@ export function ThemePicker() {
           const Icon = MODE_ICONS[m.name];
           return (
             <RadioRow key={m.name} label={m.label} selected={mode === m.name} onPress={() => setMode(m.name)} track="theme_pick" styles={styles}>
-              <Icon size={24} color={colors.text} strokeWidth={2} />
+              <Icon size={19} color={colors.text} strokeWidth={2} />
             </RadioRow>
           );
         })}
@@ -41,7 +41,7 @@ export function ThemePicker() {
       <PickSheet visible={sheet === 'colour'} title="Colour" onClose={() => setSheet(null)} styles={styles}>
         {ACCENTS.map((a) => (
           <RadioRow key={a.name} label={a.label} selected={accent === a.name} onPress={() => setAccent(a.name)} track="accent_pick" styles={styles}>
-            <View style={[styles.swatch, { backgroundColor: a.hex ?? olgaHex }]} />
+            <View style={[styles.swatch, { backgroundColor: a.hex ?? olgaHex }, a.name === 'black' && styles.swatchEdge]} />
           </RadioRow>
         ))}
       </PickSheet>
@@ -68,7 +68,7 @@ function SettingRow({ icon: Icon, label, value, onPress, track, styles, colors }
       style={({ pressed }) => [styles.row, pressed && styles.pressed]}
     >
       <View style={styles.rowIcon}>
-        <Icon size={19} color={colors.accent} strokeWidth={2} />
+        <Icon size={18} color={colors.text} strokeWidth={1.9} />
       </View>
       <Text style={styles.label}>{label}</Text>
       <Text style={styles.value}>{value}</Text>
@@ -93,7 +93,7 @@ function PickSheet({ visible, title, onClose, styles, children }: {
           <View style={styles.sheetHead}>
             <Text style={styles.sheetTitle}>{title}</Text>
             <Pressable track="sheet_close" onPress={onClose} hitSlop={10} accessibilityRole="button" accessibilityLabel="Close">
-              <X size={24} color={colors.text} strokeWidth={2} />
+              <X size={20} color={colors.text} strokeWidth={2} />
             </Pressable>
           </View>
           <View style={styles.sheetLine} />
@@ -140,34 +140,37 @@ function RadioRow({ label, selected, onPress, track, styles, children }: {
 
 const makeStyles = (colors: ThemeColors) =>
   StyleSheet.create({
-    row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10 },
-    rowIcon: { width: 22, alignItems: 'center' },
-    label: { flex: 1, fontFamily: fonts.bodyBold, fontSize: typeSize.body, fontWeight: semibold, color: colors.text },
-    value: { fontSize: typeSize.supporting, color: colors.muted },
-    divider: { height: 1, backgroundColor: colors.line, marginLeft: 34 },
+    row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 11, minHeight: 44 },
+    rowIcon: { width: 20, alignItems: 'center' },
+    label: { flex: 1, fontSize: 14, color: colors.text },
+    value: { fontSize: 12.5, color: colors.muted },
+    divider: { height: StyleSheet.hairlineWidth, backgroundColor: colors.line, marginLeft: 32 },
     pressed: { opacity: 0.7 },
 
-    backdrop: { flex: 1, backgroundColor: 'rgba(15,12,20,0.5)', justifyContent: 'flex-end' },
+    backdrop: { flex: 1, backgroundColor: 'rgba(15,12,20,0.45)', justifyContent: 'flex-end' },
+    // A compact sheet, like X's display settings.
     sheet: {
-      marginHorizontal: 12,
+      marginHorizontal: 10,
       backgroundColor: colors.surface,
-      borderRadius: 32,
-      paddingHorizontal: 24,
-      paddingTop: 24,
-      paddingBottom: 20,
+      borderRadius: 22,
+      paddingHorizontal: 18,
+      paddingTop: 16,
+      paddingBottom: 14,
     },
     sheetHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-    sheetTitle: { fontFamily: fonts.headingExtraBold, fontSize: typeSize.title, fontWeight: semibold, color: colors.text },
-    sheetLine: { height: StyleSheet.hairlineWidth, backgroundColor: colors.line, marginTop: 18, marginBottom: 8 },
-    options: { marginBottom: 16 },
-    option: { flexDirection: 'row', alignItems: 'center', gap: 18, minHeight: touchTarget + 10 },
-    optionLead: { width: 28, alignItems: 'center' },
-    optionLabel: { flex: 1, fontSize: typeSize.section, color: colors.text },
-    swatch: { width: 28, height: 28, borderRadius: 14 },
-    radio: { width: 24, height: 24, borderRadius: 12, borderWidth: 2, borderColor: colors.muted, alignItems: 'center', justifyContent: 'center' },
+    sheetTitle: { fontFamily: fonts.headingExtraBold, fontSize: 17, fontWeight: semibold, color: colors.text },
+    sheetLine: { height: StyleSheet.hairlineWidth, backgroundColor: colors.line, marginTop: 12, marginBottom: 4 },
+    options: { marginBottom: 10 },
+    option: { flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 44 },
+    optionLead: { width: 22, alignItems: 'center' },
+    optionLabel: { flex: 1, fontSize: 14.5, color: colors.text },
+    swatch: { width: 20, height: 20, borderRadius: 10 },
+    // Keeps the black swatch visible on the night sheet.
+    swatchEdge: { borderWidth: 1, borderColor: colors.tintLine },
+    radio: { width: 20, height: 20, borderRadius: 10, borderWidth: 1.8, borderColor: colors.muted, alignItems: 'center', justifyContent: 'center' },
     radioOn: { borderColor: colors.text },
-    radioDot: { width: 12, height: 12, borderRadius: 6, backgroundColor: colors.text },
+    radioDot: { width: 10, height: 10, borderRadius: 5, backgroundColor: colors.text },
     // Done: the inverse of the sheet, white on dark and black on light, as on X.
-    done: { minHeight: 52, borderRadius: 26, backgroundColor: colors.text, alignItems: 'center', justifyContent: 'center' },
-    doneLabel: { fontFamily: fonts.bodyBold, fontSize: typeSize.section, fontWeight: semibold, color: colors.bg },
+    done: { minHeight: 44, borderRadius: 22, backgroundColor: colors.text, alignItems: 'center', justifyContent: 'center' },
+    doneLabel: { fontFamily: fonts.bodyBold, fontSize: 14.5, fontWeight: semibold, color: colors.bg },
   });

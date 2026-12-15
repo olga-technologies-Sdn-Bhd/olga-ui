@@ -7,6 +7,7 @@ import { DiscoveryScreen } from '../screens/profile/DiscoveryScreen';
 import { DeleteAccountScreen } from '../screens/profile/DeleteAccountScreen';
 import { HowYouAppearScreen } from '../screens/profile/HowYouAppearScreen';
 import { MemberProfileScreen } from '../screens/profile/MemberProfileScreen';
+import { MeetingOutcomeScreen } from '../screens/home/MeetingOutcomeScreen';
 import { ProfileScreen } from '../screens/profile/ProfileScreen';
 import { ProfileSetupScreen } from '../screens/profile/ProfileSetupScreen';
 import { AcceptInvitationScreen } from '../screens/sci/AcceptInvitationScreen';
@@ -16,6 +17,7 @@ import { InviteScreen } from '../screens/sci/InviteScreen';
 import { PeopleYouMayKnowScreen } from '../screens/sci/PeopleYouMayKnowScreen';
 import { OfferWantScreen } from '../screens/sci/OfferWantScreen';
 import { SciPeopleScreen } from '../screens/sci/SciPeopleScreen';
+import { SciPersonScreen } from '../screens/sci/SciPersonScreen';
 import { SciScreen } from '../screens/sci/SciScreen';
 import { HomeStackParamList } from './types';
 import { STACK_OPTIONS } from './stackOptions';
@@ -28,6 +30,7 @@ export function HomeStack() {
       <Stack.Screen name="Home" component={HomeScreen} />
       <Stack.Screen name="Profile" component={ProfileScreen} />
       <Stack.Screen name="MemberProfile" component={MemberProfileScreen} />
+      <Stack.Screen name="MeetingOutcome" component={MeetingOutcomeScreen} />
       <Stack.Screen name="ProfileSetup" component={ProfileSetupScreen} />
       <Stack.Screen name="DeleteAccount" component={DeleteAccountScreen} />
       <Stack.Screen name="HowYouAppear" component={HowYouAppearScreen} />
@@ -37,6 +40,7 @@ export function HomeStack() {
       <Stack.Screen name="OfferWant" component={OfferWantScreen} />
       <Stack.Screen name="Sci" component={SciScreen} />
       <Stack.Screen name="SciPeople" component={SciPeopleScreen} />
+      <Stack.Screen name="SciPerson" component={SciPersonScreen} />
       <Stack.Screen name="ConnectContacts" component={ConnectContactsScreen} />
       <Stack.Screen name="PeopleYouMayKnow" component={PeopleYouMayKnowScreen} />
       <Stack.Screen name="Invite" component={InviteScreen} />

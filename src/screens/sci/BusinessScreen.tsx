@@ -167,7 +167,7 @@ const makeStyles = (colors: ThemeColors) =>
     note: { fontSize: typeSize.supporting, lineHeight: 21, color: colors.muted },
     save: { marginTop: 8 },
     row: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-    icon: { width: 40, height: 40, borderRadius: 20, backgroundColor: colors.accentSoft, alignItems: 'center', justifyContent: 'center' },
+    icon: { width: 40, height: 40, borderRadius: 20, backgroundColor: colors.accentFill, alignItems: 'center', justifyContent: 'center' },
     rowText: { flex: 1, gap: 2 },
     name: { fontSize: 16, fontWeight: semibold, color: colors.text },
     sub: { fontSize: 12, color: colors.muted },

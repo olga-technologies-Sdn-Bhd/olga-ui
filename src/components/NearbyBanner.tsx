@@ -67,7 +67,7 @@ export function NearbyBanner() {
         <NearbyAvatar card={banner.peer} size={42} />
         <View style={styles.flex}>
           <Text style={styles.title}>Someone nearby wants to meet</Text>
-          <Text style={styles.body} numberOfLines={2}>
+          <Text style={styles.body}>
             {banner.peer.h}
           </Text>
         </View>

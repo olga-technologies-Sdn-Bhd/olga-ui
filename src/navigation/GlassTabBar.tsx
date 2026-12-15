@@ -31,8 +31,8 @@ export function GlassTabBar({ state, navigation, tabs, hidden }: Props) {
         const tab = tabs[route.name];
         const selected = state.index === i;
         const Icon = tab.icon;
-        const color = tab.primary && tab.strong ? colors.positive : selected ? colors.accent : colors.muted;
-        const iconColor = tab.primary ? (tab.strong ? colors.white : colors.onInk) : color;
+        const color = tab.primary && tab.strong ? colors.positive : selected ? colors.text : colors.muted;
+        const iconColor = tab.primary ? (tab.strong ? colors.white : colors.onInk) : colors.text;
 
         return (
           <Pressable track={route.name}
@@ -48,7 +48,7 @@ export function GlassTabBar({ state, navigation, tabs, hidden }: Props) {
             style={({ pressed }) => [styles.tab, tab.primary && styles.primaryTab, pressed && styles.pressed]}
           >
             <View style={[styles.icon, tab.primary && styles.primaryIcon, tab.primary && tab.strong && styles.primaryIconLive]}>
-              <Icon size={tab.primary ? 31 : 22} color={iconColor} strokeWidth={selected || tab.strong ? 2.3 : 1.8} />
+              <Icon size={tab.primary ? 31 : 22} color={iconColor} strokeWidth={selected || tab.strong ? 2.6 : 1.7} />
               {tab.dot && <View style={styles.dot} importantForAccessibility="no" />}
             </View>
             <Text style={[styles.label, { color }, selected && styles.labelSelected]} maxFontSizeMultiplier={1.4}>{tab.label}</Text>

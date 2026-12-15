@@ -5,10 +5,10 @@ import { ThemeName } from './themes';
 // (System, Day or Night) and one accent colour on top of it.
 
 export type ThemeMode = 'system' | 'day' | 'night';
-export type AccentName = 'olga' | 'blue' | 'yellow' | 'red' | 'purple' | 'orange' | 'green';
+export type AccentName = 'olga' | 'blue' | 'yellow' | 'red' | 'purple' | 'orange' | 'green' | 'black';
 
 export const DEFAULT_MODE: ThemeMode = 'day';
-export const DEFAULT_ACCENT: AccentName = 'olga';
+export const DEFAULT_ACCENT: AccentName = 'black';
 
 export const MODES: { name: ThemeMode; label: string }[] = [
   { name: 'system', label: 'System' },
@@ -25,7 +25,11 @@ export const ACCENTS: { name: AccentName; label: string; hex: string | null }[] 
   { name: 'purple', label: 'Purple', hex: '#7856FF' },
   { name: 'orange', label: 'Orange', hex: '#FF7A00' },
   { name: 'green', label: 'Green', hex: '#00BA7C' },
+  { name: 'black', label: 'Black', hex: '#0F1419' },
 ];
+
+// Black can't be seen on a dark ground, so at night it becomes its opposite.
+const BLACK_AT_NIGHT = '#E7E9EA';
 
 export const modeLabel = (m: ThemeMode) => MODES.find((x) => x.name === m)?.label ?? 'Day';
 export const accentLabel = (a: AccentName) => ACCENTS.find((x) => x.name === a)?.label ?? 'Ol-ga';
@@ -64,8 +68,9 @@ const onColour = (hex: string) => {
 // (verified) stay as they are. At night the accent is also the main button
 // colour, as gold is in Midnight.
 export function withAccent(base: ThemeColors, dark: boolean, accent: AccentName): ThemeColors {
-  const hex = ACCENTS.find((a) => a.name === accent)?.hex;
-  if (!hex) return base;
+  const chosen = ACCENTS.find((a) => a.name === accent)?.hex;
+  if (!chosen) return base;
+  const hex = accent === 'black' && dark ? BLACK_AT_NIGHT : chosen;
   const on = onColour(hex);
   const soft = dark ? rgba(hex, 0.16) : tintOf(hex, 0.09);
   const shared = {

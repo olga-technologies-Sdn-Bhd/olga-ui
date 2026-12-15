@@ -41,7 +41,9 @@ function preview(conversation: Conversation, myId: string | null) {
   return `${last.sender_member_id === myId ? 'You: ' : ''}${text}`;
 }
 
-export function ChatsPanel() {
+export function ChatsPanel({ query = '' }: { query?: string }) {
+  const q = query.trim().toLowerCase();
+  const hit = (...texts: (string | undefined)[]) => !q || texts.some((t) => t?.toLowerCase().includes(q));
   const navigation = useNavigation<NativeStackNavigationProp<ChatStackParamList>>();
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
@@ -143,7 +145,7 @@ export function ChatsPanel() {
         {(() => {
           const listed = new Set((items ?? []).map((c) => c.member_id));
           return chat.peers
-            .filter((p) => !listed.has(p.memberId))
+            .filter((p) => !listed.has(p.memberId) && hit(p.name, p.headline))
             .map((p) => {
               const last = chat.messagesWith(p.memberId).slice(-1)[0];
               return (
@@ -173,7 +175,7 @@ export function ChatsPanel() {
             });
         })()}
 
-        {items?.map((c) => (
+        {items?.filter((c) => hit(c.display_name, c.headline, c.last_message?.body)).map((c) => (
           <ChatRow
             key={c.conversation_id}
             memberId={c.member_id}
@@ -191,6 +193,9 @@ export function ChatsPanel() {
         ))}
       </View>
 
+      {!!q && items && !items.some((c) => hit(c.display_name, c.headline, c.last_message?.body)) && (
+        <Text style={styles.sub}>No chats match “{query.trim()}”.</Text>
+      )}
       {items?.length === 0 && chat.peers.length === 0 && (
         <View style={styles.empty}>
           <Text style={styles.emptyTitle}>No chats yet</Text>
@@ -239,16 +244,16 @@ function ChatRow({
       accessibilityRole="button"
       accessibilityLabel={`${name}${hasUnread ? `, ${unread} unread` : ''}`}
     >
-      <Avatar initials={initials} size="list" memberId={memberId} />
+      <Avatar initials={initials} size="md" memberId={memberId} />
       <View style={styles.rowBody}>
         <View style={styles.line}>
-          <Text style={styles.name} numberOfLines={1}>
+          <Text style={styles.name}>
             {name}
           </Text>
           {!!time && <Text style={[styles.time, hasUnread && styles.timeUnread]}>{time}</Text>}
         </View>
         <View style={styles.line}>
-          <Text style={[styles.preview, hasUnread && styles.previewUnread]} numberOfLines={1}>
+          <Text style={[styles.preview, hasUnread && styles.previewUnread]}>
             {text}
           </Text>
           <View style={styles.marks}>
@@ -274,17 +279,17 @@ const makeStyles = (colors: ThemeColors) =>
     loading: { marginTop: 24 },
     // Edge to edge, like a chat list.
     list: { marginHorizontal: -20, backgroundColor: colors.surface },
-    row: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingLeft: 16 },
+    row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingLeft: 16 },
     rowPressed: { backgroundColor: colors.accentFill },
     // The divider starts after the avatar.
     // No dividers: the rows' spacing separates them.
-    rowBody: { flex: 1, gap: 3, paddingVertical: 13, paddingRight: 16 },
+    rowBody: { flex: 1, gap: 1, paddingVertical: 10, paddingRight: 16 },
     line: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
     // A medium-weight name, not heavy bold.
     name: { flex: 1, fontFamily: fonts.bodyRegular, fontSize: typeSize.body, fontWeight: semibold, color: colors.text },
     time: { fontSize: typeSize.caption, lineHeight: 16, color: colors.muted },
     timeUnread: { color: colors.accent, fontWeight: semibold },
-    preview: { flex: 1, fontSize: typeSize.supporting, lineHeight: 20, color: colors.muted },
+    preview: { flex: 1, fontSize: 13, lineHeight: 18, color: colors.muted },
     previewUnread: { color: colors.text, fontWeight: semibold },
     marks: { flexDirection: 'row', alignItems: 'center', gap: 6 },
     badge: {

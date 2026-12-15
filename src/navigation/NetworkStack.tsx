@@ -8,6 +8,7 @@ import { InviteScreen } from '../screens/sci/InviteScreen';
 import { PeopleYouMayKnowScreen } from '../screens/sci/PeopleYouMayKnowScreen';
 import { OfferWantScreen } from '../screens/sci/OfferWantScreen';
 import { SciPeopleScreen } from '../screens/sci/SciPeopleScreen';
+import { SciPersonScreen } from '../screens/sci/SciPersonScreen';
 import { SciScreen } from '../screens/sci/SciScreen';
 import { HomeStackParamList } from './types';
 import { STACK_OPTIONS } from './stackOptions';
@@ -22,6 +23,7 @@ export function NetworkStack() {
     <Stack.Navigator initialRouteName="Sci" screenOptions={STACK_OPTIONS} screenLayout={screenErrorLayout}>
       <Stack.Screen name="Sci" component={SciScreen} />
       <Stack.Screen name="SciPeople" component={SciPeopleScreen} />
+      <Stack.Screen name="SciPerson" component={SciPersonScreen} />
       <Stack.Screen name="Business" component={BusinessScreen} />
       <Stack.Screen name="OfferWant" component={OfferWantScreen} />
       <Stack.Screen name="ConnectContacts" component={ConnectContactsScreen} />

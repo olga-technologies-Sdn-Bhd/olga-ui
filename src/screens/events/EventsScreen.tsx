@@ -4,6 +4,7 @@ import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { Check, ChevronDown } from 'lucide-react-native';
 import { useCallback, useMemo, useState } from 'react';
 import { Modal, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { SlidingUnderline } from '../../components/SlidingUnderline';
 import { Pressable } from '../../components/Pressable';
 import { ApiError } from '../../api/client';
 import { CoreEvent } from '../../api/core';
@@ -121,7 +122,7 @@ export function EventsScreen({ navigation }: Props) {
       >
         <DateBlock iso={event.starts_at} />
         <View style={styles.flex}>
-          <Text style={styles.h3} numberOfLines={2}>
+          <Text style={styles.h3}>
             {event.name}
           </Text>
           <Text style={styles.where}>{[WEEKDAYS[start.getDay()], event.venue].filter(Boolean).join(' · ')}</Text>
@@ -183,7 +184,7 @@ export function EventsScreen({ navigation }: Props) {
             return (
               <Pressable track="events_tab"
                 key={key}
-                style={[styles.tab, active && styles.tabActive]}
+                style={styles.tab}
                 onPress={() => setTab(key)}
                 accessibilityRole="tab"
                 accessibilityState={{ selected: active }}
@@ -192,6 +193,7 @@ export function EventsScreen({ navigation }: Props) {
               </Pressable>
             );
           })}
+          <SlidingUnderline count={2} index={tab === 'upcoming' ? 0 : 1} lineWidth={56} color={colors.selected} />
         </View>
       </View>
 
@@ -315,19 +317,19 @@ const makeStyles = (colors: ThemeColors) =>
       borderColor: colors.outline,
     },
     locationText: { flexShrink: 1, fontFamily: fonts.bodyBold, fontSize: 13, fontWeight: semibold, color: colors.text },
-    tabs: { flexDirection: 'row', gap: 8, marginTop: 10, marginHorizontal: 20 },
-    tab: { alignItems: 'center', justifyContent: 'center', paddingHorizontal: 15, minHeight: touchTarget, borderRadius: 999, borderWidth: 1, borderColor: colors.outline },
-    tabActive: { backgroundColor: colors.ink, borderColor: colors.ink },
-    tabText: { fontSize: 13, color: colors.text, fontWeight: semibold },
-    tabTextActive: { color: colors.onInk },
+    tabs: { flexDirection: 'row', marginTop: 6, borderBottomWidth: 1, borderBottomColor: colors.line },
+    tab: { flex: 1, alignItems: 'center', justifyContent: 'flex-end', minHeight: touchTarget + 9 },
+    tabText: { fontSize: 15, color: colors.muted, paddingBottom: 12 },
+    tabTextActive: { fontFamily: fonts.bodyBold, fontWeight: semibold, color: colors.text },
     featureSection: { marginHorizontal: 20, marginTop: 8, gap: 8 },
     featureLabel: { color: colors.accent, fontSize: 11.5, fontWeight: semibold, letterSpacing: 0.5 },
     featureCard: { backgroundColor: colors.ink, borderRadius: radius.lg, padding: 18, gap: 14 },
     featureTitle: { color: colors.onInk, fontSize: 20, fontWeight: semibold },
     featureMeta: { color: colors.onInk, opacity: 0.8, fontSize: 13, marginTop: 6 },
     featureLive: { color: colors.onInk, fontSize: 13, fontWeight: semibold, marginTop: 6 },
-    featureButton: { backgroundColor: colors.selected, alignItems: 'center', justifyContent: 'center', minHeight: 52, borderRadius: radius.md, paddingHorizontal: 12 },
-    featureButtonText: { color: colors.onSelected, fontSize: 15, fontWeight: semibold, textAlign: 'center' },
+    // White on the dark card in every theme and colour, so it always reads as the action.
+    featureButton: { backgroundColor: colors.white, alignItems: 'center', justifyContent: 'center', minHeight: 52, borderRadius: radius.md, paddingHorizontal: 12 },
+    featureButtonText: { color: '#0F1419', fontSize: 15, fontWeight: semibold, textAlign: 'center' },
     featurePressed: { opacity: 0.85 },
     section: { fontFamily: fonts.bodyBold, fontSize: typeSize.section, fontWeight: semibold, color: colors.text, paddingHorizontal: 20, marginTop: 16 },
     row: {

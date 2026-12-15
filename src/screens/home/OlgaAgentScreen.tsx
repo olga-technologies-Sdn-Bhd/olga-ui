@@ -75,7 +75,7 @@ export function OlgaAgentScreen({ navigation, route }: Props) {
   return (
     <Screen scroll={false} style={styles.ground} contentStyle={[styles.screen, { paddingBottom: 10 + bottom }]}>
       <View style={styles.header}>
-        <Pressable track="close" onPress={() => navigation.goBack()} hitSlop={10} accessibilityRole="button" accessibilityLabel="Close">
+        <Pressable track="close" onPress={() => (navigation.canGoBack() ? navigation.goBack() : navigation.navigate('Home'))} hitSlop={14} accessibilityRole="button" accessibilityLabel="Close">
           <X size={24} color={colors.text} strokeWidth={1.8} />
         </Pressable>
         <View style={styles.titleWrap}>

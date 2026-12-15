@@ -19,7 +19,7 @@ export type ThemeInfo = {
 export const DEFAULT_THEME: ThemeName = 'sunrise';
 
 export const THEMES: ThemeInfo[] = [
-  { name: 'sunrise', label: 'Ol-ga', blurb: 'Product white, ink and blue', scheme: 'light', colors: sunriseColors },
+  { name: 'sunrise', label: 'Ol-ga', blurb: 'White, ink and X blue', scheme: 'light', colors: sunriseColors },
   { name: 'harbor', label: 'Harbor', blurb: 'Cool white and navy', scheme: 'light', colors: harborColors },
   { name: 'midnight', label: 'Midnight', blurb: 'Deep navy and gold', scheme: 'dark', colors: midnightColors },
 ];

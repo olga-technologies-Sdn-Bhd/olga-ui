@@ -37,14 +37,41 @@ export type TipKey = 'wentLive' | 'savedFilter' | 'confirmedMeeting';
 // How long Go Live lasts (GOL-02): minutes, or until the event ends.
 export type LiveDuration = 30 | 60 | 90 | 120 | 'event';
 
+// How a meeting went, kept on this device only: Core records that the meeting
+// happened (relationship outcome) but has no place yet for the rating or the
+// private note.
+export type MeetingRating = 'strong' | 'useful' | 'not_fit';
+export type MeetingAnswer = {
+  rating?: MeetingRating;
+  note?: string;
+  outcomeId?: string;
+  verified?: boolean;
+  answeredAt?: number;
+  // "Not yet": ask again after this time.
+  snoozedUntil?: number;
+};
+
+// Who can see me (prototype). Kept on this phone: Core has no setting for
+// these yet. Paused blocks Go Live and Anywhere in the app.
+export type CommitFrom = 'fits' | 'above70' | 'sci';
+export type Privacy = { paused: boolean; commitFrom: CommitFrom; showIntent: boolean };
+export const DEFAULT_PRIVACY: Privacy = { paused: false, commitFrom: 'above70', showIntent: true };
+// Your own notes on someone in your network (this phone only, never sent).
+export type ContactNote = { note?: string; step?: string; stepDone?: boolean; due?: string };
+
 export type MemberPrefs = {
   goLiveColor: GoLiveColorKey;
   liveDuration: LiveDuration;
   filters: MatchFilters;
   tipsDone: Partial<Record<TipKey, true>>;
+  // By the other member's ID.
+  meetings: Record<string, MeetingAnswer>;
+  privacy: Privacy;
+  contactNotes: Record<string, ContactNote>;
 };
 
-const DEFAULT_PREFS: MemberPrefs = { goLiveColor: 'charcoal', liveDuration: 60, filters: DEFAULT_FILTERS, tipsDone: {} };
+const DEFAULT_PREFS: MemberPrefs = { goLiveColor: 'charcoal', liveDuration: 60, filters: DEFAULT_FILTERS, tipsDone: {}, meetings: {}, privacy: DEFAULT_PRIVACY, contactNotes: {} };
+const ASK_AGAIN_MS = 24 * 3600 * 1000;
 
 type PrefsState = {
   prefs: MemberPrefs;
@@ -52,6 +79,10 @@ type PrefsState = {
   setLiveDuration: (duration: LiveDuration) => void;
   setFilters: (filters: MatchFilters) => void;
   completeTip: (tip: TipKey) => void;
+  snoozeMeeting: (memberId: string) => void;
+  saveMeeting: (memberId: string, answer: MeetingAnswer) => void;
+  setPrivacy: (change: Partial<Privacy>) => void;
+  setContactNote: (linkId: string, change: Partial<ContactNote>) => void;
 };
 
 const PrefsContext = createContext<PrefsState | undefined>(undefined);
@@ -74,6 +105,9 @@ function withDefaults(stored?: Partial<MemberPrefs>): MemberPrefs {
     // Older filters may lack newer fields (or use an old seniority value).
     filters: { ...DEFAULT_FILTERS, ...stored?.filters },
     tipsDone: { ...stored?.tipsDone },
+    meetings: { ...stored?.meetings },
+    privacy: { ...DEFAULT_PRIVACY, ...stored?.privacy },
+    contactNotes: stored?.contactNotes ?? {},
   };
 }
 
@@ -121,6 +155,17 @@ export function PrefsProvider({ children }: { children: React.ReactNode }) {
         update((p) => ({ ...p, filters, tipsDone: { ...p.tipsDone, savedFilter: true } })),
       completeTip: (tip: TipKey) =>
         update((p) => (p.tipsDone[tip] ? p : { ...p, tipsDone: { ...p.tipsDone, [tip]: true } })),
+      snoozeMeeting: (other: string) =>
+        update((p) => ({ ...p, meetings: { ...p.meetings, [other]: { ...p.meetings[other], snoozedUntil: Date.now() + ASK_AGAIN_MS } } })),
+      saveMeeting: (other: string, answer: MeetingAnswer) =>
+        update((p) => ({
+          ...p,
+          tipsDone: { ...p.tipsDone, confirmedMeeting: true },
+          meetings: { ...p.meetings, [other]: { ...answer, answeredAt: Date.now() } },
+        })),
+      setPrivacy: (change: Partial<Privacy>) => update((p) => ({ ...p, privacy: { ...p.privacy, ...change } })),
+      setContactNote: (linkId: string, change: Partial<ContactNote>) =>
+        update((p) => ({ ...p, contactNotes: { ...p.contactNotes, [linkId]: { ...p.contactNotes[linkId], ...change } } })),
     }),
     [prefs, update]
   );

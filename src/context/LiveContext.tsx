@@ -17,6 +17,10 @@ import { showDialog } from '../components/DialogHost';
 
 type ActiveEvent = { eventId: string; name: string; endsAt: string; liveCount?: number } | null;
 
+// The session that just ended, for the "Live session ended" summary. startedAt
+// is only known when this phone started it.
+export type EndedSession = { eventId: string; eventName: string; startedAt?: number; endedAt: number };
+
 // What goLive() couldn't do, in terms the screen can act on. The server
 // checks in this order: event, duration, registration, consent, event
 // window, live_mode_enabled.
@@ -108,6 +112,8 @@ type LiveState = {
   // Members this phone has sent a Commit to in the active event.
   committedIds: string[];
   markCommitted: (memberId: string) => void;
+  lastEnded: EndedSession | null;
+  clearEnded: () => void;
   // Board 07: while live the intent can be changed once per session.
   canEditIntent: boolean;
   markIntentEdited: () => void;
@@ -168,7 +174,20 @@ export function LiveProvider({ children }: { children: React.ReactNode }) {
   // Latest known consent decisions for this member (from GET or our POST).
   const decisions = useRef<Partial<Record<ConsentPurpose, string>>>({});
 
+  const [lastEnded, setLastEnded] = useState<EndedSession | null>(null);
+  const startedAt = useRef<{ id: string; at: number } | null>(null);
+  const eventRef = useRef<ActiveEvent>(null);
+  useEffect(() => {
+    if (activeEvent) eventRef.current = activeEvent;
+  }, [activeEvent]);
   const applySession = useCallback((next: LiveModeSession | null) => {
+    const previous = sessionRef.current;
+    if (previous && !next) {
+      const started = startedAt.current?.id === previous.session_id ? startedAt.current.at : undefined;
+      const name = eventRef.current?.eventId === previous.event_id ? eventRef.current.name : '';
+      setLastEnded({ eventId: previous.event_id, eventName: name, startedAt: started, endedAt: Date.now() });
+    }
+    if (next) setLastEnded(null);
     sessionRef.current = next;
     setSession(next);
   }, []);
@@ -192,6 +211,7 @@ export function LiveProvider({ children }: { children: React.ReactNode }) {
   // Signing out or switching member ends the local session and its matches.
   useEffect(() => {
     applySession(null);
+    setLastEnded(null);
     setMatches(null);
     setGeneralMatches(null);
     setGeneralUntil(null);
@@ -292,6 +312,7 @@ export function LiveProvider({ children }: { children: React.ReactNode }) {
       const untilEnd = Math.ceil((new Date(activeEvent.endsAt).getTime() - Date.now()) / 60000);
       const minutes = chosen === 'event' ? Math.min(240, Math.max(5, untilEnd)) : chosen;
       const started = await coreApi.startLiveMode(activeEvent.eventId, { duration_minutes: minutes });
+      startedAt.current = { id: started.session_id, at: Date.now() };
       applySession(started);
       completeTip('wentLive');
       return null;
@@ -463,6 +484,8 @@ export function LiveProvider({ children }: { children: React.ReactNode }) {
       passedIds,
       pass: (id: string) => setPassedIds((current) => (current.includes(id) ? current : [...current, id])),
       committedIds,
+      lastEnded,
+      clearEnded: () => setLastEnded(null),
       markCommitted: (id: string) => setCommittedIds((current) => (current.includes(id) ? current : [...current, id])),
       canEditIntent: !(isLive && session && intentEditSession === session.session_id),
       markIntentEdited: () => {
@@ -473,7 +496,7 @@ export function LiveProvider({ children }: { children: React.ReactNode }) {
     }),
     // activeUntil is derived from session; listing session keeps it stable.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [activeEvent, isLive, session, goLive, checkConsent, recordConsentDecision, stopLive, extendLive, intentText, matches, runMatching, generalMatches, generalUntil, generalDurationMs, runGeneralMatching, stopGeneral, refreshGeneral, filters, setFilters, intentEditSession, passedIds, committedIds]
+    [activeEvent, isLive, session, goLive, checkConsent, recordConsentDecision, stopLive, extendLive, intentText, matches, runMatching, generalMatches, generalUntil, generalDurationMs, runGeneralMatching, stopGeneral, refreshGeneral, filters, setFilters, intentEditSession, passedIds, committedIds, lastEnded]
   );
 
   return <LiveContext.Provider value={value}>{children}</LiveContext.Provider>;

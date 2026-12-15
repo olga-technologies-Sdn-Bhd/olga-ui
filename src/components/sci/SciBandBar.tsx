@@ -110,7 +110,7 @@ export function SciBandBar({ parts, selected, onSelect, hideTrack, asLinks }: Pr
                 <View style={[styles.swatch, { backgroundColor: palette[b.tone] }]} />
                 <View style={styles.rowText}>
                   <Text style={styles.title}>{b.title}</Text>
-                  <Text style={styles.sub} numberOfLines={1}>
+                  <Text style={styles.sub}>
                     {extra}
                   </Text>
                 </View>

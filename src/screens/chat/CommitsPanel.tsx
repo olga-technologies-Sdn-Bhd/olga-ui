@@ -1,6 +1,6 @@
 import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import { Ban, Check } from 'lucide-react-native';
+import { Ban, Check, X } from 'lucide-react-native';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Pressable } from '../../components/Pressable';
@@ -10,8 +10,6 @@ import { newIdempotencyKey } from '../../api/client';
 import { coreApi } from '../../api/core';
 import type { IncomingCommit, Meeting, OutgoingCommit } from '../../api/types';
 import { Avatar } from '../../components/Avatar';
-import { Button } from '../../components/Button';
-import { Card } from '../../components/Card';
 import { ListGroup, ListRow } from '../../components/ListGroup';
 import { Pill } from '../../components/Pill';
 import { ReportMemberLink, ReportMemberSheet } from '../../components/ReportMemberSheet';
@@ -23,8 +21,8 @@ import { ChatStackParamList } from '../../navigation/types';
 import { PendingInvitations } from '../sci/PendingInvitations';
 import { ThemeColors } from '../../theme/colors';
 import { useTheme } from '../../theme/ThemeContext';
-import { fonts, semibold, typeSize } from '../../theme/typography';
-import { commitErrorMessage, expiresIn, planLine, roleLabel, WHEN_LABELS, whereLabel } from '../../utils/commitText';
+import { fonts, semibold } from '../../theme/typography';
+import { commitErrorMessage, planLine, roleLabel, WHEN_LABELS, whereLabel } from '../../utils/commitText';
 import { getInitials } from '../../utils/initials';
 import { haptics } from '../../utils/haptics';
 
@@ -114,6 +112,9 @@ export function CommitsPanel() {
           when: commit.plan.when,
           eventName: commit.event?.name,
           picker: 'you', // "Their choice" means the receiver picks
+          score: commit.sender.score,
+          conversationId: result.conversation_id,
+          justAccepted: true,
         });
       } else {
         // A general request has no meeting plan: straight to the new chat.
@@ -173,15 +174,6 @@ export function CommitsPanel() {
 
   return (
     <Screen glow={false} onRefresh={load} contentStyle={styles.panel}>
-      <View>
-        <Pressable track="commits_filters"
-          onPress={() => navigation.getParent()?.navigate('GoLiveTab', { screen: 'Filters' })}
-          accessibilityRole="link"
-          style={styles.filterLine}
-        >
-          <Text style={styles.link}>Go Live match filters</Text>
-        </Pressable>
-      </View>
 
       {invitations.length > 0 && (
         <>
@@ -190,64 +182,59 @@ export function CommitsPanel() {
         </>
       )}
 
-      <Text style={styles.sectionTitle}>Incoming requests{incoming ? ` · ${incoming.length}` : ''}</Text>
-      <Text style={styles.sub}>Commits are requests to meet. Connection requests also appear here.</Text>
       {incoming === null && !loadError && <OlgaSpinner color={colors.brand} />}
       {loadError && <Text style={styles.error}>{loadError}</Text>}
       {notice && <Text style={styles.sub}>{notice}</Text>}
-      {incoming?.length === 0 && (
-        <Card>
-          <Text style={styles.sub}>No incoming requests.</Text>
-        </Card>
-      )}
+      {incoming?.length === 0 && <Text style={styles.sub}>No requests right now. Commits from people at your events appear here.</Text>}
 
-      {incoming?.map((c) => (
-        <Card key={c.request_id}>
-          <View style={styles.row}>
-            <Silhouette />
-            <View style={styles.flex}>
-              <Text style={styles.h3}>{c.sender.headline || 'Attendee'}</Text>
-              {c.sender.role_category && <Text style={styles.sub}>{roleLabel(c.sender.role_category)}</Text>}
-            </View>
-            {typeof c.sender.score === 'number' && <Pill label={`${Math.round(c.sender.score * 100)}%`} tone="positive" />}
-          </View>
-          {c.plan ? (
-            <>
-              <View style={styles.tags}>
-                <Pill label={whereLabel(c.plan.where)} tone="active" />
-                <Pill label={WHEN_LABELS[c.plan.when] ?? c.plan.when} tone="active" />
+      {!!incoming?.length && (
+        <View>
+          <Text style={styles.sectionTitle}>Commit requests · {incoming.length}</Text>
+          {incoming.map((c) => (
+            <View key={c.request_id} style={styles.request}>
+              <View style={styles.row}>
+                <Silhouette size="sm" />
+                <View style={styles.flex}>
+                  <Text style={styles.h3}>{c.sender.headline || 'Attendee'}</Text>
+                  {typeof c.sender.score === 'number' && <Text style={styles.relevant}>{Math.round(c.sender.score * 100)}% relevant</Text>}
+                  <Text style={styles.meta}>
+                    {c.plan ? `${WHEN_LABELS[c.plan.when] ?? c.plan.when} · ${whereLabel(c.plan.where)}` : 'Connection request'}
+                  </Text>
+                </View>
+                <Pressable
+                  track="decline"
+                  onPress={() => decline(c)}
+                  disabled={busy !== null}
+                  accessibilityRole="button"
+                  accessibilityLabel="Decline, they won't be told"
+                  style={({ pressed }) => [styles.chip, pressed && styles.pressed]}
+                >
+                  <X size={17} color={colors.text} strokeWidth={2.4} />
+                </Pressable>
+                <Pressable
+                  track="accept"
+                  onPress={() => accept(c)}
+                  disabled={busy !== null}
+                  accessibilityRole="button"
+                  accessibilityLabel="Accept"
+                  style={({ pressed }) => [styles.chip, styles.chipOn, pressed && styles.pressed]}
+                >
+                  {busy === c.request_id ? <OlgaSpinner color={colors.onInk} /> : <Check size={17} color={colors.onInk} strokeWidth={2.6} />}
+                </Pressable>
               </View>
-              <Text style={styles.small}>
-                {c.event?.name ?? 'Event'} · Expires when the room closes ({expiresIn(c.expires_at).toLowerCase()})
-              </Text>
-            </>
-          ) : (
-            <>
-              <View style={styles.tags}>
-                <Pill label="Connection request" tone="soft" />
-              </View>
-              {!!c.note?.trim() && (
-                <Text style={styles.note}>
-                  “{c.note.trim()}”
-                </Text>
+              {!c.plan && !!c.note?.trim() && <Text style={styles.note}>“{c.note.trim()}”</Text>}
+              {SHOW_COMMIT_SAFETY && (
+                <View style={styles.safety}>
+                  <ReportMemberLink track="report" onPress={() => setReporting(c)} />
+                  <ReportMemberLink track="block" label="Block" icon={Ban} onPress={() => confirmBlock(c)} />
+                </View>
               )}
-              <Text style={styles.small}>Connection request · {expiresIn(c.expires_at)}</Text>
-            </>
-          )}
-          <View style={styles.actions}>
-            <Button track="accept" label="Accept" variant="charcoal" small style={styles.flex} loading={busy === c.request_id} disabled={busy !== null} onPress={() => accept(c)} />
-            <Button track="decline" label="Decline" variant="secondary" small style={styles.flex} disabled={busy !== null} onPress={() => decline(c)} />
-          </View>
-          {SHOW_COMMIT_SAFETY && (
-            <View style={styles.safety}>
-              <ReportMemberLink track="report" onPress={() => setReporting(c)} />
-              <ReportMemberLink track="block" label="Block" icon={Ban} onPress={() => confirmBlock(c)} />
+              {rowErrors[c.request_id] && <Text style={styles.error}>{rowErrors[c.request_id]}</Text>}
             </View>
-          )}
-          {rowErrors[c.request_id] && <Text style={styles.error}>{rowErrors[c.request_id]}</Text>}
-          <Text style={styles.small}>Accept reveals both names at the same moment{c.plan ? '' : ' and opens a chat'}. Decline is silent: they're never told.</Text>
-        </Card>
-      ))}
+          ))}
+          <Text style={styles.footnote}>Accept shows both names at once. Decline is silent.</Text>
+        </View>
+      )}
 
       {meetings.length > 0 && (
         <>
@@ -324,6 +311,15 @@ export function CommitsPanel() {
         target={{ commitRequestId: reporting?.request_id ?? '' }}
         who={reporting?.sender.headline}
       />
+      <View>
+        <Pressable track="commits_filters"
+          onPress={() => navigation.getParent()?.navigate('GoLiveTab', { screen: 'Filters' })}
+          accessibilityRole="link"
+          style={styles.filterLine}
+        >
+          <Text style={styles.link}>Go Live match filters</Text>
+        </Pressable>
+      </View>
     </Screen>
   );
 }
@@ -333,16 +329,23 @@ const makeStyles = (colors: ThemeColors) =>
     // Report and Block, quiet, under Accept and Decline.
     safety: { flexDirection: 'row', justifyContent: 'flex-end', gap: 18 },
     flex: { flex: 1 },
-    panel: { paddingTop: 12 },
-    h3: { fontFamily: fonts.headingBold, fontSize: typeSize.body, fontWeight: semibold, color: colors.text },
-    sub: { fontSize: typeSize.supporting, lineHeight: 21, color: colors.muted, marginTop: 2 },
-    note: { fontSize: typeSize.supporting, lineHeight: 21, color: colors.text, marginTop: 10 },
+    panel: { paddingTop: 6, gap: 14 },
+    h3: { fontFamily: fonts.bodyBold, fontSize: 14, lineHeight: 18, fontWeight: semibold, color: colors.text },
+    sub: { fontSize: 13, lineHeight: 18, color: colors.muted },
+    note: { fontSize: 13, lineHeight: 18, color: colors.text, marginTop: 4, marginLeft: 46 },
     small: { fontSize: 11, lineHeight: 16, color: colors.muted, marginTop: 8 },
-    link: { color: colors.text, fontWeight: semibold, textDecorationLine: 'underline' },
-    filterLine: { alignSelf: 'flex-start', marginTop: 2 },
-    sectionTitle: { fontFamily: fonts.bodyBold, fontSize: typeSize.section, color: colors.text, fontWeight: semibold, marginTop: 10 },
+    link: { fontSize: 13, color: colors.muted, textDecorationLine: 'underline' },
+    filterLine: { alignSelf: 'center', marginTop: 8 },
+    sectionTitle: { fontFamily: fonts.bodyBold, fontSize: 13, color: colors.muted, fontWeight: semibold, marginBottom: 2 },
     error: { fontSize: 12, color: colors.danger, marginTop: 6 },
-    row: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+    meta: { fontSize: 12, lineHeight: 16, color: colors.muted },
+    request: { paddingVertical: 9, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },
+    relevant: { fontFamily: fonts.bodyBold, fontSize: 12, fontWeight: semibold, color: colors.positive },
+    chip: { width: 36, height: 36, borderRadius: 18, borderWidth: 1, borderColor: colors.outline, backgroundColor: colors.bg, alignItems: 'center', justifyContent: 'center' },
+    chipOn: { backgroundColor: colors.ink, borderColor: colors.ink },
+    pressed: { opacity: 0.6 },
+    footnote: { fontSize: 12, color: colors.muted, marginTop: 6 },
+    row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
     tags: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 12 },
     actions: { flexDirection: 'row', gap: 10, marginTop: 12 },
     planRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },

@@ -1,6 +1,9 @@
+import { useFocusEffect } from '@react-navigation/native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { useEffect, useMemo, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { coreApi } from '../../api/core';
+import { Search, X } from 'lucide-react-native';
+import { StyleSheet, Text, TextInput, View } from 'react-native';
 import { Pressable } from '../../components/Pressable';
 import { Avatar } from '../../components/Avatar';
 import { SlidingUnderline } from '../../components/SlidingUnderline';
@@ -30,6 +33,27 @@ export function ChatScreen({ navigation, route }: Props) {
   const { name } = useAuth();
   const { pending: invitations } = useInvitations();
   const [tab, setTab] = useState<ChatTabKey>(route.params?.tab ?? (invitations.length ? 'commits' : 'chats'));
+  const [searching, setSearching] = useState(false);
+  const [query, setQuery] = useState('');
+
+  // Requests waiting for an answer, for the badge on the Requests tab.
+  const [incoming, setIncoming] = useState(0);
+  useFocusEffect(
+    useCallback(() => {
+      let live = true;
+      const read = () =>
+        coreApi
+          .getIncomingCommits()
+          .then((all) => live && setIncoming((Array.isArray(all) ? all : []).filter((c) => new Date(c.expires_at).getTime() > Date.now()).length))
+          .catch(() => {});
+      read();
+      const timer = setInterval(read, 20000);
+      return () => {
+        live = false;
+        clearInterval(timer);
+      };
+    }, [])
+  );
 
   // Opened with a tab (e.g. from a notification): show it.
   const asked = route.params?.tab;
@@ -44,6 +68,19 @@ export function ChatScreen({ navigation, route }: Props) {
       <View style={[styles.top, { paddingTop: 12 + topInset }]}>
         <View style={styles.header}>
           <Text style={styles.title}>Chat</Text>
+          <Pressable track="chat_search"
+            onPress={() => {
+              setSearching((v) => !v);
+              setQuery('');
+              setTab('chats');
+            }}
+            hitSlop={8}
+            accessibilityRole="button"
+            accessibilityLabel={searching ? 'Close search' : 'Search chats'}
+            style={styles.icon}
+          >
+            {searching ? <X size={22} color={colors.text} /> : <Search size={22} color={colors.text} />}
+          </Pressable>
           <Pressable track="your_account"
             onPress={() => navigation.getParent()?.navigate('HomeTab', { screen: 'Profile' })}
             hitSlop={8}
@@ -56,25 +93,47 @@ export function ChatScreen({ navigation, route }: Props) {
         <View style={styles.tabs}>
           {TABS.map(({ key, label }) => {
             const active = tab === key;
-            const inviteCount = key === 'commits' ? invitations.length : 0;
+            const inviteCount = key === 'commits' ? invitations.length + incoming : 0;
             return (
               <Pressable track={`chat_tab_${key}`}
                 key={key}
                 style={styles.tab}
                 onPress={() => setTab(key)}
                 accessibilityRole="tab"
-                accessibilityLabel={inviteCount ? `Requests, ${inviteCount} ${inviteCount === 1 ? 'invitation' : 'invitations'}` : label}
+                accessibilityLabel={inviteCount ? `Requests, ${inviteCount} waiting` : label}
                 accessibilityState={{ selected: active }}
               >
-                <Text style={[styles.tabText, active && styles.tabTextActive]}>{label}{inviteCount ? ` · ${inviteCount}` : ''}</Text>
+                <View style={styles.tabLabel}>
+                  <Text style={[styles.tabText, active && styles.tabTextActive]}>{label}</Text>
+                  {inviteCount > 0 && (
+                    <View style={styles.badge}>
+                      <Text style={styles.badgeText}>{inviteCount > 99 ? '99+' : inviteCount}</Text>
+                    </View>
+                  )}
+                </View>
               </Pressable>
             );
           })}
-          <SlidingUnderline count={TABS.length} index={TABS.findIndex((t) => t.key === tab)} lineWidth={76} color={colors.selected} />
+          <SlidingUnderline count={TABS.length} index={TABS.findIndex((t) => t.key === tab)} lineWidth={56} color={colors.selected} />
         </View>
       </View>
 
-      {tab === 'commits' ? <CommitsPanel /> : <ChatsPanel />}
+      {searching && tab !== 'commits' && (
+        <View style={styles.searchBox}>
+          <Search size={16} color={colors.muted} />
+          <TextInput
+            autoFocus
+            value={query}
+            onChangeText={setQuery}
+            placeholder="Search chats"
+            placeholderTextColor={colors.muted}
+            style={styles.searchInput}
+            returnKeyType="search"
+            accessibilityLabel="Search chats"
+          />
+        </View>
+      )}
+      {tab === 'commits' ? <CommitsPanel /> : <ChatsPanel query={searching ? query : ''} />}
     </View>
   );
 }
@@ -84,9 +143,15 @@ const makeStyles = (colors: ThemeColors) =>
     container: { flex: 1, backgroundColor: colors.bg },
     top: { backgroundColor: colors.bg, borderBottomWidth: 1, borderBottomColor: colors.line },
     header: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 20 },
+    icon: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
+    searchBox: { flexDirection: 'row', alignItems: 'center', gap: 8, marginHorizontal: 16, marginTop: 8, paddingHorizontal: 12, height: 38, borderRadius: 19, backgroundColor: colors.accentFill },
+    searchInput: { flex: 1, fontSize: 14, color: colors.text, paddingVertical: 0 },
     title: { flex: 1, fontFamily: fonts.bodyBold, fontSize: typeSize.title, fontWeight: semibold, color: colors.text },
     tabs: { flexDirection: 'row', marginTop: 10 },
     tab: { flex: 1, alignItems: 'center', paddingTop: 10, minHeight: touchTarget },
-    tabText: { fontSize: 14, color: colors.muted, paddingBottom: 10 },
+    tabLabel: { flexDirection: 'row', alignItems: 'flex-start', gap: 6 },
+    tabText: { fontSize: 15, color: colors.muted, paddingBottom: 12 },
+    badge: { minWidth: 20, height: 20, borderRadius: 10, paddingHorizontal: 5, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center', marginTop: -1 },
+    badgeText: { fontFamily: fonts.bodyBold, fontSize: 11.5, fontWeight: semibold, color: colors.onBrand },
     tabTextActive: { fontFamily: fonts.bodyBold, fontWeight: semibold, color: colors.text },
   });

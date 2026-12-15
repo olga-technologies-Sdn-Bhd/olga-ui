@@ -7,7 +7,6 @@ import { coreApi } from '../../api/core';
 import { Avatar } from '../../components/Avatar';
 import { BackHeader } from '../../components/BackHeader';
 import { BottomSheet, SheetGroup, SheetOption } from '../../components/BottomSheet';
-import { Button } from '../../components/Button';
 import { Card } from '../../components/Card';
 import { Screen } from '../../components/Screen';
 import { ThemePicker } from '../../components/ThemePicker';
@@ -18,7 +17,7 @@ import { clearPictureError, PictureSource, pickMyPicture, removeMyPicture, useMy
 import { HomeStackParamList } from '../../navigation/types';
 import { ThemeColors } from '../../theme/colors';
 import { useTheme } from '../../theme/ThemeContext';
-import { fonts, semibold, typeSize } from '../../theme/typography';
+import { fonts, semibold } from '../../theme/typography';
 import { showDialog } from '../../components/DialogHost';
 import { openLink } from '../../errors/openLink';
 
@@ -117,8 +116,9 @@ export function ProfileScreen({ navigation }: Props) {
             <Camera size={14} color={colors.onBrand} strokeWidth={2.2} />
           </View>
         </Pressable>
-        <Text style={styles.h2}>{name ?? 'Your profile'}</Text>
-        {email && <Text style={styles.sub}>{email}</Text>}
+        <View style={styles.who}>
+          <Text style={styles.h2}>{name ?? 'Your profile'}</Text>
+          {email && <Text style={styles.sub}>{email}</Text>}
         {picture.busy === 'uploading' && <Text style={styles.sub}>Uploading your photo…</Text>}
         {picture.busy === 'processing' && <Text style={styles.sub}>Checking your photo…</Text>}
         {picture.busy === 'removing' && <Text style={styles.sub}>Removing your photo…</Text>}
@@ -128,6 +128,7 @@ export function ProfileScreen({ navigation }: Props) {
             {picture.error}
           </Text>
         )}
+        </View>
       </View>
 
       <BottomSheet visible={photoSheet} onClose={() => setPhotoSheet(false)} title="Your photo" subtitle="Other members see it next to your name once you are connected.">
@@ -147,8 +148,7 @@ export function ProfileScreen({ navigation }: Props) {
         >
           <RowIcon icon={BriefcaseBusiness} styles={styles} colors={colors} />
           <View style={styles.rowText}>
-            <Text style={styles.label}>Profile</Text>
-            <Text style={styles.rowSub}>Edit what you do</Text>
+            <Text style={styles.label}>Edit profile</Text>
           </View>
           <ChevronRight size={18} color={colors.muted} />
         </Pressable>
@@ -161,7 +161,6 @@ export function ProfileScreen({ navigation }: Props) {
           <RowIcon icon={Eye} styles={styles} colors={colors} />
           <View style={styles.rowText}>
             <Text style={styles.label}>How you appear</Text>
-            <Text style={styles.rowSub}>What people see before you both accept</Text>
           </View>
           <ChevronRight size={18} color={colors.muted} />
         </Pressable>
@@ -175,9 +174,7 @@ export function ProfileScreen({ navigation }: Props) {
           <RowIcon icon={Search} styles={styles} colors={colors} />
           <View style={styles.rowText}>
             <Text style={styles.label}>Intent</Text>
-            <Text style={styles.rowSub} numberOfLines={2}>
-              {intentText.trim() || 'Edit who you want to meet'}
-            </Text>
+            {!intentText.trim() && <Text style={styles.rowSub}>Who you want to meet</Text>}
           </View>
           <ChevronRight size={18} color={colors.muted} />
         </Pressable>
@@ -222,20 +219,15 @@ export function ProfileScreen({ navigation }: Props) {
           <RowIcon icon={Search} styles={styles} colors={colors} />
           <View style={styles.rowText}>
             <Text style={styles.label}>Who can see me</Text>
-            <Text style={styles.rowSub}>Contact discovery and Go Live</Text>
           </View>
           <ChevronRight size={18} color={colors.muted} />
         </Pressable>
-      </Card>
-
-      <Text style={styles.sectionTitle}>Privacy</Text>
-      <Card style={styles.list}>
         {[
           { icon: ShieldCheck, label: 'Privacy notice', sub: 'What Ol-ga collects and why', url: PRIVACY_URL },
           { icon: FileText, label: 'Terms of use', sub: 'The rules for using Ol-ga', url: TERMS_URL },
-        ].map((link, i) => (
+        ].map((link) => (
           <View key={link.url}>
-            {i > 0 && <View style={styles.divider} />}
+            <View style={styles.divider} />
             <Pressable track="profile_link"
               onPress={() => openLink(link.url)}
               accessibilityRole="link"
@@ -244,7 +236,6 @@ export function ProfileScreen({ navigation }: Props) {
               <RowIcon icon={link.icon} styles={styles} colors={colors} />
               <View style={styles.rowText}>
                 <Text style={styles.label}>{link.label}</Text>
-                <Text style={styles.rowSub}>{link.sub}</Text>
               </View>
               <ChevronRight size={18} color={colors.muted} />
             </Pressable>
@@ -257,7 +248,19 @@ export function ProfileScreen({ navigation }: Props) {
         <ThemePicker />
       </Card>
 
-      <Button track="sign_out" label="Sign out" variant="secondary" loading={loggingOut} onPress={confirmLogOut} style={styles.logout} />
+      <Card style={styles.list}>
+        <Pressable track="sign_out"
+          onPress={confirmLogOut}
+          disabled={loggingOut}
+          accessibilityRole="button"
+          style={({ pressed }) => [styles.row, pressed && styles.pressed]}
+        >
+          <View style={styles.rowIcon}>
+            <LogOut size={18} color={colors.danger} strokeWidth={2} />
+          </View>
+          <Text style={[styles.label, styles.flex, { color: colors.danger }]}>{loggingOut ? 'Signing out…' : 'Sign out'}</Text>
+        </Pressable>
+      </Card>
       <Pressable track="delete_account"
         onPress={() => navigation.navigate('DeleteAccount')}
         accessibilityRole="button"
@@ -300,15 +303,17 @@ function Row({
 function RowIcon({ icon: Icon, styles, colors }: { icon: LucideIcon; styles: ReturnType<typeof makeStyles>; colors: ThemeColors }) {
   return (
     <View style={styles.rowIcon}>
-      <Icon size={19} color={colors.accent} strokeWidth={2} />
+      <Icon size={18} color={colors.text} strokeWidth={1.9} />
     </View>
   );
 }
 
 const makeStyles = (colors: ThemeColors) => StyleSheet.create({
+  // Compact, like a settings page in X or Revolut: photo beside the name.
   identity: { alignItems: 'center', gap: 6, marginTop: 4 },
-  h2: { fontFamily: fonts.headingExtraBold, fontSize: typeSize.title, fontWeight: semibold, color: colors.text, marginTop: 8 },
-  sub: { fontSize: 12, color: colors.muted, textAlign: 'center' },
+  who: { alignItems: 'center', gap: 2, marginTop: 6 },
+  h2: { fontFamily: fonts.headingExtraBold, fontSize: 22, fontWeight: semibold, color: colors.text },
+  sub: { fontSize: 13, color: colors.muted, textAlign: 'center' },
   cameraBadge: {
     position: 'absolute',
     right: 0,
@@ -323,19 +328,19 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
     justifyContent: 'center',
   },
   photoError: { fontSize: 12, color: colors.danger, textAlign: 'center' },
-  sectionTitle: { fontFamily: fonts.bodyBold, fontSize: typeSize.section, color: colors.text, fontWeight: semibold, marginTop: 10 },
-  list: { paddingVertical: 4 },
-  row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, paddingVertical: 10 },
+  sectionTitle: { fontFamily: fonts.bodyBold, fontSize: 13, letterSpacing: 0.2, color: colors.text, fontWeight: semibold, marginTop: 6, marginBottom: -10, marginLeft: 4 },
+  list: { paddingVertical: 0 },
+  row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, paddingVertical: 11, minHeight: 44 },
   rowText: { flex: 1 },
-  rowSub: { fontSize: typeSize.supporting, color: colors.muted, marginTop: 2 },
-  rowIcon: { width: 22, alignItems: 'center' },
+  flex: { flex: 1 },
+  rowSub: { fontSize: 12, color: colors.muted, marginTop: 1 },
+  rowIcon: { width: 20, alignItems: 'center' },
   pressed: { opacity: 0.7 },
-  label: { fontFamily: fonts.bodyBold, fontSize: typeSize.body, fontWeight: semibold, color: colors.text },
+  label: { fontSize: 14, color: colors.text },
   // Takes the rest of the row, so the label stays beside its icon.
-  value: { flex: 1, fontSize: 13, color: colors.muted, textAlign: 'right' },
+  value: { flex: 1, fontSize: 12.5, color: colors.muted, textAlign: 'right' },
   valueSmall: { fontSize: 11 },
-  divider: { height: 1, backgroundColor: colors.line, marginLeft: 34 },
-  logout: { marginTop: 8 },
-  delete: { alignSelf: 'center', paddingVertical: 10 },
-  deleteLabel: { fontFamily: fonts.bodyBold, fontSize: typeSize.supporting, fontWeight: semibold, color: colors.text },
+  divider: { height: StyleSheet.hairlineWidth, backgroundColor: colors.line, marginLeft: 32 },
+  delete: { alignSelf: 'center', paddingVertical: 4 },
+  deleteLabel: { fontSize: 12.5, color: colors.muted },
 });

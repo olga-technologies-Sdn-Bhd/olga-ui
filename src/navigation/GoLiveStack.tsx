@@ -1,6 +1,7 @@
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { screenErrorLayout } from '../errors/ErrorBoundary';
 import { AnywhereMatchesScreen } from '../screens/golive/AnywhereMatchesScreen';
+import { MemberProfileScreen } from '../screens/profile/MemberProfileScreen';
 import { CommitScreen } from '../screens/golive/CommitScreen';
 import { EmptyRoomScreen } from '../screens/golive/EmptyRoomScreen';
 import { FiltersScreen } from '../screens/golive/FiltersScreen';
@@ -26,6 +27,7 @@ export function GoLiveStack() {
       <Stack.Screen name="NearbyCommit" component={NearbyCommitScreen} />
       <Stack.Screen name="NearbyRequest" component={NearbyRequestScreen} />
       <Stack.Screen name="AnywhereMatches" component={AnywhereMatchesScreen} />
+      <Stack.Screen name="MemberProfile" component={MemberProfileScreen} />
     </Stack.Navigator>
   );
 }

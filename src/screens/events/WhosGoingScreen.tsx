@@ -112,7 +112,7 @@ export function WhosGoingScreen({ route, navigation }: Props) {
             <View key={person.member_id} style={styles.row}>
               <Silhouette />
               <View style={styles.flex}>
-                <Text style={styles.headline} numberOfLines={2}>
+                <Text style={styles.headline}>
                   {person.headline || 'Attendee'}
                 </Text>
                 {person.role_category && <Text style={styles.sub}>{roleLabel(person.role_category)}</Text>}
