@@ -16,6 +16,11 @@ function update(next: Connected) {
 
 export const setConnectedContacts = (source: ContactSource, contacts: RawContact[]) => update({ ...connected, [source]: contacts });
 export const clearConnectedContacts = () => update({});
+export const dropConnectedContacts = (source: ContactSource) => {
+  const rest = { ...connected };
+  delete rest[source];
+  update(rest);
+};
 
 const subscribe = (listener: () => void) => {
   listeners.add(listener);

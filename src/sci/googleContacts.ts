@@ -1,11 +1,11 @@
 import { Platform } from 'react-native';
-import { authorize } from 'react-native-app-auth';
+import { authorize, AuthConfiguration, refresh } from 'react-native-app-auth';
 import { environment } from '../config/environments/selected';
 import type { RawContact } from './contacts';
 
-// Reads the member's Google contacts once: sign in on Google's own page, read,
-// then hand the access back. The token is held in memory only, goes to nobody
-// but Google, and is never logged.
+// Reads the member's Google contacts: sign in on Google's own page once, then
+// read again silently with Google's refresh token until the member
+// disconnects. Tokens go to nobody but Google and are never logged.
 const PAGE_SIZE = 1000;
 const MAX_PAGES = 10;
 const PERSON_FIELDS = 'names,emailAddresses,phoneNumbers,organizations,addresses';
@@ -52,30 +52,51 @@ async function readAll(token: string): Promise<RawContact[]> {
   return people;
 }
 
-export async function readGoogleContacts(): Promise<RawContact[]> {
-  if (!config) throw new Error('Google contacts are not set up');
-  const ios = Platform.OS === 'ios';
-  const clientId = ios ? config.iosClientId : config.androidClientId;
+const ios = Platform.OS === 'ios';
+const auth = (): AuthConfiguration => {
+  const clientId = (ios ? config?.iosClientId : config?.androidClientId) ?? '';
   // Android's scheme is claimed in AndroidManifest.xml; iOS needs no entry.
-  const scheme = ios ? clientId.split('.').reverse().join('.') : config.androidPackage;
-  const { accessToken } = await authorize({
+  const scheme = ios ? clientId.split('.').reverse().join('.') : config?.androidPackage;
+  return {
     clientId,
     redirectUrl: `${scheme}:/google`,
     scopes: ['https://www.googleapis.com/auth/contacts.readonly'],
     serviceConfiguration: {
       authorizationEndpoint: 'https://accounts.google.com/o/oauth2/v2/auth',
       tokenEndpoint: 'https://oauth2.googleapis.com/token',
+      revocationEndpoint: 'https://oauth2.googleapis.com/revoke',
     },
     usePKCE: true,
-    additionalParameters: { prompt: 'select_account' },
-  });
+  };
+};
+
+// renewal: Google's refresh token, kept in the Keychain (contactSources.ts) so
+// the contacts can be read again without asking; revoked on disconnect.
+export type GoogleRead = { contacts: RawContact[]; renewal: string | null };
+
+export async function connectGoogleContacts(): Promise<GoogleRead> {
+  if (!config) throw new Error('Google contacts are not set up');
+  const result = await authorize({ ...auth(), additionalParameters: { prompt: 'consent', access_type: 'offline' } });
+  return { contacts: await readAll(result.accessToken), renewal: result.refreshToken || null };
+}
+
+// Null when Google no longer accepts the renewal (revoked or expired): connect again.
+export async function rereadGoogleContacts(renewal: string): Promise<GoogleRead | null> {
+  if (!config) return null;
+  let token;
   try {
-    return await readAll(accessToken);
-  } finally {
-    fetch('https://oauth2.googleapis.com/revoke', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: `token=${encodeURIComponent(accessToken)}`,
-    }).catch(() => undefined);
+    token = await refresh(auth(), { refreshToken: renewal });
+  } catch (e) {
+    if (/invalid_grant|unauthorized_client|invalid_client/i.test(String((e as Error)?.message ?? e))) return null;
+    throw e;
   }
+  return { contacts: await readAll(token.accessToken), renewal: token.refreshToken ?? renewal };
+}
+
+export async function disconnectGoogle(renewal: string) {
+  await fetch('https://oauth2.googleapis.com/revoke', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: `token=${encodeURIComponent(renewal)}`,
+  }).catch(() => undefined);
 }

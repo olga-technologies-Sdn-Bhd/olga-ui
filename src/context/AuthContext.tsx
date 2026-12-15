@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { ApiError, newIdempotencyKey, setAccessTokenProvider, setMemberIdProvider, withRetries } from '../api/client';
 import { clearCache } from '../api/offlineCache';
 import { clearConnectedContacts } from '../sci/connectedContacts';
+import { forgetAllSources } from '../sci/contactSources';
 import { coreApi } from '../api/core';
 import { clearNearby } from '../nearby/store';
 import { registerDevice, removeDevice } from '../chat/device';
@@ -407,6 +408,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     // What was kept on the phone for offline use goes with the session.
     memberRef.current = null;
     clearConnectedContacts();
+    if (member?.member_id) await forgetAllSources(member.member_id).catch(() => undefined);
     if (member?.member_id) await Promise.all([clearCache(member.member_id), clearPendingText(member.member_id).catch(() => false)]);
     await entraLogOut();
     // Keep the member records so the same email signs straight back in.
