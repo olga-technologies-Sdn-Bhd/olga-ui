@@ -1,107 +1,173 @@
-import { Check } from 'lucide-react-native';
-import { useMemo } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { ChevronRight, Contrast, LucideIcon, Moon, Palette, Sun, SunMoon, X } from 'lucide-react-native';
+import { useMemo, useState } from 'react';
+import { Modal, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Pressable } from './Pressable';
+import { ACCENTS, accentLabel, MODES, modeLabel, ThemeMode } from '../theme/appearance';
 import { ThemeColors } from '../theme/colors';
 import { useTheme } from '../theme/ThemeContext';
-import { THEMES, ThemeInfo } from '../theme/themes';
-import { fonts, semibold } from '../theme/typography';
+import { themeInfo } from '../theme/themes';
+import { fonts, semibold, touchTarget, typeSize } from '../theme/typography';
 
-// Profile → Appearance: one tile per look, each drawn in its own colours so a
-// member sees what they are choosing before they choose it.
+const MODE_ICONS: Record<ThemeMode, LucideIcon> = { system: Contrast, day: Sun, night: Moon };
+
+// Profile → Theme and Colour, as X (Twitter) does it: two rows showing the
+// current value; each opens a sheet with a radio list and a Done button.
+// The choice applies as soon as it is tapped.
 export function ThemePicker() {
-  const { colors, theme, setTheme } = useTheme();
+  const { colors, mode, setMode, accent, setAccent, scheme } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
+  const [sheet, setSheet] = useState<'theme' | 'colour' | null>(null);
+  // The 'Ol-ga' swatch shows the look's own accent (blue by day, gold by night).
+  const olgaHex = themeInfo(scheme === 'dark' ? 'midnight' : 'sunrise').colors.accent;
 
   return (
-    <View style={styles.row} accessibilityRole="radiogroup">
-      {THEMES.map((t) => {
-        const selected = t.name === theme;
-        return (
-          <Pressable track="theme_pick"
-            key={t.name}
-            onPress={() => setTheme(t.name)}
-            accessibilityRole="radio"
-            accessibilityState={{ selected, checked: selected }}
-            accessibilityLabel={`${t.label}, ${t.blurb}`}
-            style={({ pressed }) => [styles.tile, pressed && styles.pressed]}
-          >
-            <View style={[styles.frame, selected && styles.frameOn]}>
-              <Preview info={t} />
-              {selected && (
-                <View style={styles.check}>
-                  <Check size={11} color={colors.onBrand} strokeWidth={3} />
-                </View>
-              )}
-            </View>
-            <Text style={[styles.label, selected && styles.labelOn]} numberOfLines={1}>
-              {t.label}
-            </Text>
-            <Text style={styles.blurb} numberOfLines={2}>
-              {t.blurb}
-            </Text>
-          </Pressable>
-        );
-      })}
-    </View>
+    <>
+      <SettingRow icon={SunMoon} label="Theme" value={modeLabel(mode)} onPress={() => setSheet('theme')} track="theme_open" styles={styles} colors={colors} />
+      <View style={styles.divider} />
+      <SettingRow icon={Palette} label="Colour" value={accentLabel(accent)} onPress={() => setSheet('colour')} track="accent_open" styles={styles} colors={colors} />
+
+      <PickSheet visible={sheet === 'theme'} title="Theme" onClose={() => setSheet(null)} styles={styles}>
+        {MODES.map((m) => {
+          const Icon = MODE_ICONS[m.name];
+          return (
+            <RadioRow key={m.name} label={m.label} selected={mode === m.name} onPress={() => setMode(m.name)} track="theme_pick" styles={styles}>
+              <Icon size={24} color={colors.text} strokeWidth={2} />
+            </RadioRow>
+          );
+        })}
+      </PickSheet>
+
+      <PickSheet visible={sheet === 'colour'} title="Colour" onClose={() => setSheet(null)} styles={styles}>
+        {ACCENTS.map((a) => (
+          <RadioRow key={a.name} label={a.label} selected={accent === a.name} onPress={() => setAccent(a.name)} track="accent_pick" styles={styles}>
+            <View style={[styles.swatch, { backgroundColor: a.hex ?? olgaHex }]} />
+          </RadioRow>
+        ))}
+      </PickSheet>
+    </>
   );
 }
 
-// A tiny home screen in the look's own colours: a card, a chip and the main button.
-function Preview({ info }: { info: ThemeInfo }) {
-  const c = info.colors;
-  const styles = useMemo(() => makePreviewStyles(c), [c]);
+type Styles = ReturnType<typeof makeStyles>;
+
+function SettingRow({ icon: Icon, label, value, onPress, track, styles, colors }: {
+  icon: LucideIcon;
+  label: string;
+  value: string;
+  onPress: () => void;
+  track: string;
+  styles: Styles;
+  colors: ThemeColors;
+}) {
   return (
-    <View style={styles.screen} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
-      <View style={styles.greeting} />
-      <View style={styles.card}>
-        <View style={styles.cardTitle} />
-        <View style={styles.cardLine} />
-        <View style={styles.chip} />
+    <Pressable track={track}
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={`${label}, ${value}`}
+      style={({ pressed }) => [styles.row, pressed && styles.pressed]}
+    >
+      <View style={styles.rowIcon}>
+        <Icon size={19} color={colors.accent} strokeWidth={2} />
       </View>
-      <View style={styles.button}>
-        <View style={styles.buttonLabel} />
+      <Text style={styles.label}>{label}</Text>
+      <Text style={styles.value}>{value}</Text>
+      <ChevronRight size={18} color={colors.muted} />
+    </Pressable>
+  );
+}
+
+function PickSheet({ visible, title, onClose, styles, children }: {
+  visible: boolean;
+  title: string;
+  onClose: () => void;
+  styles: Styles;
+  children: React.ReactNode;
+}) {
+  const { colors } = useTheme();
+  const { bottom } = useSafeAreaInsets();
+  return (
+    <Modal visible={visible} transparent animationType="slide" statusBarTranslucent onRequestClose={onClose}>
+      <Pressable track="sheet_dismiss" style={styles.backdrop} onPress={onClose}>
+        <Pressable track={null} style={[styles.sheet, { marginBottom: 12 + bottom }]} onPress={() => {}}>
+          <View style={styles.sheetHead}>
+            <Text style={styles.sheetTitle}>{title}</Text>
+            <Pressable track="sheet_close" onPress={onClose} hitSlop={10} accessibilityRole="button" accessibilityLabel="Close">
+              <X size={24} color={colors.text} strokeWidth={2} />
+            </Pressable>
+          </View>
+          <View style={styles.sheetLine} />
+          <View style={styles.options} accessibilityRole="radiogroup">
+            {children}
+          </View>
+          <Pressable track="sheet_done"
+            onPress={onClose}
+            accessibilityRole="button"
+            style={({ pressed }) => [styles.done, pressed && styles.pressed]}
+          >
+            <Text style={styles.doneLabel}>Done</Text>
+          </Pressable>
+        </Pressable>
+      </Pressable>
+    </Modal>
+  );
+}
+
+function RadioRow({ label, selected, onPress, track, styles, children }: {
+  label: string;
+  selected: boolean;
+  onPress: () => void;
+  track: string;
+  styles: Styles;
+  children: React.ReactNode;
+}) {
+  return (
+    <Pressable track={track}
+      onPress={onPress}
+      accessibilityRole="radio"
+      accessibilityState={{ selected, checked: selected }}
+      accessibilityLabel={label}
+      style={({ pressed }) => [styles.option, pressed && styles.pressed]}
+    >
+      <View style={styles.optionLead}>{children}</View>
+      <Text style={styles.optionLabel}>{label}</Text>
+      <View style={[styles.radio, selected && styles.radioOn]}>
+        {selected && <View style={styles.radioDot} />}
       </View>
-    </View>
+    </Pressable>
   );
 }
 
 const makeStyles = (colors: ThemeColors) =>
   StyleSheet.create({
-    row: { flexDirection: 'row', gap: 10 },
-    tile: { flex: 1, gap: 4 },
-    pressed: { opacity: 0.8 },
-    frame: {
-      borderRadius: 16,
-      borderWidth: 2,
-      borderColor: colors.line,
-      padding: 3,
-    },
-    frameOn: { borderColor: colors.accent },
-    check: {
-      position: 'absolute',
-      top: 8,
-      right: 8,
-      width: 18,
-      height: 18,
-      borderRadius: 9,
-      backgroundColor: colors.accent,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    label: { fontFamily: fonts.bodyBold, fontSize: 13, fontWeight: semibold, color: colors.text, marginTop: 4 },
-    labelOn: { color: colors.accent },
-    blurb: { fontSize: 11, lineHeight: 14, color: colors.muted },
-  });
+    row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10 },
+    rowIcon: { width: 22, alignItems: 'center' },
+    label: { flex: 1, fontFamily: fonts.bodyBold, fontSize: typeSize.body, fontWeight: semibold, color: colors.text },
+    value: { fontSize: typeSize.supporting, color: colors.muted },
+    divider: { height: 1, backgroundColor: colors.line, marginLeft: 34 },
+    pressed: { opacity: 0.7 },
 
-const makePreviewStyles = (c: ThemeColors) =>
-  StyleSheet.create({
-    screen: { height: 96, borderRadius: 12, backgroundColor: c.bg, padding: 8, gap: 6, borderWidth: 1, borderColor: c.line },
-    greeting: { width: 30, height: 5, borderRadius: 3, backgroundColor: c.text },
-    card: { borderRadius: 8, backgroundColor: c.surface, borderWidth: 1, borderColor: c.line, padding: 6, gap: 4 },
-    cardTitle: { width: 38, height: 4, borderRadius: 2, backgroundColor: c.text },
-    cardLine: { width: 26, height: 3, borderRadius: 2, backgroundColor: c.muted },
-    chip: { width: 20, height: 7, borderRadius: 4, backgroundColor: c.accent },
-    button: { height: 16, borderRadius: 8, backgroundColor: c.charcoal, alignItems: 'center', justifyContent: 'center' },
-    buttonLabel: { width: 20, height: 3, borderRadius: 2, backgroundColor: c.onCharcoal },
+    backdrop: { flex: 1, backgroundColor: 'rgba(15,12,20,0.5)', justifyContent: 'flex-end' },
+    sheet: {
+      marginHorizontal: 12,
+      backgroundColor: colors.surface,
+      borderRadius: 32,
+      paddingHorizontal: 24,
+      paddingTop: 24,
+      paddingBottom: 20,
+    },
+    sheetHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+    sheetTitle: { fontFamily: fonts.headingExtraBold, fontSize: typeSize.title, fontWeight: semibold, color: colors.text },
+    sheetLine: { height: StyleSheet.hairlineWidth, backgroundColor: colors.line, marginTop: 18, marginBottom: 8 },
+    options: { marginBottom: 16 },
+    option: { flexDirection: 'row', alignItems: 'center', gap: 18, minHeight: touchTarget + 10 },
+    optionLead: { width: 28, alignItems: 'center' },
+    optionLabel: { flex: 1, fontSize: typeSize.section, color: colors.text },
+    swatch: { width: 28, height: 28, borderRadius: 14 },
+    radio: { width: 24, height: 24, borderRadius: 12, borderWidth: 2, borderColor: colors.muted, alignItems: 'center', justifyContent: 'center' },
+    radioOn: { borderColor: colors.text },
+    radioDot: { width: 12, height: 12, borderRadius: 6, backgroundColor: colors.text },
+    // Done: the inverse of the sheet, white on dark and black on light, as on X.
+    done: { minHeight: 52, borderRadius: 26, backgroundColor: colors.text, alignItems: 'center', justifyContent: 'center' },
+    doneLabel: { fontFamily: fonts.bodyBold, fontSize: typeSize.section, fontWeight: semibold, color: colors.bg },
   });

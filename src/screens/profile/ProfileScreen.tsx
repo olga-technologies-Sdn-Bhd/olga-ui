@@ -252,12 +252,8 @@ export function ProfileScreen({ navigation }: Props) {
         ))}
       </Card>
 
-      <Text style={styles.sectionTitle}>Appearance</Text>
-      <Card style={styles.themeCard}>
-        <View>
-          <Text style={styles.label}>Theme</Text>
-          <Text style={styles.rowSub}>Pick a look. It applies across the app.</Text>
-        </View>
+      <Text style={styles.sectionTitle}>Display</Text>
+      <Card style={styles.list}>
         <ThemePicker />
       </Card>
 
@@ -331,7 +327,6 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
   list: { paddingVertical: 4 },
   row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, paddingVertical: 10 },
   rowText: { flex: 1 },
-  themeCard: { gap: 14 },
   rowSub: { fontSize: typeSize.supporting, color: colors.muted, marginTop: 2 },
   rowIcon: { width: 22, alignItems: 'center' },
   pressed: { opacity: 0.7 },
