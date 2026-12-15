@@ -173,7 +173,7 @@ export function ChatAttachment({ mine, messageId, attachment, local, progress, o
           {opening || fetched.state === 'loading' ? <OlgaSpinner color={colors.brand} /> : <FileText size={20} color={colors.brand} />}
         </View>
         <View style={styles.cardText}>
-          <Text style={styles.name} numberOfLines={2}>
+          <Text style={styles.name}>
             {name}
           </Text>
           <Text style={styles.meta}>{status && !uri ? status : ['PDF', size ? formatBytes(size) : null].filter(Boolean).join(' · ')}</Text>

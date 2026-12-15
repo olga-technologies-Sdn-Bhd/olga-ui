@@ -1,9 +1,11 @@
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { Children, ComponentRef, isValidElement, useCallback, useMemo, useRef, useState } from 'react';
 import { Animated, KeyboardAvoidingView, Platform, RefreshControl, ScrollView, StatusBar, StyleProp, StyleSheet, View, ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '../theme/ThemeContext';
+import { BackHeader } from './BackHeader';
 import { hiddenRefreshIndicatorProps, OlgaRefreshIndicator } from './OlgaRefreshIndicator';
 import { TopGlow } from './TopGlow';
+import { useKeyboardReveal } from '../utils/useKeyboardReveal';
 
 type Props = {
   children: React.ReactNode;
@@ -20,6 +22,8 @@ type Props = {
   // Pinned above the scrolling content (scrolling screens only); gets the
   // scroll position (0 at the top) to animate with, e.g. GoLiveTop.
   renderHeader?: (scrollY: Animated.Value) => React.ReactNode;
+  // A header that stays put above the scrolling content (a tab's title row).
+  header?: React.ReactNode;
 };
 
 // Android targets edge-to-edge display (OS-enforced on API 35+), so the app
@@ -65,15 +69,34 @@ export function usePullToRefresh(onRefresh?: () => Promise<void>) {
   return { refreshing, handleRefresh };
 }
 
-export function Screen({ children, scroll = true, style, contentStyle, background, glow = false, onRefresh, renderHeader }: Props) {
+export function Screen({ children, scroll = true, style, contentStyle, background, glow = false, onRefresh, renderHeader, header }: Props) {
   const { refreshing, handleRefresh } = usePullToRefresh(onRefresh);
   const topInset = useTopInset();
   const paddingBottom = useTabContentBottom();
   const scrollY = useRef(new Animated.Value(0)).current;
-  const onScroll = useMemo(() => Animated.event([{ nativeEvent: { contentOffset: { y: scrollY } } }], { useNativeDriver: true }), [scrollY]);
+  // Scrolls the field being typed in above the keyboard.
+  const keyboard = useKeyboardReveal<ComponentRef<typeof ScrollView>>();
+  const onScroll = useMemo(
+    () => Animated.event([{ nativeEvent: { contentOffset: { y: scrollY } } }], { useNativeDriver: true, listener: keyboard.onScroll }),
+    [scrollY, keyboard.onScroll]
+  );
   // The pinned header's height; the content starts under it.
   const [headerHeight, setHeaderHeight] = useState(0);
   const pinned = Boolean(renderHeader && scroll);
+  // A screen that starts with a BackHeader keeps it (and the back arrow) in
+  // place while the page scrolls; a hairline shows once content passes under.
+  const kids = Children.toArray(children);
+  const leading = isValidElement(kids[0]) && kids[0].type === BackHeader ? kids[0] : null;
+  const fixed = scroll && !pinned ? (header ?? leading) : null;
+  const scrolled = useRef(false);
+  const [under, setUnder] = useState(false);
+  const onPlainScroll = useCallback((e: { nativeEvent: { contentOffset: { y: number } } }) => {
+    const now = e.nativeEvent.contentOffset.y > 2;
+    if (now !== scrolled.current) {
+      scrolled.current = now;
+      setUnder(now);
+    }
+  }, []);
   const { colors } = useTheme();
   const styles = useMemo(
     () =>
@@ -84,14 +107,17 @@ export function Screen({ children, scroll = true, style, contentStyle, backgroun
         content: { paddingHorizontal: 20, gap: 16 },
         // Pinned over the content (its own background fades in as the page scrolls).
         header: { position: 'absolute', top: 0, left: 0, right: 0 },
+        fixed: { paddingHorizontal: 20, paddingBottom: 4, backgroundColor: colors.bg, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: 'transparent' },
+        fixedUnder: { borderBottomColor: colors.line },
       }),
     [colors]
   );
-  const content = [styles.content, { paddingTop: 12 + topInset + (pinned ? headerHeight + 12 : 0), paddingBottom }, contentStyle];
+  const content = [styles.content, { paddingTop: fixed ? 8 : 12 + topInset + (pinned ? headerHeight + 12 : 0), paddingBottom }, contentStyle];
   const containerStyle = [styles.container, style];
 
   const body = pinned ? (
     <Animated.ScrollView
+      ref={keyboard.scrollRef as never}
       style={containerStyle}
       contentContainerStyle={content}
       keyboardShouldPersistTaps="handled"
@@ -104,14 +130,23 @@ export function Screen({ children, scroll = true, style, contentStyle, backgroun
       {children}
     </Animated.ScrollView>
   ) : scroll ? (
-    <ScrollView
-      style={containerStyle}
-      contentContainerStyle={content}
-      keyboardShouldPersistTaps="handled"
-      refreshControl={onRefresh ? <RefreshControl {...hiddenRefreshIndicatorProps} refreshing={refreshing} onRefresh={handleRefresh} /> : undefined}
-    >
-      {children}
-    </ScrollView>
+    <>
+      {fixed && <View style={[styles.fixed, { paddingTop: 12 + topInset }, under && styles.fixedUnder]}>{fixed}</View>}
+      <ScrollView
+        ref={keyboard.scrollRef}
+        style={containerStyle}
+        contentContainerStyle={content}
+        keyboardShouldPersistTaps="handled"
+        onScroll={(e) => {
+          keyboard.onScroll(e);
+          if (fixed) onPlainScroll(e);
+        }}
+        scrollEventThrottle={32}
+        refreshControl={onRefresh ? <RefreshControl {...hiddenRefreshIndicatorProps} refreshing={refreshing} onRefresh={handleRefresh} /> : undefined}
+      >
+        {fixed && !header ? kids.slice(1) : children}
+      </ScrollView>
+    </>
   ) : (
     <View style={[containerStyle, content]}>{children}</View>
   );

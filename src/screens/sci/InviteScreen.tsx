@@ -462,10 +462,10 @@ export function InviteScreen({ navigation, route }: Props) {
             >
               <View style={[styles.box, on && styles.boxOn]}>{on && <Check size={14} color={colors.surface} strokeWidth={3} />}</View>
               <View style={styles.flex}>
-                <Text style={styles.name} numberOfLines={2}>
+                <Text style={styles.name}>
                   {item.name}
                 </Text>
-                <Text style={styles.note} numberOfLines={1}>
+                <Text style={styles.note}>
                   {already
                     ? INVITE_STATUS_LABEL[already]
                     : item.email ?? (item.phone ? `${maskPhone(item.phone)}${item.assumedCode ? ` · ${dialCode} added` : ''}` : '')}

@@ -271,9 +271,9 @@ const makeStyles = (colors: ThemeColors) =>
     pressed: { opacity: 0.7 },
     titleRow: { flexDirection: 'row', alignItems: 'center', gap: 14 },
     space: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-    h2: { fontFamily: fonts.headingExtraBold, fontSize: typeSize.title, lineHeight: 34, fontWeight: semibold, color: colors.text },
+    h2: { fontFamily: fonts.headingExtraBold, fontSize: 20, lineHeight: 26, fontWeight: semibold, color: colors.text },
     h3: { fontFamily: fonts.headingBold, fontSize: 14, fontWeight: semibold, color: colors.text },
-    sub: { fontSize: typeSize.supporting, lineHeight: 21, color: colors.muted, marginTop: 2 },
+    sub: { fontSize: typeSize.supporting, lineHeight: 18, color: colors.muted, marginTop: 2 },
     section: { gap: 8, marginTop: 8 },
     sectionTitle: { fontFamily: fonts.bodyBold, fontSize: typeSize.section, fontWeight: semibold, color: colors.text },
     link: { fontFamily: fonts.bodyBold, fontSize: 13, fontWeight: semibold, color: colors.text, textDecorationLine: 'underline' },
@@ -315,8 +315,8 @@ const makeStyles = (colors: ThemeColors) =>
       lineHeight: 20,
       textAlignVertical: 'top',
     },
-    intentBox: { backgroundColor: colors.accentSoft, borderRadius: radius.md, padding: 14 },
-    intent: { fontSize: 15, lineHeight: 21, color: colors.text },
+    intentBox: { backgroundColor: colors.accentSoft, borderRadius: radius.md, padding: 12 },
+    intent: { fontSize: 14, lineHeight: 20, color: colors.text },
     // No intent yet: a clear, tappable invitation rather than faint text.
     intentEmpty: {
       flexDirection: 'row',

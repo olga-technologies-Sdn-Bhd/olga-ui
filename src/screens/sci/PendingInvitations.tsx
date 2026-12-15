@@ -57,7 +57,7 @@ export function PendingInvitations() {
         <Card key={p.invitation_id}>
           <Text style={styles.title}>{p.inviter_display_name} invited you to connect</Text>
           {!!(p.inviter_headline || p.venture_name) && (
-            <Text style={styles.note} numberOfLines={2}>
+            <Text style={styles.note}>
               {[p.inviter_headline, p.venture_name].filter(Boolean).join(' · ')}
             </Text>
           )}

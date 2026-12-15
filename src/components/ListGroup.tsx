@@ -13,8 +13,8 @@ import { fonts, semibold } from '../theme/typography';
 const LEAD = 42; // the leading avatar/silhouette size rows are laid out for
 const PAD = 14;
 const GAP = 12;
-const ROW_H = 66;
-const ROW_H_TALL = 82;
+const ROW_H = 60;
+const ROW_H_TALL = 74;
 
 export function ListGroup({ children }: { children: React.ReactNode }) {
   const { colors } = useTheme();
@@ -63,11 +63,11 @@ export function ListRow({ leading, title, subtitle, detail, threeLines, trailing
     >
       {leading}
       <View style={styles.body}>
-        <Text style={styles.title} numberOfLines={1}>
+        <Text style={styles.title}>
           {title}
         </Text>
         {!!subtitle && (
-          <Text style={styles.subtitle} numberOfLines={1}>
+          <Text style={styles.subtitle}>
             {subtitle}
           </Text>
         )}
@@ -95,6 +95,6 @@ const makeStyles = (colors: ThemeColors) =>
     pressed: { backgroundColor: colors.accentFill },
     body: { flex: 1, gap: 2, justifyContent: 'center' },
     trailing: { alignSelf: 'center', alignItems: 'flex-end' },
-    title: { fontFamily: fonts.bodyBold, fontSize: 15, fontWeight: semibold, color: colors.text },
-    subtitle: { fontSize: 13, color: colors.muted },
+    title: { fontFamily: fonts.bodyBold, fontSize: 14, fontWeight: semibold, color: colors.text },
+    subtitle: { fontSize: 12.5, color: colors.muted },
   });

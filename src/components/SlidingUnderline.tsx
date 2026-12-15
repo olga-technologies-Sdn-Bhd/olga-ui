@@ -57,5 +57,5 @@ export function SlidingUnderline({ count, index, lineWidth, color, inset = 0 }: 
 
 const styles = StyleSheet.create({
   // Sits on the row's bottom divider.
-  line: { position: 'absolute', left: 0, bottom: -1, height: 3, borderRadius: 2 },
+  line: { position: 'absolute', left: 0, bottom: -1, height: 4, borderRadius: 2 },
 });

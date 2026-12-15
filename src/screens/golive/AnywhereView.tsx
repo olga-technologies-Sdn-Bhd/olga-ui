@@ -19,6 +19,8 @@ import { Pill } from '../../components/Pill';
 import { Screen } from '../../components/Screen';
 import { MATCH_LIMIT } from '../../config/env';
 import { useLive } from '../../context/LiveContext';
+import { usePrefs } from '../../context/PrefsContext';
+import { confirmVisible } from '../../sci/pausedVisibility';
 import { GoLiveMode, useNearby } from '../../context/NearbyContext';
 import type { NearbyRequest } from '../../nearby/types';
 import { GoLiveStackParamList } from '../../navigation/types';
@@ -98,6 +100,10 @@ export function AnywhereView({ navigation, onSwitchMode }: Props) {
     stopGeneral,
     refreshGeneral,
   } = useLive();
+  const {
+    prefs: { privacy },
+    setPrivacy,
+  } = usePrefs();
   const { available: nearbyOn, setAvailable, grantConsent, people: nearbyPeople, requests, ble, online } = useNearby();
   const [searching, setSearching] = useState(false);
   const [stopping, setStopping] = useState(false);
@@ -192,6 +198,7 @@ export function AnywhereView({ navigation, onSwitchMode }: Props) {
       return;
     }
     setError(null);
+    if (!(await confirmVisible(privacy.paused, () => setPrivacy({ paused: false })))) return;
     const consent = await checkConsent('MATCHING');
     if (consent === 'ASK') {
       askForConsent();
@@ -350,6 +357,7 @@ export function AnywhereView({ navigation, onSwitchMode }: Props) {
           ? 'Nearby pauses when Ol-ga can’t reach your privacy settings.'
           : `Your role and what you’re looking for may appear in matches for up to ${GENERAL_DURATIONS[durationIndex].label}. Nearby can also use Bluetooth while Ol-ga is open.`}
         onOpenMatches={openFound}
+        beforeConfirm={() => confirmVisible(privacy.paused, () => setPrivacy({ paused: false }))}
         headerAbove={HEADER_ABOVE_WITH_SWITCH}
       />
 
@@ -444,10 +452,10 @@ export function AnywhereView({ navigation, onSwitchMode }: Props) {
             <Pressable track="nearby_request_open" key={r.id} onPress={() => openRequest(r)} style={({ pressed }) => [styles.request, pressed && styles.pressed]}>
               <NearbyAvatar card={r.peer} />
               <View style={styles.flex}>
-                <Text style={styles.h3} numberOfLines={1}>
+                <Text style={styles.h3}>
                   {r.peer.h}
                 </Text>
-                <Text style={styles.sub} numberOfLines={2}>
+                <Text style={styles.sub}>
                   {r.peer.w}
                 </Text>
               </View>
@@ -464,10 +472,10 @@ export function AnywhereView({ navigation, onSwitchMode }: Props) {
             <Pressable track="nearby_request_open" key={r.id} onPress={() => openRequest(r)} style={({ pressed }) => [styles.request, pressed && styles.pressed]}>
               <NearbyAvatar card={r.peer} />
               <View style={styles.flex}>
-                <Text style={styles.h3} numberOfLines={1}>
+                <Text style={styles.h3}>
                   {r.peerName || r.peer.h}
                 </Text>
-                <Text style={styles.sub} numberOfLines={1}>
+                <Text style={styles.sub}>
                   {r.peerName ? r.peer.h : 'Name appears once they’re back online'}
                 </Text>
               </View>

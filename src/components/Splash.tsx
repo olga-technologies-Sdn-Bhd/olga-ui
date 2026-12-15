@@ -22,13 +22,17 @@ export function Splash() {
   return (
     <View style={styles.wrap}>
       {reduceMotion ? (
-        <Image source={LOGO} resizeMode="contain" style={styles.logo} accessibilityLabel="Ol-ga" />
+        <>
+          <Image source={LOGO} resizeMode="contain" style={styles.logo} accessibilityLabel="Ol-ga" />
+          <Text style={styles.tagline}>Build your 150.</Text>
+        </>
       ) : (
         <>
           <ClosingOlgaMark size={108} color="#171310" />
           <Animated.View style={{ opacity: wordmark, transform: [{ translateY: wordmark.interpolate({ inputRange: [0, 1], outputRange: [16, 0] }) }] }}>
             <Text style={styles.wordmark}>Ol-ga</Text>
           </Animated.View>
+          <Animated.Text style={[styles.tagline, { opacity: wordmark }]}>Build your 150.</Animated.Text>
         </>
       )}
     </View>
@@ -40,4 +44,6 @@ const styles = StyleSheet.create({
   wrap: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: '#FFFFFF' },
   logo: { width: 220, height: 100 },
   wordmark: { color: '#171310', fontFamily: fonts.headingExtraBold, fontWeight: semibold, fontSize: 36 },
+  // The prototype's line under the mark.
+  tagline: { color: '#536471', fontSize: 15, marginTop: 6 },
 });

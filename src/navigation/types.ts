@@ -1,5 +1,5 @@
 import type { NavigatorScreenParams } from '@react-navigation/native';
-import type { CommitWhen } from '../api/types';
+import type { CommitWhen, SciContact } from '../api/types';
 
 
 export type AuthStackParamList = {
@@ -7,7 +7,16 @@ export type AuthStackParamList = {
 };
 
 // Another member's profile; name and headline show while it loads.
-export type MemberProfileParams = { memberId: string; name?: string; headline?: string };
+export type MemberProfileParams = {
+  memberId: string;
+  name?: string;
+  headline?: string;
+  score?: number;
+  // From a Go Live match: why they fit, where you are, and a Commit button.
+  reason?: string;
+  context?: string;
+  commit?: boolean;
+};
 
 export type HomeStackParamList = {
   Home: undefined;
@@ -26,6 +35,8 @@ export type HomeStackParamList = {
   // The business's Social Capital Index: the people scored for it.
   Sci: { ventureId?: string; name?: string } | undefined;
   // Everyone in the SCI, with search and band filters; band preselects one.
+  // One person in your network (the prototype's person page).
+  SciPerson: { contact: SciContact; role?: string; ventureId?: string };
   SciPeople: { band?: 'NETWORK' | 'WAITLIST' | 'REPOSITORY'; ventureId?: string } | undefined;
   // Choose where contacts come from: this phone, Google.
   ConnectContacts: { ventureId?: string };
@@ -38,6 +49,8 @@ export type HomeStackParamList = {
   AcceptInvitation: { revision: number };
   // The Olga agent (a preview); prompt: sent as the first message.
   OlgaAgent: { prompt?: string } | undefined;
+  // "How did it go with Nora?" after "Yes, we met" on Home.
+  MeetingOutcome: { memberId: string; name: string; occurredAt?: string };
 };
 
 export type GoLiveStackParamList = {
@@ -52,6 +65,7 @@ export type GoLiveStackParamList = {
   NearbyRequest: { requestId: string };
   // Go Live > Anywhere: the people general matching found.
   AnywhereMatches: undefined;
+  MemberProfile: MemberProfileParams;
 };
 
 export type EventsStackParamList = {
@@ -78,7 +92,7 @@ export type ChatStackParamList = {
   MemberProfile: MemberProfileParams;
   // picker: who chooses the spot when the plan is "Their choice" (the
   // receiver); unknown for meetings opened from the list.
-  Meetup: { memberId?: string; name?: string; headline?: string; where: string; when: CommitWhen; eventName?: string; picker?: 'you' | 'them' };
+  Meetup: { memberId?: string; name?: string; headline?: string; where: string; when: CommitWhen; eventName?: string; picker?: 'you' | 'them'; score?: number; conversationId?: string; justAccepted?: boolean };
 };
 
 export type MainTabParamList = {

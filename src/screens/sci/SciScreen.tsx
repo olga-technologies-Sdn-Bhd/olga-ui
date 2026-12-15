@@ -1,110 +1,91 @@
 import { useFocusEffect } from '@react-navigation/native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { ArrowLeft, Briefcase, Check, ChevronRight, UserPlus } from 'lucide-react-native';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, StyleSheet, Text, View } from 'react-native';
-import { Pressable } from '../../components/Pressable';
-import { OlgaSpinner } from '../../components/OlgaSpinner';
+import { ArrowLeft, Briefcase, ChevronRight, Plus, Search } from 'lucide-react-native';
+import { useCallback, useMemo, useRef, useState } from 'react';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { coreApi } from '../../api/core';
-import type { SciContact, SciReachOut, SciSummary } from '../../api/types';
+import type { SciContact, SciSummary } from '../../api/types';
 import { Avatar } from '../../components/Avatar';
 import { Button } from '../../components/Button';
 import { Card } from '../../components/Card';
-import { Pill } from '../../components/Pill';
-import { Screen, useTopInset } from '../../components/Screen';
-import { Reveal, RevealProvider } from '../../components/sci/Reveal';
-import { SciBandBar } from '../../components/sci/SciBandBar';
-import { SciHeroRing } from '../../components/sci/SciHeroRing';
-import { PressScale } from '../../components/sci/PressScale';
-import { SciPeopleList, SciPersonSheet } from '../../components/sci/SciPerson';
+import { Pressable } from '../../components/Pressable';
+import { Screen } from '../../components/Screen';
+import { NetworkRing } from '../../components/sci/NetworkRing';
 import { SciPageSkeleton } from '../../components/sci/SciPageSkeleton';
+import { SciPersonSheet } from '../../components/sci/SciPerson';
 import { SciStartSteps } from '../../components/sci/SciStartSteps';
-import { useReduceMotion } from '../../components/sci/useReduceMotion';
+import { useAuth } from '../../context/AuthContext';
 import { HomeStackParamList } from '../../navigation/types';
+import { LayerKey, LAYERS, layerColor, layerOf, statusTag } from '../../sci/layers';
 import { connectionProblem, GENERIC_PROBLEM, safeLogLine } from '../../sci/problems';
-import {
-  countOrNull,
-  displayScore,
-  formatCount,
-  humanize,
-  isHistory,
-  isRecalculating,
-  reachOutName,
-  refreshFirstPage,
-} from '../../sci/score';
+import { countOrNull, displayScore, isHistory, isRecalculating } from '../../sci/score';
 import { useBackoffPoll } from '../../sci/useBackoffPoll';
 import { useBusiness } from '../../sci/useBusiness';
-import { QuickInviteState, useQuickInvite } from '../../sci/useQuickInvite';
-import { BandKey, bandParts, goalView, initialsOf } from '../../sci/visual';
+import { useDesignations } from '../../sci/useDesignations';
+import { useQuickInvite } from '../../sci/useQuickInvite';
+import { initialsOf } from '../../sci/visual';
 import { ThemeColors } from '../../theme/colors';
 import { useTheme } from '../../theme/ThemeContext';
-import { fonts, semibold, typeSize } from '../../theme/typography';
+import { fonts, semibold } from '../../theme/typography';
 
 type Props = NativeStackScreenProps<HomeStackParamList, 'Sci'>;
 
-// "Reach out" starts with three people; "See more" follows the server's cursor.
-const REACH_OUT_FIRST = 3;
-// The page shows the best few; everyone else is on the People page.
-const PREVIEW = 5;
+// Pages of 100 read on open; the rest stays on the People page (search).
+const PAGE = 100;
+const MAX_PAGES = 5;
 
-// The member's Social Capital Index, picture first: the index in a ring that
-// fills towards their goal, the bands, the people one step away, and the
-// best fits (everyone is on the People page). Every number
-// is the server's. Scoring runs in the background, so the last numbers stay
-// on screen while they are recalculated.
+type Filter = 'ALL' | LayerKey;
+
+// The member's 150 as in the prototype: the ring with the count, the four
+// circles (Strategic 5, Deal 15, Verified 50, Active 150) as a legend and
+// filter chips, then everyone by match score. Every number is the server's;
+// scoring runs in the background, so the last numbers stay while it updates.
 export function SciScreen({ navigation, route }: Props) {
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
-  const reduceMotion = useReduceMotion();
-  const topInset = useTopInset();
+  const { name } = useAuth();
   const [focusKey, setFocusKey] = useState(0);
   const { business } = useBusiness(focusKey);
-  const { inviteState, invite: quickInvite, canShareAgain, shareAgain } = useQuickInvite(business?.venture_id ?? route.params?.ventureId);
+  const { inviteState, invite: quickInvite } = useQuickInvite(business?.venture_id ?? route.params?.ventureId);
   const ventureId = business?.venture_id ?? route.params?.ventureId ?? '';
   const [summary, setSummary] = useState<SciSummary | null>(null);
   const [items, setItems] = useState<SciContact[]>([]);
-  const [reach, setReach] = useState<SciReachOut[]>([]);
-  const [reachCursor, setReachCursor] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [looked, setLooked] = useState(false);
   const [person, setPerson] = useState<SciContact | null>(null);
-  const [scrollY, setScrollY] = useState<Animated.Value | null>(null);
+  const [filter, setFilter] = useState<Filter>('ALL');
   const isTabRoot = navigation.getState().routes[0]?.key === route.key;
   const itemsRef = useRef<SciContact[]>([]);
-
-  const show = (next: SciContact[]) => {
-    itemsRef.current = next;
-    setItems(next);
-  };
 
   const report = (what: string, e: unknown) => {
     const line = safeLogLine(what, e);
     if (line) console.warn(line);
   };
 
-  // Everything, from the first pages. Whatever is on screen stays if a call
-  // fails; each part reports its own failure only when it has nothing to show.
+  // Whatever is on screen stays if a call fails; the list reports its own
+  // failure only when it has nothing to show.
   const loadAll = useCallback(async () => {
-    const [s, c, r] = await Promise.allSettled([
-      coreApi.getSciSummary(),
-      coreApi.getSciContacts(),
-      coreApi.getSciReachOut({ limit: REACH_OUT_FIRST }),
-    ]);
+    const readPeople = async () => {
+      const all: SciContact[] = [];
+      let cursor: string | null = null;
+      for (let i = 0; i < MAX_PAGES; i++) {
+        const page = await coreApi.getSciContacts({ limit: PAGE, cursor });
+        all.push(...(Array.isArray(page.items) ? page.items : []));
+        cursor = page.next_cursor ?? null;
+        if (!cursor) break;
+      }
+      return all;
+    };
+    const [s, c] = await Promise.allSettled([coreApi.getSciSummary(), readPeople()]);
     if (s.status === 'fulfilled') setSummary(s.value);
     else report('Load SCI summary', s.reason);
     if (c.status === 'fulfilled') {
-      const page = c.value;
-      show(refreshFirstPage(itemsRef.current, Array.isArray(page.items) ? page.items : []));
+      itemsRef.current = c.value;
+      setItems(c.value);
       setProblem(null);
     } else {
       report('Load SCI contacts', c.reason);
       if (itemsRef.current.length === 0) setProblem(connectionProblem(c.reason) ?? GENERIC_PROBLEM);
-    }
-    if (r.status === 'fulfilled') {
-      setReach(Array.isArray(r.value.items) ? r.value.items : []);
-      setReachCursor(r.value.next_cursor ?? null);
-    } else {
-      report('Load reach-out', r.reason);
     }
     setLooked(true);
   }, []);
@@ -116,10 +97,10 @@ export function SciScreen({ navigation, route }: Props) {
     }, [loadAll])
   );
 
-  // While the server says it is recalculating, look at the summary every few
-  // seconds; once it is READY, read the lists again and stop.
+  // While the server recalculates, look at the summary every few seconds;
+  // once it is READY, read the lists again and stop.
   const recalculating = isRecalculating(summary);
-  const { timedOut, refresh } = useBackoffPoll(
+  useBackoffPoll(
     async () => {
       const s = await coreApi.getSciSummary();
       setSummary(s);
@@ -130,261 +111,130 @@ export function SciScreen({ navigation, route }: Props) {
     { enabled: recalculating }
   );
 
-  const moreReachOut = async () => {
-    if (!reachCursor) return;
-    try {
-      const page = await coreApi.getSciReachOut({ cursor: reachCursor });
-      setReach((prev) => [...prev, ...page.items.filter((i) => !prev.some((p) => p.recommendation_id === i.recommendation_id))]);
-      setReachCursor(page.next_cursor ?? null);
-    } catch (e) {
-      report('Load more reach-out', e);
-    }
-  };
-
   const invite = () => {
     setPerson(null);
     navigation.navigate('ConnectContacts', { ventureId: ventureId || undefined });
   };
-  // One tap from a row or the person sheet: invite and share the link, then
-  // read the lists again so they show the person as Invited.
-  const inviteOne = async (linkId: string) => {
-    await quickInvite(linkId);
+  const inviteFromSheet = async () => {
+    if (!person) return;
+    await quickInvite(person.link_id);
     loadAll();
   };
-  const inviteFromSheet = () => {
-    if (person) inviteOne(person.link_id);
-  };
   const openBusiness = () => navigation.navigate('Business');
-  const openPeople = (band?: BandKey) => navigation.navigate('SciPeople', { band, ventureId: ventureId || undefined });
+  const openSearch = () => navigation.navigate('SciPeople', { ventureId: ventureId || undefined });
 
   const sciCount = countOrNull(summary?.sci_count);
-  const potential = countOrNull(summary?.potential_count);
-  const total = countOrNull(summary?.total_contact_count) ?? items.length;
-  const goal = goalView(summary?.goal, sciCount);
-  const change = countOrNull(summary?.month_change);
-  const active = items.filter((c) => !isHistory(c));
-  // The five best fits, by the server's score.
-  const top = [...active].sort((a, b) => (displayScore(b.score) ?? -1) - (displayScore(a.score) ?? -1)).slice(0, PREVIEW);
+  const people = useMemo(
+    () => items.filter((c) => !isHistory(c)).sort((a, b) => (displayScore(b.score) ?? -1) - (displayScore(a.score) ?? -1)),
+    [items]
+  );
+  const inLayer = (key: LayerKey) => people.filter((c) => c.layer_code === key);
+  const shown = filter === 'ALL' ? people : inLayer(filter);
+  // The ring shows the closest people: inner circles first, then best scores.
+  const closest = useMemo(
+    () =>
+      [...people].sort((a, b) => (a.layer_ordinal ?? 99) - (b.layer_ordinal ?? 99) || (displayScore(b.score) ?? -1) - (displayScore(a.score) ?? -1)),
+    [people]
+  );
   const empty = looked && items.length === 0 && !problem;
+  const roles = useDesignations(people);
 
-  // The big title hands over to the small one in the bar as it scrolls away.
-  const titleFade = scrollY && !reduceMotion ? { opacity: scrollY.interpolate({ inputRange: [0, 50], outputRange: [1, 0], extrapolate: 'clamp' }) } : null;
+  const header = (
+      <View style={styles.header}>
+      {!isTabRoot && (
+        <Pressable track="back" onPress={() => navigation.goBack()} hitSlop={12} style={styles.back} accessibilityRole="button" accessibilityLabel="Back">
+          <ArrowLeft size={24} color={colors.text} />
+        </Pressable>
+      )}
+      <Text style={styles.title} accessibilityRole="header">
+        {isTabRoot ? 'Network' : 'Your network'}
+      </Text>
+      <Pressable track="sci_search" onPress={openSearch} hitSlop={8} style={styles.headerIcon} accessibilityRole="button" accessibilityLabel="Search your network">
+        <Search size={22} color={colors.text} strokeWidth={2} />
+      </Pressable>
+      <Pressable track="sci_add" onPress={invite} hitSlop={8} style={styles.headerIcon} accessibilityRole="button" accessibilityLabel="Add people">
+        <Plus size={24} color={colors.text} strokeWidth={2} />
+      </Pressable>
+    </View>
+  );
 
   return (
-    <Screen
-      onRefresh={loadAll}
-      // As the tab's first page there is no back button, so the title shares the
-      // bar's row and sits level with the other tabs' titles.
-      contentStyle={isTabRoot ? { paddingTop: 12 + topInset } : undefined}
-      renderHeader={(y) => <TopBar scrollY={y} onReady={setScrollY} onBack={() => navigation.goBack()} showBack={!isTabRoot} total={total} styles={styles} colors={colors} />}
-    >
-      <RevealProvider scrollY={scrollY}>
-        <Animated.View style={[styles.titleBlock, isTabRoot && styles.tabTitle, titleFade]}>
-          <Text style={styles.heading}>{isTabRoot ? 'Network' : 'Your network'}</Text>
-          {!isTabRoot && <Text style={styles.lead}>See how your connections match what you’re looking for.</Text>}
-        </Animated.View>
+    <Screen onRefresh={loadAll} contentStyle={styles.content} header={header}>
 
-        {isTabRoot && top.length > 0 && <SciPeopleList people={top} onPress={setPerson} compact />}
+      {!summary && !looked ? (
+        <SciPageSkeleton />
+      ) : (
+        <>
+          <NetworkRing count={sciCount} people={closest} meInitials={initialsOf(name ?? '')} />
+          {recalculating && <Text style={styles.updating}>Updating your scores…</Text>}
 
-        {!summary && !looked && <SciPageSkeleton />}
+          <View style={styles.legend}>
+            {LAYERS.map((l) => (
+              <View key={l.key} style={styles.legendItem}>
+                <View style={[styles.dot, { backgroundColor: layerColor(l.key, colors) }]} />
+                <Text style={styles.legendText}>{l.label}</Text>
+              </View>
+            ))}
+          </View>
+        </>
+      )}
 
-        {(summary || looked) && (
-        <View>
-          <SciHeroRing
-            count={summary ? sciCount : null}
-            monthChange={change}
-            potential={potential}
-            goal={goal}
-            recalculating={recalculating}
-            stillUpdating={timedOut}
-            onCheckAgain={() => {
-              loadAll();
-              refresh();
-            }}
-            businessName={business?.name ?? route.params?.name}
-            onBusiness={openBusiness}
-            asOf={summary?.as_of}
-          />
+      {empty && (
+        <Card style={styles.startCard}>
+          <SciStartSteps hasBusiness={!!business} hasPeople={false} scored={false} onBusiness={openBusiness} onInvite={invite} />
+        </Card>
+      )}
+
+      {problem && items.length === 0 && (
+        <View style={styles.problem}>
+          <Text style={styles.problemText}>{problem}</Text>
+          <Button track="try_again" label="Try again" variant="secondary" small onPress={loadAll} />
         </View>
-        )}
+      )}
 
-        {empty && (
-          <Reveal>
-            <Card>
-              <SciStartSteps
-                hasBusiness={!!business}
-                hasPeople={items.length > 0}
-                scored={!recalculating && (sciCount ?? 0) > 0}
-                onBusiness={openBusiness}
-                onInvite={invite}
-              />
-            </Card>
-          </Reveal>
-        )}
+      {people.length > 0 && (
+        <>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipsWrap} contentContainerStyle={styles.chips}>
+            {[{ key: 'ALL' as Filter, label: 'All', count: people.length }, ...LAYERS.map((l) => ({ key: l.key as Filter, label: `${l.label} ${l.size}`, count: inLayer(l.key).length }))].map(
+              (chip) => {
+                const on = filter === chip.key;
+                return (
+                  <Pressable
+                    track="sci_filter"
+                    key={chip.key}
+                    onPress={() => setFilter(chip.key)}
+                    accessibilityRole="tab"
+                    accessibilityState={{ selected: on }}
+                    style={[styles.chip, on && styles.chipOn]}
+                  >
+                    <Text style={[styles.chipText, on && styles.chipTextOn]}>{chip.label}</Text>
+                    <Text style={[styles.chipCount, on && styles.chipTextOn]}>{chip.count}</Text>
+                  </Pressable>
+                );
+              }
+            )}
+          </ScrollView>
 
-        {!empty && summary && (
-          <Reveal>
-            <Card>
-              <SectionHead title="Contacts by match score" hint="SCI counts connections with a match score of 30% or higher." styles={styles} />
-              <View style={styles.gap}>
-                <SciBandBar parts={bandParts(summary)} selected={null} onSelect={(b) => b && openPeople(b)} hideTrack asLinks />
-              </View>
-            </Card>
-          </Reveal>
-        )}
+          <View style={styles.list}>
+            {shown.length === 0 ? (
+              <Text style={styles.none}>Nobody in this circle yet. Meetings you both confirm move people inward.</Text>
+            ) : (
+              shown.map((c) => <PersonRow key={c.link_id} c={c} role={roles[c.link_id]} onPress={() => navigation.navigate('SciPerson', { contact: c, role: roles[c.link_id], ventureId: business?.venture_id ?? route.params?.ventureId })} styles={styles} colors={colors} />)
+            )}
+          </View>
 
-        {!empty && (!!potential || reach.length > 0) && (
-          <Reveal>
-            <Card>
-              <View style={styles.stepHead}>
-                <View style={styles.rowText}>
-                  <Text style={styles.cardTitle}>{potential ? 'One step away' : 'Reach out first'}</Text>
-                  <Text style={styles.cardSub}>
-                    {potential ? 'They fit your business and count the moment they join or connect.' : 'The people most worth a message right now.'}
-                  </Text>
-                </View>
-                {!!potential && (
-                  <View style={styles.countBadge} accessibilityLabel={`${formatCount(potential)} people`}>
-                    <Text style={styles.countBadgeText}>{formatCount(potential)}</Text>
-                  </View>
-                )}
-              </View>
-              {reach.length > 0 && (
-                <View style={styles.reach}>
-                  {reach.map((r, i) => {
-                    const c = items.find((x) => x.link_id === r.link_id);
-                    const label = reachOutName(r, items);
-                    return (
-                      <View key={r.recommendation_id}>
-                        {i > 0 && <View style={styles.rule} />}
-                        <PressScale track="sci_reach_out"
-                          onPress={() => c && setPerson(c)}
-                          disabled={!c}
-                          scaleTo={0.98}
-                          style={styles.reachRow}
-                          accessibilityRole={c ? 'button' : undefined}
-                          accessibilityLabel={`${label}${r.reason_code ? `. ${humanize(r.reason_code)}` : ''}`}
-                        >
-                          <Avatar initials={initialsOf(label)} size="sm" memberId={r.contact_member_id || undefined} />
-                          <View style={styles.rowText}>
-                            <Text style={styles.reachName} numberOfLines={1}>
-                              {label}
-                            </Text>
-                            {!!humanize(r.reason_code ?? '') && (
-                              <Text style={styles.sub} numberOfLines={1}>
-                                {humanize(r.reason_code ?? '')}
-                              </Text>
-                            )}
-                          </View>
-                          <ReachAction
-                            c={c}
-                            state={inviteState[r.link_id]}
-                            onInvite={() => inviteOne(r.link_id)}
-                            onShareAgain={canShareAgain(r.link_id) ? () => shareAgain(r.link_id) : undefined}
-                            name={label}
-                            styles={styles}
-                            colors={colors}
-                          />
-                        </PressScale>
-                      </View>
-                    );
-                  })}
-                  {reachCursor && (
-                    <Pressable track="sci_more_reach_out" onPress={moreReachOut} hitSlop={8} accessibilityRole="button" style={styles.textLink}>
-                      <Text style={styles.link}>See more</Text>
-                    </Pressable>
-                  )}
-                </View>
-              )}
-              {!items.length && <Button track="invite_more_people" label="Invite more people" variant="secondary" small onPress={invite} style={styles.cta} />}
-            </Card>
-          </Reveal>
-        )}
-
-
-
-        {!empty && items.length === 0 && (
-          <Reveal>
-            <Card>
-              {problem ? (
-                <>
-                  <Text style={styles.body}>{problem}</Text>
-                  <Button track="try_again" label="Try again" variant="secondary" small onPress={loadAll} style={styles.action} />
-                </>
-              ) : (
-                // Quiet placeholders in the shape of the list, so the page
-                // doesn't jump when people arrive. No shimmer.
-                <View accessible accessibilityLabel="Loading your network">
-                  {[0, 1, 2].map((i) => (
-                    <View key={i} style={styles.skelRow}>
-                      <View style={styles.skelAvatar} />
-                      <View style={styles.rowText}>
-                        <View style={[styles.skelLine, { width: `${62 - i * 12}%` }]} />
-                        <View style={[styles.skelLine, styles.skelShort]} />
-                      </View>
-                      <View style={styles.skelDial} />
-                    </View>
-                  ))}
-                </View>
-              )}
-            </Card>
-          </Reveal>
-        )}
-
-        {items.length > 0 && (
-          <Reveal>
-            <Card>
-              {!isTabRoot && (
-                <>
-                  <View style={styles.peopleHead}>
-                    <SectionHead title="Best fits" styles={styles} />
-                  </View>
-                  <SciPeopleList people={top} onPress={setPerson} />
-                </>
-              )}
-              <PressScale track="sci_see_all"
-                onPress={() => openPeople()}
-                style={styles.seeAll}
-                accessibilityRole="button"
-                accessibilityLabel={`See all ${formatCount(active.length)} people`}
-              >
-                <Text style={styles.seeAllText}>See all {formatCount(active.length)} people</Text>
-                <ChevronRight size={18} color={colors.accent} />
-              </PressScale>
-            </Card>
-          </Reveal>
-        )}
-
-        {items.length > 0 && (
-          <Reveal>
-            <Card>
-              <PressScale track="sci_business" onPress={openBusiness} scaleTo={0.98} style={styles.linkRow} accessibilityRole="button">
-                <View style={styles.linkIcon}>
-                  <Briefcase size={18} color={colors.text} strokeWidth={1.8} />
-                </View>
-                <View style={styles.rowText}>
-                  <Text style={styles.reachName}>{business ? 'Your goals' : 'Add your business'}</Text>
-                  <Text style={styles.sub} numberOfLines={1}>
-                    {business ? `${business.name} · scores follow what you say here` : 'Scores are worked out against it'}
-                  </Text>
-                </View>
-                <ChevronRight size={18} color={colors.muted} />
-              </PressScale>
-              <View style={styles.rule} />
-              <PressScale track="sci_invite" onPress={invite} scaleTo={0.98} style={styles.linkRow} accessibilityRole="button">
-                <View style={styles.linkIcon}>
-                  <UserPlus size={18} color={colors.text} strokeWidth={1.8} />
-                </View>
-                <View style={styles.rowText}>
-                  <Text style={styles.reachName}>Invite more people</Text>
-                  <Text style={styles.sub}>From your phone or Google contacts</Text>
-                </View>
-                <ChevronRight size={18} color={colors.muted} />
-              </PressScale>
-            </Card>
-          </Reveal>
-        )}
-      </RevealProvider>
+          <Pressable track="sci_business" onPress={openBusiness} style={styles.linkRow} accessibilityRole="button">
+            <View style={styles.linkIcon}>
+              <Briefcase size={18} color={colors.text} strokeWidth={1.8} />
+            </View>
+            <View style={styles.rowText}>
+              <Text style={styles.name}>{business ? 'Your goals' : 'Add your business'}</Text>
+              <Text style={styles.sub}>{business ? `${business.name} · scores follow what you say here` : 'Scores are worked out against it'}</Text>
+            </View>
+            <ChevronRight size={18} color={colors.muted} />
+          </Pressable>
+        </>
+      )}
 
       <SciPersonSheet person={person} onClose={() => setPerson(null)} onInvite={inviteFromSheet} inviteState={person ? inviteState[person.link_id] : undefined} />
     </Screen>
@@ -393,156 +243,66 @@ export function SciScreen({ navigation, route }: Props) {
 
 type Styles = ReturnType<typeof makeStyles>;
 
-// What a "Reach out first" row offers, from where the relationship stands:
-// Invite for someone not on Ol-ga yet, otherwise a quiet status.
-function ReachAction({
-  c,
-  state,
-  onInvite,
-  onShareAgain,
-  name,
-  styles,
-  colors,
-}: {
-  c: SciContact | undefined;
-  state: QuickInviteState | undefined;
-  onInvite: () => void;
-  onShareAgain?: () => void;
-  name: string;
-  styles: Styles;
-  colors: ThemeColors;
-}) {
-  const life = c?.lifecycle_state;
-  if ((state === 'sent' || life === 'INVITED') && onShareAgain) {
-    return (
-      <PressScale track="sci_share_again" onPress={onShareAgain} hitSlop={8} style={styles.reachStatus} accessibilityRole="button" accessibilityLabel={`${name} is invited. Share the link again`}>
-        <Check size={14} color={colors.positive} strokeWidth={2.6} />
-        <Text style={styles.reachStatusText}>Invited · </Text>
-        <Text style={styles.shareAgain}>Share</Text>
-      </PressScale>
-    );
-  }
-  if (state === 'sent' || life === 'INVITED') {
-    return (
-      <View style={styles.reachStatus} accessibilityLabel={`${name} is invited`}>
-        <Check size={14} color={colors.positive} strokeWidth={2.6} />
-        <Text style={styles.reachStatusText}>Invited</Text>
+function PersonRow({ c, role, onPress, styles, colors }: { c: SciContact; role?: string; onPress: () => void; styles: Styles; colors: ThemeColors }) {
+  const layer = layerOf(c);
+  const tag = layer ? `${layer.label} ${layer.size}` : statusTag(c);
+  const score = displayScore(c.score);
+  const ring = layer ? layerColor(layer.key, colors) : 'transparent';
+  return (
+    <Pressable
+      track="sci_person"
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={`${c.label}${role ? `, ${role}` : ''}${tag ? `, ${tag}` : ''}${score !== null ? `, ${score}% match` : ''}`}
+      style={({ pressed }) => [styles.row, pressed && styles.pressed]}
+    >
+      <View style={[styles.avatarRing, { borderColor: ring }]}>
+        <Avatar initials={initialsOf(c.label)} memberId={c.contact_member_id || undefined} size="md" />
       </View>
-    );
-  }
-  if (life === 'ESTIMATED' || state === 'sending') {
-    return (
-      <PressScale track="sci_invite_person"
-        onPress={onInvite}
-        disabled={state === 'sending'}
-        style={[styles.inviteBtn, state === 'sending' && styles.inviteBusy]}
-        hitSlop={6}
-        accessibilityRole="button"
-        accessibilityLabel={`Invite ${name} to Ol-ga`}
-        accessibilityState={{ busy: state === 'sending' }}
-      >
-        {state === 'sending' ? <OlgaSpinner color={colors.onBrand} /> : <Text style={styles.inviteText}>Invite</Text>}
-      </PressScale>
-    );
-  }
-  if (life === 'JOINED' || life === 'REQUEST_PENDING') {
-    return <Text style={styles.reachStatusText}>{life === 'JOINED' ? 'On Ol-ga' : 'Pending'}</Text>;
-  }
-  return c ? <ChevronRight size={18} color={colors.muted} /> : null;
-}
-
-// Pinned over the page: the back button always, and a small title that fades
-// in once the big one has scrolled away (as iOS does), on a ground that
-// fades in with it.
-function TopBar({
-  scrollY,
-  onReady,
-  onBack,
-  showBack,
-  total,
-  styles,
-  colors,
-}: {
-  scrollY: Animated.Value;
-  onReady: (v: Animated.Value) => void;
-  onBack: () => void;
-  showBack: boolean;
-  total: number;
-  styles: Styles;
-  colors: ThemeColors;
-}) {
-  useEffect(() => onReady(scrollY), [scrollY, onReady]);
-  // Starts as the big title finishes fading, so the two never overlap.
-  const fade = scrollY.interpolate({ inputRange: [60, 100], outputRange: [0, 1], extrapolate: 'clamp' });
-  return (
-    <View style={styles.topBar}>
-      <Animated.View style={[styles.topGround, { opacity: fade }]} pointerEvents="none" />
-      {showBack ? (
-        <Pressable track="back" onPress={onBack} hitSlop={12} style={styles.back} accessibilityRole="button" accessibilityLabel="Back">
-          <ArrowLeft size={24} color={colors.text} />
-        </Pressable>
-      ) : <View style={styles.back} />}
-      <Animated.Text style={[styles.topTitle, { opacity: fade }]} numberOfLines={1} pointerEvents="none">
-        {showBack ? 'Your network' : 'Network'}
-      </Animated.Text>
-      <View style={styles.topRight}>{total > 0 && <Pill label={`${formatCount(total)} ${total === 1 ? 'person' : 'people'}`} />}</View>
-    </View>
-  );
-}
-
-function SectionHead({ title, hint, styles }: { title: string; hint?: string; styles: Styles }) {
-  return (
-    <View>
-      <Text style={styles.cardTitle}>{title}</Text>
-      {!!hint && <Text style={styles.cardSub}>{hint}</Text>}
-    </View>
+      <View style={styles.rowText}>
+        <Text style={styles.name}>{c.label}</Text>
+        {!!role && <Text style={styles.role}>{role}</Text>}
+        {!!tag && <Text style={[styles.tag, layer && { color: layerColor(layer.key, colors) }]}>{tag}</Text>}
+      </View>
+      {score !== null && <Text style={[styles.score, c.is_estimated && styles.scoreEstimated]}>{score}%</Text>}
+    </Pressable>
   );
 }
 
 const makeStyles = (colors: ThemeColors) =>
   StyleSheet.create({
-    sub: { fontSize: 12, color: colors.muted },
-    topBar: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingBottom: 10, minHeight: 44 },
-    topGround: { position: 'absolute', left: 0, right: 0, bottom: 0, top: -120, backgroundColor: colors.bg, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },
-    back: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center', marginLeft: -6 },
-    topTitle: { position: 'absolute', left: 64, right: 64, bottom: 20, textAlign: 'center', fontSize: 15, fontWeight: semibold, color: colors.text },
-    topRight: { marginLeft: 'auto' },
-    titleBlock: { gap: 2, marginTop: -4 },
-    heading: { fontFamily: fonts.headingBold, fontSize: typeSize.title, fontWeight: semibold, color: colors.text, letterSpacing: -0.3 },
-    lead: { fontSize: 13, lineHeight: 18, color: colors.muted },
-    tabTitle: { minHeight: 40, justifyContent: 'center', marginTop: 0 },
-    link: { fontSize: 13, fontWeight: semibold, color: colors.accent },
-    textLink: { alignSelf: 'center', paddingVertical: 8 },
-    section: { fontSize: 11, fontWeight: semibold, color: colors.muted, textTransform: 'uppercase', letterSpacing: 1 },
-    cardTitle: { fontSize: 15, fontWeight: semibold, color: colors.text, letterSpacing: -0.1 },
-    cardSub: { fontSize: 12, lineHeight: 17, color: colors.muted, marginTop: 2 },
-    gap: { marginTop: 12 },
-    stepHead: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
-    countBadge: { minWidth: 36, height: 28, paddingHorizontal: 10, borderRadius: 14, backgroundColor: colors.positiveSoft, alignItems: 'center', justifyContent: 'center' },
-    countBadgeText: { fontSize: 13, fontWeight: semibold, color: colors.positive, fontVariant: ['tabular-nums'] },
-    reach: { marginTop: 12 },
-    reachRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 8, minHeight: 48 },
-    inviteBtn: { minWidth: 70, height: 32, paddingHorizontal: 14, borderRadius: 16, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center' },
-    inviteBusy: { opacity: 0.8 },
-    inviteText: { fontSize: 12, fontWeight: semibold, color: colors.onBrand },
-    reachStatus: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-    reachStatusText: { fontSize: 12, color: colors.muted },
-    shareAgain: { fontSize: 12, fontWeight: semibold, color: colors.accent },
-    reachName: { fontSize: 14, fontWeight: semibold, color: colors.text },
-    cta: { marginTop: 14 },
+    content: { paddingBottom: 24, gap: 0 },
+    header: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 40 },
+    back: { width: 36, height: 40, justifyContent: 'center', marginLeft: -4 },
+    title: { flex: 1, fontFamily: fonts.headingBold, fontSize: 22, fontWeight: semibold, color: colors.text, letterSpacing: -0.3 },
+    headerIcon: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
+    updating: { textAlign: 'center', fontSize: 13, color: colors.muted, marginTop: 2 },
+    legend: { flexDirection: 'row', justifyContent: 'center', gap: 14, marginTop: 6 },
+    legendItem: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+    dot: { width: 8, height: 8, borderRadius: 4 },
+    legendText: { fontSize: 12, color: colors.muted },
+    chipsWrap: { marginTop: 14, marginHorizontal: -20 },
+    chips: { paddingHorizontal: 20, gap: 8 },
+    chip: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 34, paddingHorizontal: 14, borderRadius: 17, borderWidth: 1, borderColor: colors.outline },
+    chipOn: { backgroundColor: colors.ink, borderColor: colors.ink },
+    chipText: { fontFamily: fonts.bodyBold, fontSize: 13, fontWeight: semibold, color: colors.text },
+    chipCount: { fontSize: 13, color: colors.muted },
+    chipTextOn: { color: colors.onInk },
+    row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 11, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },
     pressed: { opacity: 0.6 },
-    rowText: { flex: 1, gap: 2 },
-    rule: { height: StyleSheet.hairlineWidth, backgroundColor: colors.line },
-    peopleHead: { marginBottom: 4 },
-    seeAll: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, marginTop: 6, paddingTop: 12, minHeight: 44, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line },
-    seeAllText: { fontSize: 13, fontWeight: semibold, color: colors.accent },
-    linkRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 8, minHeight: 52 },
-    linkIcon: { width: 38, height: 38, borderRadius: 12, backgroundColor: colors.surface2, alignItems: 'center', justifyContent: 'center' },
-    body: { fontSize: 12, lineHeight: 18, color: colors.text },
-    skelRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10 },
-    skelAvatar: { width: 40, height: 40, borderRadius: 20, backgroundColor: colors.surface2 },
-    skelLine: { height: 10, borderRadius: 5, backgroundColor: colors.surface2, marginVertical: 3 },
-    skelShort: { width: '34%' },
-    skelDial: { width: 40, height: 40, borderRadius: 20, borderWidth: 4, borderColor: colors.surface2 },
-    action: { marginTop: 10, alignSelf: 'flex-start' },
+    avatarRing: { width: 50, height: 50, borderRadius: 25, borderWidth: 2.5, alignItems: 'center', justifyContent: 'center' },
+    rowText: { flex: 1, gap: 1 },
+    name: { fontFamily: fonts.bodyBold, fontSize: 15, fontWeight: semibold, color: colors.text },
+    role: { fontSize: 13.5, lineHeight: 18, color: colors.muted },
+    tag: { fontFamily: fonts.bodyBold, fontSize: 12, fontWeight: semibold, color: colors.muted, marginTop: 1 },
+    sub: { fontSize: 13, color: colors.muted },
+    score: { fontFamily: fonts.bodyBold, fontSize: 16, fontWeight: semibold, color: colors.positive, fontVariant: ['tabular-nums'] },
+    scoreEstimated: { color: colors.muted },
+    list: { marginTop: 6 },
+    none: { fontSize: 14, color: colors.muted, paddingVertical: 16 },
+    startCard: { marginTop: 16 },
+    problem: { marginTop: 16, gap: 10, alignItems: 'flex-start' },
+    problemText: { fontSize: 14, color: colors.text },
+    linkRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, marginTop: 6 },
+    linkIcon: { width: 38, height: 38, borderRadius: 19, backgroundColor: colors.accentFill, alignItems: 'center', justifyContent: 'center' },
   });

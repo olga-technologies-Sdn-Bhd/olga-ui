@@ -124,10 +124,10 @@ export function PeopleYouMayKnowScreen({ navigation, route }: Props) {
               <View style={styles.row}>
                 <Avatar initials={initialsOf(p.display_name)} memberId={p.member_id} />
                 <View style={styles.text}>
-                  <Text style={styles.name} numberOfLines={1}>
+                  <Text style={styles.name}>
                     {p.display_name}
                   </Text>
-                  <Text style={styles.sub} numberOfLines={1}>
+                  <Text style={styles.sub}>
                     {p.headline || (p.contactName && p.contactName !== p.display_name ? `${p.contactName} in your contacts` : 'In your contacts')}
                   </Text>
                 </View>
