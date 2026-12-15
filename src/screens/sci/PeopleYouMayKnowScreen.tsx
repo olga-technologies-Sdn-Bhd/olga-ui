@@ -1,5 +1,5 @@
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { ChevronRight, CircleAlert, UserPlus } from 'lucide-react-native';
+import { CircleAlert } from 'lucide-react-native';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { ApiError, newIdempotencyKey, withRetries } from '../../api/client';
@@ -92,7 +92,14 @@ export function PeopleYouMayKnowScreen({ navigation, route }: Props) {
 
   return (
     <Screen onRefresh={load}>
-      <BackHeader onBack={() => navigation.goBack()} title="People you may know" />
+      <BackHeader onBack={() => navigation.goBack()} />
+      <View style={styles.head}>
+        <Text style={styles.title} accessibilityRole="header">
+          People you may know
+        </Text>
+        <Text style={styles.lead}>Add people already on Ol-ga to grow your network.</Text>
+      </View>
+      <Button track="share_invite_link" label="Share invite link" variant="secondary" onPress={() => navigation.navigate('Invite', { ventureId })} />
 
       {problem ? (
         <Card>
@@ -107,7 +114,7 @@ export function PeopleYouMayKnowScreen({ navigation, route }: Props) {
       ) : people.length === 0 ? (
         <Card>
           <Text style={styles.name}>Nobody found yet</Text>
-          <Text style={styles.body}>None of your contacts are on Ol-ga, or they haven’t turned on being found. Invite them and you’ll be connected when they accept.</Text>
+          <Text style={styles.body}>None of your contacts are on Ol-ga, or they haven’t turned on being found. Continue to invite them; you’re connected when they accept.</Text>
         </Card>
       ) : (
         <Card>
@@ -135,28 +142,21 @@ export function PeopleYouMayKnowScreen({ navigation, route }: Props) {
         </Card>
       )}
 
-      <Card>
-        <PressScale track="invite_others" onPress={() => navigation.navigate('Invite', { ventureId })} scaleTo={0.98} style={styles.row} accessibilityRole="button">
-          <View style={styles.icon}>
-            <UserPlus size={20} color={colors.onTintViolet} strokeWidth={2} />
-          </View>
-          <View style={styles.text}>
-            <Text style={styles.name}>Invite others</Text>
-            <Text style={styles.sub}>Send a personal link or show a QR code</Text>
-          </View>
-          <ChevronRight size={18} color={colors.muted} />
-        </PressScale>
-      </Card>
-
       <PressScale track="find_me_setting" onPress={() => navigation.navigate('Discovery')} style={styles.linkRow} accessibilityRole="button">
         <Text style={styles.linkText}>Let people who know you find you</Text>
       </PressScale>
+      <Button track="continue" label="Continue" onPress={() => navigation.navigate('Invite', { ventureId })} style={styles.continue} />
     </Screen>
   );
 }
 
 const makeStyles = (colors: ThemeColors) =>
   StyleSheet.create({
+    head: { gap: 6 },
+    title: { fontSize: typeSize.title, fontWeight: semibold, color: colors.text },
+    lead: { fontSize: typeSize.body, lineHeight: 20, color: colors.muted },
+    // Clear of the Go Live button, which rises above the tab bar.
+    continue: { marginBottom: 28 },
     row: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 56 },
     text: { flex: 1, gap: 2 },
     name: { fontSize: typeSize.body, fontWeight: semibold, color: colors.text },

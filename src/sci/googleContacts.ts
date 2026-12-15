@@ -60,7 +60,7 @@ const auth = (): AuthConfiguration => {
   return {
     clientId,
     redirectUrl: `${scheme}:/google`,
-    scopes: ['https://www.googleapis.com/auth/contacts.readonly'],
+    scopes: ['https://www.googleapis.com/auth/contacts.readonly', 'email'],
     serviceConfiguration: {
       authorizationEndpoint: 'https://accounts.google.com/o/oauth2/v2/auth',
       tokenEndpoint: 'https://oauth2.googleapis.com/token',
@@ -74,10 +74,19 @@ const auth = (): AuthConfiguration => {
 // the contacts can be read again without asking; revoked on disconnect.
 export type GoogleRead = { contacts: RawContact[]; renewal: string | null };
 
-export async function connectGoogleContacts(): Promise<GoogleRead> {
+// Which account was connected, to show it and to tell accounts apart.
+async function accountEmail(token: string): Promise<string> {
+  const response = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', { headers: { Authorization: `Bearer ${token}` } });
+  const body = response.ok ? ((await response.json()) as { email?: string }) : {};
+  return body.email ?? 'Google account';
+}
+
+export async function connectGoogleContacts(): Promise<GoogleRead & { email: string }> {
   if (!config) throw new Error('Google contacts are not set up');
+  // consent + offline: Google gives a refresh token only when it asks.
   const result = await authorize({ ...auth(), additionalParameters: { prompt: 'consent', access_type: 'offline' } });
-  return { contacts: await readAll(result.accessToken), renewal: result.refreshToken || null };
+  const [contacts, email] = await Promise.all([readAll(result.accessToken), accountEmail(result.accessToken)]);
+  return { contacts, email, renewal: result.refreshToken || null };
 }
 
 // Null when Google no longer accepts the renewal (revoked or expired): connect again.

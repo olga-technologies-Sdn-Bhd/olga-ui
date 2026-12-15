@@ -352,7 +352,7 @@ export function InviteScreen({ navigation, route }: Props) {
       </>
     ) : null;
 
-  const header = <BackHeader onBack={() => navigation.goBack()} title="Invite people" />;
+  const header = <BackHeader onBack={() => navigation.goBack()} title={phase === 'pick' ? 'Invite your contacts' : 'Invite people'} />;
 
   if (manageOnly) {
     return (
@@ -424,6 +424,7 @@ export function InviteScreen({ navigation, route }: Props) {
   return (
     <Screen scroll={false} contentStyle={typing ? styles.typing : undefined}>
       {header}
+      {!typing && <Text style={styles.lead}>Invite people you know to join Ol-ga and grow your network.</Text>}
       <TextInput
         value={search}
         onChangeText={setSearch}
