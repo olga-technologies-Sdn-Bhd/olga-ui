@@ -2,7 +2,7 @@ import { BottomTabScreenProps } from '@react-navigation/bottom-tabs';
 import { CompositeScreenProps } from '@react-navigation/native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useFocusEffect } from '@react-navigation/native';
-import { Check, ChevronRight, SlidersHorizontal, Ticket, TrendingUp } from 'lucide-react-native';
+import { Bell, Check, ChevronRight, SlidersHorizontal, Ticket, TrendingUp } from 'lucide-react-native';
 import { ElementRef, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, AppState, Platform, RefreshControl, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { Pressable } from '../../components/Pressable';
@@ -13,7 +13,7 @@ import type { Meeting, SciSummary } from '../../api/types';
 import { Avatar } from '../../components/Avatar';
 import { DateBlock } from '../../components/DateBlock';
 import { NetworkMark } from '../../components/NetworkMark';
-import { AskOlgaIcon, ChatTabIcon } from '../../components/ProductTabIcons';
+import { AskOlgaIcon } from '../../components/ProductTabIcons';
 import { countOrNull, formatCount, isRecalculating } from '../../sci/score';
 import { GoLiveMark } from '../../components/GoLiveMark';
 import { TEAM_TOOLS } from '../../config/env';
@@ -29,6 +29,7 @@ import { radius, ThemeColors } from '../../theme/colors';
 import { useTheme } from '../../theme/ThemeContext';
 import { fonts, semibold, touchTarget, typeSize } from '../../theme/typography';
 import { OlgaMark } from '../../components/OlgaMark';
+import { showDialog } from '../../components/DialogHost';
 
 type Props = CompositeScreenProps<NativeStackScreenProps<HomeStackParamList, 'Home'>, BottomTabScreenProps<MainTabParamList>>;
 
@@ -627,18 +628,13 @@ export function HomeScreen({ navigation }: Props) {
             </Animated.View>
           </Pressable>
           <View style={styles.me}>
-            <Pressable track="home_chat"
+            <Pressable track="home_notifications"
               style={styles.headerAction}
-              onPress={() => navigation.navigate('ChatTab', { screen: 'ChatHome', params: { tab: invitations.length ? 'commits' : 'chats' } })}
+              onPress={() => showDialog('Notifications', 'Coming soon.')}
               accessibilityRole="button"
-              accessibilityLabel={invitations.length ? `Chat, ${invitations.length} pending ${invitations.length === 1 ? 'invitation' : 'invitations'}` : 'Chat'}
+              accessibilityLabel="Notifications"
             >
-              <ChatTabIcon color={colors.text} />
-              {invitations.length > 0 && (
-                <View style={styles.headerBadge} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
-                  <Text style={styles.headerBadgeText}>{invitations.length > 99 ? '99+' : invitations.length}</Text>
-                </View>
-              )}
+              <Bell size={22} color={colors.text} strokeWidth={2} />
             </Pressable>
             <Pressable track="your_account" onPress={() => navigation.navigate('Profile')} hitSlop={8} accessibilityRole="button" accessibilityLabel="Your account">
               <Avatar own initials={(firstName || '?').slice(0, 1).toUpperCase()} size="sm" dark />
@@ -678,8 +674,6 @@ const makeStyles = (colors: ThemeColors) =>
     hero: { paddingHorizontal: SIDE, paddingTop: 2, paddingBottom: 2 },
     me: { flexDirection: 'row', alignItems: 'center', gap: 6 },
     headerAction: { width: touchTarget, height: touchTarget, alignItems: 'center', justifyContent: 'center' },
-    headerBadge: { position: 'absolute', top: 3, right: 0, minWidth: 18, minHeight: 18, paddingHorizontal: 3, borderRadius: 999, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.danger },
-    headerBadgeText: { color: colors.onDanger, fontSize: 10.5, fontWeight: semibold },
     greeting: { fontFamily: fonts.headingBold, fontSize: typeSize.title, lineHeight: 34, fontWeight: semibold, letterSpacing: -1, color: colors.text },
     askWrap: { position: 'absolute', left: 0, right: 0, paddingHorizontal: SIDE, justifyContent: 'center' },
     ask: {

@@ -110,7 +110,7 @@ export function BusinessScreen({ navigation }: Props) {
             </View>
           </Card>
           <Button track="your_goals" label="Your goals" onPress={() => navigation.navigate('OfferWant', { ventureId: business.venture_id })} />
-          <Button track="invite_people" label="Invite people" variant="secondary" onPress={() => navigation.navigate('Invite', { ventureId: business.venture_id })} />
+          <Button track="invite_people" label="Invite people" variant="secondary" onPress={() => navigation.navigate('ConnectContacts', { ventureId: business.venture_id })} />
           <Button track="your_network"
             label="Your network"
             variant="secondary"

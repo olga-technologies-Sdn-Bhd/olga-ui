@@ -17,4 +17,11 @@ export const environment: Environment = {
   // Core dev host until a link domain (e.g. link-dev.ol-ga.com) exists.
   inviteLinkBase: 'https://ca-olga-core-api-dev.agreeableocean-8bb4ca77.malaysiawest.azurecontainerapps.io',
   inAppEmailOtp: true,
+  // Google Cloud project olga-dev. Public client IDs; the Android one is tied to
+  // com.olga.connect.dev and its signing certificate.
+  googleContacts: {
+    androidClientId: '296740301864-kdmo84j4jb0lhp52u3msm58dl5fqerun.apps.googleusercontent.com',
+    iosClientId: '296740301864-3nigqg2epvu6k4a7o6hou24tjefalpln.apps.googleusercontent.com',
+    androidPackage: 'com.olga.connect.dev',
+  },
 };

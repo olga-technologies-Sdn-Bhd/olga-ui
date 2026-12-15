@@ -11,6 +11,7 @@ import { maskPhone } from '../../auth/phone';
 import { BackHeader } from '../../components/BackHeader';
 import { Button } from '../../components/Button';
 import { Card } from '../../components/Card';
+import { InviteQrSheet } from '../../components/sci/InviteQrSheet';
 import { showDialog } from '../../components/DialogHost';
 import { Screen } from '../../components/Screen';
 import { HomeStackParamList } from '../../navigation/types';
@@ -38,6 +39,7 @@ import {
   resendProblem,
   withdrawProblem,
 } from '../../sci/invitations';
+import { useConnectedContacts } from '../../sci/connectedContacts';
 import { inviteUrl } from '../../sci/inviteLink';
 import { safeLogLine } from '../../sci/problems';
 import { radius, ThemeColors } from '../../theme/colors';
@@ -55,13 +57,14 @@ type Person = { link_id: string; invitation_id?: string | null; name: string; st
 // those people and makes an invitation link for each, and the member sends each
 // link themselves. Contact details stay in memory and are never logged.
 export function InviteScreen({ navigation, route }: Props) {
-  const { ventureId } = route.params;
+  const { ventureId, manage: manageOnly } = route.params;
+  const { all: connected } = useConnectedContacts();
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
-  const [phase, setPhase] = useState<Phase>('intro');
+  const [phase, setPhase] = useState<Phase>(connected.length && !manageOnly ? 'pick' : 'intro');
   // Everyone on the phone, as read; who can be invited depends on the
   // country code used for numbers saved without one.
-  const [raw, setRaw] = useState<RawContact[]>([]);
+  const [raw, setRaw] = useState<RawContact[]>(connected);
   const [chosenCode, setChosenCode] = useState<string | null>(null);
   const dialCode = useMemo(() => chosenCode ?? guessDialCode(raw), [chosenCode, raw]);
   const contacts = useMemo<DeviceContact[]>(() => deviceContactsFrom(raw, dialCode), [raw, dialCode]);
@@ -69,6 +72,7 @@ export function InviteScreen({ navigation, route }: Props) {
   const [search, setSearch] = useState('');
   const [busy, setBusy] = useState(false);
   const [links, setLinks] = useState<Link[]>([]);
+  const [qr, setQr] = useState<{ name: string; url: string } | null>(null);
   // The same people picked again reuse the same IDs and keys (a retry of one
   // action); a different pick is a new action.
   const attempt = useRef<InviteAttempt | null>(null);
@@ -350,6 +354,15 @@ export function InviteScreen({ navigation, route }: Props) {
 
   const header = <BackHeader onBack={() => navigation.goBack()} title="Invite people" />;
 
+  if (manageOnly) {
+    return (
+      <Screen>
+        {header}
+        {sentList ?? <Text style={styles.note}>{invited ? 'You haven’t invited anyone yet.' : 'Loading…'}</Text>}
+      </Screen>
+    );
+  }
+
   if (phase === 'intro' || phase === 'reading') {
     return (
       <Screen>
@@ -396,12 +409,14 @@ export function InviteScreen({ navigation, route }: Props) {
             </View>
             <View style={styles.row}>
               {l.status !== 'REVOKED' && <Button track="invite_share_link" label="Share link" accessibilityLabel={`Share link for ${l.name}`} small onPress={() => share(l)} />}
+              {l.status !== 'REVOKED' && <Button track="invite_show_qr" label="QR code" accessibilityLabel={`QR code for ${l.name}`} small variant="secondary" onPress={() => setQr({ name: l.name, url: l.url })} />}
               {moreButton({ link_id: l.link_id, invitation_id: l.invitation_id, name: l.name, status: l.status })}
             </View>
           </Card>
         ))}
         {links.length > 0 && <Text style={styles.note}>The links are shown only here. If you leave, use New link to replace one.</Text>}
         <Button track="done" label="Done" variant="secondary" onPress={() => navigation.goBack()} />
+        <InviteQrSheet link={qr} onClose={() => setQr(null)} />
       </Screen>
     );
   }

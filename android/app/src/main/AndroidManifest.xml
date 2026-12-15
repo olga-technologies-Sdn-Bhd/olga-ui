@@ -29,8 +29,9 @@
     <uses-permission android:name="android.permission.CAMERA" />
     <!-- Voice messages in chat. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
-    <!-- Inviting people you know: contacts are read only when the member
-         chooses to invite, and only the people they pick are sent. -->
+    <!-- Finding and inviting people you know: contacts are read only when the
+         member connects them. Numbers and emails are looked up, not saved;
+         only the people they invite are kept. -->
     <uses-permission android:name="android.permission.READ_CONTACTS" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <!-- Added by react-native-blob-util, not needed: chat files are saved in
@@ -86,6 +87,16 @@
             <category android:name="android.intent.category.DEFAULT" />
             <category android:name="android.intent.category.BROWSABLE" />
             <data android:scheme="https" android:host="${inviteHost}" android:path="/i" />
+        </intent-filter>
+      </activity>
+      <!-- Back from Google's sign-in page when importing Google contacts
+           (src/sci/googleContacts.ts): <applicationId>:/google. -->
+      <activity android:name="net.openid.appauth.RedirectUriReceiverActivity" android:exported="true">
+        <intent-filter>
+            <action android:name="android.intent.action.VIEW" />
+            <category android:name="android.intent.category.DEFAULT" />
+            <category android:name="android.intent.category.BROWSABLE" />
+            <data android:scheme="${applicationId}" android:path="/google" />
         </intent-filter>
       </activity>
     </application>

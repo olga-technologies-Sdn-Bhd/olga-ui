@@ -31,4 +31,7 @@ export type Environment = {
   // Continue with Email inside the app (Entra native auth). Off: the email
   // code is entered on the Microsoft-hosted page instead.
   inAppEmailOtp: boolean;
+  // Importing Google contacts: the OAuth client ID of each app (public, like
+  // entra.clientId) from Google Cloud. Not set: the Google option is off.
+  googleContacts?: { androidClientId: string; iosClientId: string; androidPackage: string };
 };

@@ -138,7 +138,7 @@ export function SciPeopleScreen({ navigation, route }: Props) {
 
   const invite = () => {
     setPerson(null);
-    navigation.navigate('Invite', { ventureId: route.params?.ventureId });
+    navigation.navigate('ConnectContacts', { ventureId: route.params?.ventureId });
   };
 
   return (

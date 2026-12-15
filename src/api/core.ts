@@ -6,6 +6,8 @@ import type {
   AcceptInvitationResponse,
   CreateInviteBatchRequest,
   CreateVentureRequest,
+  ContactMatch,
+  ContactMatchItem,
   ImportContactsRequest,
   ImportContactsResponse,
   InviteBatchBody,
@@ -167,6 +169,10 @@ export const coreApi = {
 
   importContacts: (body: ImportContactsRequest, options?: RequestOptions) =>
     client.post<ImportContactsResponse>('/v1/contacts/imports', body, options),
+
+  // At most 500 contacts a call; they are only looked up, never stored.
+  matchContacts: (contacts: ContactMatchItem[], options?: RequestOptions) =>
+    client.post<{ matches: ContactMatch[] }>('/v1/contacts/matches', { contacts }, options),
 
   createInviteBatch: async (body: CreateInviteBatchRequest, options?: RequestOptions) =>
     withEtag(await client.send<InviteBatchBody>('POST', '/v1/invite-batches', body, options)),
