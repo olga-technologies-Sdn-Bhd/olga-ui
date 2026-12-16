@@ -86,6 +86,7 @@ import type {
   UpdateProfileRequest,
 } from './types';
 
+const invitationPath = (eventId: string) => `/v1/me/event-invitations/${encodeURIComponent(eventId)}`;
 const hostedPath = (eventId: string) => `/v1/me/hosted-events/${encodeURIComponent(eventId)}`;
 const conversationPath = (conversationId: string) => `/v1/conversations/${encodeURIComponent(conversationId)}`;
 const messagePath = (messageId: string) => `/v1/messages/${encodeURIComponent(messageId)}`;
@@ -376,6 +377,10 @@ export const coreApi = {
     client.put<HostedEvent>(hostedPath(eventId), body, { idempotencyKey, headers: { 'If-Match': etag } }),
   publishHostedEvent: (eventId: string, etag: string, idempotencyKey: string) =>
     client.post<HostedEvent>(`${hostedPath(eventId)}/publish`, undefined, { idempotencyKey, headers: { 'If-Match': etag } }),
+  // The guest's side. If-Match is the invitation's own e_tag.
+  getEventInvitation: (eventId: string) => client.get<EventInvitation>(invitationPath(eventId)),
+  answerEventInvitation: (eventId: string, accept: boolean, etag: string, idempotencyKey: string) =>
+    client.post<EventInvitation>(`${invitationPath(eventId)}/${accept ? 'accept' : 'decline'}`, undefined, { idempotencyKey, headers: { 'If-Match': etag } }),
   getHostedEventDashboard: (eventId: string) => client.get<HostedEventDashboard>(`${hostedPath(eventId)}/dashboard`),
   // If-Match is the event's e_tag. Core notifies each new invitee.
   inviteToHostedEvent: (eventId: string, memberIds: string[], etag: string, idempotencyKey: string) =>

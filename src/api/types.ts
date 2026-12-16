@@ -207,7 +207,7 @@ export type EventSummary = {
   // CHECKED_IN (event staff check them in). Registration and Live Mode
   // aren't blocked. registration_status is only sent with X-Member-Id.
   check_in_required?: boolean;
-  registration_status?: 'REGISTERED' | 'CHECKED_IN' | (string & {});
+  registration_status?: 'INVITED' | 'REGISTERED' | 'CHECKED_IN' | 'DECLINED' | (string & {});
 };
 
 export type EventRegistration = {

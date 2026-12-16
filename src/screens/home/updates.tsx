@@ -1,7 +1,7 @@
 import { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
 import { CompositeNavigationProp, useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import { CalendarClock, CalendarX, Check, Handshake, SlidersHorizontal, Ticket } from 'lucide-react-native';
+import { CalendarClock, CalendarX, Check, Handshake, MailOpen, SlidersHorizontal, Ticket } from 'lucide-react-native';
 import { useCallback, useMemo, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { ApiError } from '../../api/client';
@@ -11,6 +11,7 @@ import { Avatar } from '../../components/Avatar';
 import { GoLiveMark } from '../../components/GoLiveMark';
 import { Pressable } from '../../components/Pressable';
 import { isRegistered, useEvents } from '../../context/EventsContext';
+import { isInvited } from '../../events/invitations';
 import { EventNotice, eventNotices } from '../../events/notices';
 import { useNearby } from '../../context/NearbyContext';
 import { TipKey, usePrefs } from '../../context/PrefsContext';
@@ -252,11 +253,26 @@ export function useUpdates(meetings: Meeting[], feed: MemberUpdate[] | null = nu
     };
   });
 
+  // Waiting for an answer, so they come before everything else about events.
+  const invited = (events ?? []).filter(e => isInvited(e, now));
+  const invitedIds = new Set(invited.map(e => e.event_id));
+  const invitations = invited.map((e): Update => ({
+    key: `invitation-${e.event_id}`,
+    kind: 'event',
+    meta: 'Invitation',
+    title: e.name,
+    body: ['You’re invited', eventDay(e.starts_at, now), e.venue].filter(Boolean).join(' · '),
+    icon: <MailOpen size={15} color={colors.accent} />,
+    onPress: () => navigation.navigate('EventsTab', { screen: 'EventDetail', params: { eventId: e.event_id }, initial: false }),
+  }));
+
   if (feed) {
-    return [...eventChanges, ...confirm, ...nearby, ...fromFeed, ...tips()];
+    const invitationKeys = new Set((feed ?? []).filter(f => f.event_id && invitedIds.has(f.event_id)).map(f => f.update_id));
+    return [...invitations, ...eventChanges, ...confirm, ...nearby, ...fromFeed.filter(u => !invitationKeys.has(u.key)), ...tips()];
   }
 
   return [
+    ...invitations,
     ...eventChanges,
     ...confirm,
     ...nearby,
@@ -272,7 +288,7 @@ export function useUpdates(meetings: Meeting[], feed: MemberUpdate[] | null = nu
         onPress: () => navigation.navigate('MemberProfile', { memberId: m.member_id, name: m.display_name, headline: m.headline }),
       })),
     ...(events ?? [])
-      .filter(e => new Date(e.ends_at).getTime() > now)
+      .filter(e => new Date(e.ends_at).getTime() > now && !invitedIds.has(e.event_id))
       .map((e): Update => {
         const started = new Date(e.starts_at).getTime() <= now;
         const going = typeof e.attendee_count === 'number' && e.attendee_count > 0 ? `${e.attendee_count.toLocaleString('en-US')} going` : '';

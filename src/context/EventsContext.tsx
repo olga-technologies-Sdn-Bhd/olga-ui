@@ -5,6 +5,7 @@ import { coreApi, CoreEvent } from '../api/core';
 import { useAuth } from './AuthContext';
 import { showDialog } from '../components/DialogHost';
 import { droppedBecauseCancelled } from '../events/notices';
+import { answerInvitation } from '../events/invitations';
 
 type EventsState = {
   events: CoreEvent[] | null; // null until the first load finishes
@@ -23,6 +24,8 @@ type EventsState = {
   // POST /v1/events/{id}/register, then marks the event registered right away
   // and refetches in the background (attendee_count). Throws ApiError.
   register: (eventId: string) => Promise<void>;
+  // Accept or decline a host's invitation to an event.
+  answer: (eventId: string, accept: boolean) => Promise<void>;
   confirmCheckIn: (eventId: string) => void;
 };
 
@@ -43,6 +46,7 @@ export function EventsProvider({ children }: { children: React.ReactNode }) {
   const loadSeq = useRef(0);
   const loadController = useRef<AbortController | null>(null);
   const registerKeys = useRef(new Map<string, string>());
+  const answerKeys = useRef(new Map<string, string>());
   const lastLoadedAt = useRef(0);
   const eventsRef = useRef<CoreEvent[] | null>(null);
   // The cancellation notice is shown once per event.
@@ -137,6 +141,23 @@ export function EventsProvider({ children }: { children: React.ReactNode }) {
     [gone, events, error]
   );
 
+  const answer = useCallback(
+    async (eventId: string, accept: boolean) => {
+      let status: string;
+      try {
+        status = await answerInvitation(coreApi, eventId, accept, answerKeys.current, newIdempotencyKey);
+      } catch (e) {
+        refresh();
+        throw e;
+      }
+      setEvents((prev) => prev?.map((ev) => (ev.event_id === eventId
+        ? { ...ev, registration_status: status, is_registered: status === 'REGISTERED' || status === 'CHECKED_IN' }
+        : ev)) ?? prev);
+      refresh();
+    },
+    [refresh]
+  );
+
   const register = useCallback(
     async (eventId: string) => {
       const keys = registerKeys.current;
@@ -174,8 +195,8 @@ export function EventsProvider({ children }: { children: React.ReactNode }) {
   }, [refresh]);
 
   const value = useMemo(
-    () => ({ events, error, refresh, refreshIfStale, getEvent, isGone, markGone, register, confirmCheckIn }),
-    [events, error, refresh, refreshIfStale, getEvent, isGone, markGone, register, confirmCheckIn]
+    () => ({ events, error, refresh, refreshIfStale, getEvent, isGone, markGone, register, answer, confirmCheckIn }),
+    [events, error, refresh, refreshIfStale, getEvent, isGone, markGone, register, answer, confirmCheckIn]
   );
   return <EventsContext.Provider value={value}>{children}</EventsContext.Provider>;
 }

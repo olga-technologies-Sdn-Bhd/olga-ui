@@ -18,6 +18,7 @@ import { checkInWindow } from '../../events/checkInCode';
 import { fewSeatsLabel, isFull } from '../../events/seats';
 import { EventsStackParamList, MainTabParamList } from '../../navigation/types';
 import { TEAM_TOOLS } from '../../config/env';
+import { isInvited } from '../../events/invitations';
 import { useAuth } from '../../context/AuthContext';
 import { HostingTab } from './HostingTab';
 import { radius, ThemeColors } from '../../theme/colors';
@@ -149,6 +150,10 @@ export function EventsScreen({ navigation, route }: Props) {
           <View style={styles.tag}>
             <Check size={11} color={colors.positive} strokeWidth={3} />
             <Text style={styles.tagGoing}>Going</Text>
+          </View>
+        ) : isInvited(event, now) ? (
+          <View style={styles.tag}>
+            <Text style={styles.tagGoing}>Invited</Text>
           </View>
         ) : !isPast && isFull(event) ? (
           <View style={styles.tagFull}>

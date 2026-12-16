@@ -1,7 +1,7 @@
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useFocusEffect } from '@react-navigation/native';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ChevronLeft, ChevronRight, Plus } from 'lucide-react-native';
+import { CalendarX, ChevronLeft, ChevronRight, Plus } from 'lucide-react-native';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
 import { Pressable } from '../../components/Pressable';
 import { ApiError } from '../../api/client';
@@ -12,7 +12,9 @@ import { Button } from '../../components/Button';
 import { VenuePicture } from '../../components/VenuePicture';
 import { Screen, useTabContentBottom, useTopInset } from '../../components/Screen';
 import { Silhouette } from '../../components/Silhouette';
+import { showDialog } from '../../components/DialogHost';
 import { isRegistered, useEvents } from '../../context/EventsContext';
+import { isInvited } from '../../events/invitations';
 import { EventNotice, eventNotices } from '../../events/notices';
 import { fewSeatsLabel, isFull } from '../../events/seats';
 import { CHECK_IN_OPENS_BEFORE_MS, checkInWindow } from '../../events/checkInCode';
@@ -69,7 +71,7 @@ export function EventDetailScreen({ route, navigation }: Props) {
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const topInset = useTopInset();
   const paddingBottom = useTabContentBottom();
-  const { getEvent, isGone, error: eventsError, register, refresh, refreshIfStale } = useEvents();
+  const { getEvent, isGone, error: eventsError, register, answer, refresh, refreshIfStale } = useEvents();
   const { setActiveEvent, intentText, setIntentText } = useLive();
   const { memberId } = useAuth();
   // Always the latest server data (admins can edit name, times, venue).
@@ -93,6 +95,7 @@ export function EventDetailScreen({ route, navigation }: Props) {
   }, [gone, eventId]);
   const [registering, setRegistering] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [answering, setAnswering] = useState<'accept' | 'decline' | null>(null);
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(intentText);
   const { prefs } = usePrefs();
@@ -184,6 +187,31 @@ export function EventDetailScreen({ route, navigation }: Props) {
     }
   }
 
+  async function handleAnswer(accept: boolean) {
+    if (answering) return;
+    setAnswering(accept ? 'accept' : 'decline');
+    setError(null);
+    try {
+      await answer(eventId, accept);
+    } catch (e) {
+      const code = e instanceof ApiError ? e.code : null;
+      setError(
+        code === 'EVENT_CAPACITY_EXCEEDED' ? 'This event just filled up.'
+          : code === 'EVENT_NOT_AVAILABLE' || code === 'EVENT_INVITATION_NOT_FOUND' ? 'This invitation is no longer open.'
+            : 'That didn’t work. Check your connection and try again.',
+      );
+    } finally {
+      setAnswering(null);
+    }
+  }
+
+  function confirmDecline() {
+    showDialog('Decline this invitation?', 'You can still register later if there’s a seat.', [
+      { text: 'Go back', style: 'cancel' },
+      { text: 'Decline', style: 'destructive', onPress: () => handleAnswer(false) },
+    ], { icon: CalendarX });
+  }
+
   function handleGoLive() {
     if (!event) return;
     setActiveEvent({ eventId: event.event_id, name: event.name, endsAt: event.ends_at, liveCount: event.live_count });
@@ -207,13 +235,16 @@ export function EventDetailScreen({ route, navigation }: Props) {
   const ended = new Date(event.ends_at).getTime() <= Date.now();
   const hosting = Boolean(memberId && event.host_member_id === memberId);
   const full = !ended && !hosting && isFull(event);
+  const invited = !hosting && isInvited(event);
   const fewSeats = fewSeatsLabel(event);
   const going = typeof event.attendee_count === 'number' ? event.attendee_count : null;
   const fits = open && matchCount !== null && matchCount > 0 ? matchCount : null;
   // The pinned bar: what to do next, or (registered, nothing to do yet) a quiet confirmation.
   const actions = [
     hosting && !ended && TEAM_TOOLS && { key: 'manage_event', label: 'Manage event', primary: true, onPress: () => navigation.navigate('HostedEvent', { eventId }) },
-    !registered && !ended && !full && !hosting && { key: 'register', label: fewSeats ? `Register · ${fewSeats}` : 'Register', primary: true, loading: registering, onPress: handleRegister },
+    invited && { key: 'invitation_decline', label: 'Decline', primary: false, loading: answering === 'decline', onPress: confirmDecline },
+    invited && !full && { key: 'invitation_accept', label: 'Accept', primary: true, loading: answering === 'accept', onPress: () => handleAnswer(true) },
+    !registered && !invited && !ended && !full && !hosting && { key: 'register', label: fewSeats ? `Register · ${fewSeats}` : 'Register', primary: true, loading: registering, onPress: handleRegister },
     prioritizeScan && { key: 'scan_qr_code', label: 'Scan QR code', primary: true, onPress: () => navigation.navigate('CheckInScan', { eventId }) },
     liveAvailable && { key: 'go_live', label: 'Go Live', primary: !prioritizeScan, onPress: handleGoLive },
     scanAvailable && !prioritizeScan && { key: 'scan_qr_code_2', label: 'Scan QR code', primary: false, onPress: () => navigation.navigate('CheckInScan', { eventId }) },
@@ -240,6 +271,7 @@ export function EventDetailScreen({ route, navigation }: Props) {
             {!checkedIn && checkInState === 'before' ? ` · Check-in opens ${opensAt}` : ''}
           </Text>
         )}
+        {invited && <Text style={styles.status}>{full ? 'You’re invited, but the event is full.' : 'You’re invited to this event.'}</Text>}
         {eventsError && <Text style={styles.sub} accessibilityLiveRegion="polite">{eventsError}</Text>}
         {error && <Text style={styles.error} accessibilityLiveRegion="polite">{error}</Text>}
       </View>
