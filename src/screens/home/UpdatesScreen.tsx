@@ -10,7 +10,7 @@ import { useEvents } from '../../context/EventsContext';
 import { HomeStackParamList } from '../../navigation/types';
 import { ThemeColors } from '../../theme/colors';
 import { useTheme } from '../../theme/ThemeContext';
-import { UpdateRow, useUpdates } from './updates';
+import { UpdateRow, useUpdates, useUpdatesFeed } from './updates';
 
 type Props = NativeStackScreenProps<HomeStackParamList, 'Updates'>;
 
@@ -22,18 +22,19 @@ export function UpdatesScreen({ navigation }: Props) {
   const { refresh: refreshEvents } = useEvents();
   const [meetings, setMeetings] = useState<Meeting[]>([]);
   const [loaded, setLoaded] = useState(false);
+  const { feed, load: loadFeed } = useUpdatesFeed();
 
   const load = useCallback(async () => {
-    const page = await coreApi.getMeetings().catch(() => null);
+    const [page] = await Promise.all([coreApi.getMeetings().catch(() => null), loadFeed()]);
     if (page) setMeetings(page.items);
     setLoaded(true);
-  }, []);
+  }, [loadFeed]);
   useFocusEffect(
     useCallback(() => {
       load();
     }, [load]),
   );
-  const updates = useUpdates(meetings);
+  const updates = useUpdates(meetings, feed);
 
   return (
     <Screen onRefresh={async () => { await Promise.all([refreshEvents(), load()]); }}>
