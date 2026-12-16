@@ -1022,8 +1022,8 @@ export type RelationshipOutcome = {
   e_tag?: string;
 };
 
-// GET /v1/notifications: template and resource metadata only, no title or body,
-// and no read or dismiss call yet (a gap in the contract).
+// GET /v1/notifications: template and resource metadata, no title or body, and
+// no read or dismiss call yet (a gap in the contract).
 export type InAppNotification = {
   notification_id: string;
   purpose_code: string;
@@ -1035,6 +1035,9 @@ export type InAppNotification = {
   expires_at: string;
   created_at: string;
   e_tag?: string;
+  // EVENT_DETAILS_CHANGED and EVENT_CANCELLED only; the reason only when cancelled.
+  event_name?: string | null;
+  cancellation_reason?: string | null;
 };
 
 export type InAppNotificationPage = {

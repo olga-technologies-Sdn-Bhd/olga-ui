@@ -111,7 +111,7 @@ export function HomeScreen({ navigation }: Props) {
   }, []);
   const goalTarget = countOrNull(sci?.goal?.goal_value);
 
-  const { feed, load: loadFeed } = useUpdatesFeed();
+  const { feed, notices, load: loadFeed } = useUpdatesFeed();
   const loadNetwork = useCallback(async () => {
     loadFeed();
     const page = await coreApi.getMeetings().catch(() => null);
@@ -241,7 +241,7 @@ export function HomeScreen({ navigation }: Props) {
     if (recentMembers.length === 3) break;
   }
 
-  const updates = useUpdates(meetings, feed);
+  const updates = useUpdates(meetings, feed, notices);
   // Home shows the newest few; the bell and See all open them all.
   const shown = updates.slice(0, HOME_UPDATES);
   const weekEnd = new Date(now);

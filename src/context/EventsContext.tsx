@@ -4,6 +4,7 @@ import { ApiError, INVALID_RESPONSE, isTransient, newIdempotencyKey, REQUEST_CAN
 import { coreApi, CoreEvent } from '../api/core';
 import { useAuth } from './AuthContext';
 import { showDialog } from '../components/DialogHost';
+import { droppedBecauseCancelled } from '../events/notices';
 
 type EventsState = {
   events: CoreEvent[] | null; // null until the first load finishes
@@ -68,7 +69,7 @@ export function EventsProvider({ children }: { children: React.ReactNode }) {
         return merged;
       });
       // Only events the member had signed up for get a notice.
-      const cancelledForMember = removed.filter(isRegistered).map((e) => e.event_id);
+      const cancelledForMember = removed.filter((e) => isRegistered(e) && droppedBecauseCancelled(e)).map((e) => e.event_id);
       if (cancelledForMember.length) notifyCancelled(cancelledForMember);
     },
     [notifyCancelled]
@@ -123,7 +124,8 @@ export function EventsProvider({ children }: { children: React.ReactNode }) {
   const markGone = useCallback(
     (eventId: string) => {
       setGone((prev) => (prev.has(eventId) ? prev : new Set(prev).add(eventId)));
-      notifyCancelled([eventId]);
+      const known = eventsRef.current?.find((e) => e.event_id === eventId);
+      if (!known || droppedBecauseCancelled(known)) notifyCancelled([eventId]);
       refresh();
     },
     [notifyCancelled, refresh]

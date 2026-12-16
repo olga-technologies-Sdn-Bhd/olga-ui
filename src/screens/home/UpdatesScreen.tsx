@@ -22,7 +22,7 @@ export function UpdatesScreen({ navigation }: Props) {
   const { refresh: refreshEvents } = useEvents();
   const [meetings, setMeetings] = useState<Meeting[]>([]);
   const [loaded, setLoaded] = useState(false);
-  const { feed, load: loadFeed } = useUpdatesFeed();
+  const { feed, notices, load: loadFeed } = useUpdatesFeed();
 
   const load = useCallback(async () => {
     const [page] = await Promise.all([coreApi.getMeetings().catch(() => null), loadFeed()]);
@@ -34,7 +34,7 @@ export function UpdatesScreen({ navigation }: Props) {
       load();
     }, [load]),
   );
-  const updates = useUpdates(meetings, feed);
+  const updates = useUpdates(meetings, feed, notices);
 
   return (
     <Screen onRefresh={async () => { await Promise.all([refreshEvents(), load()]); }}>

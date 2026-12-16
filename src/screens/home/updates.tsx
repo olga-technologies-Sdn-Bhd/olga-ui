@@ -1,7 +1,7 @@
 import { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
 import { CompositeNavigationProp, useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import { Check, Handshake, SlidersHorizontal, Ticket } from 'lucide-react-native';
+import { CalendarClock, CalendarX, Check, Handshake, SlidersHorizontal, Ticket } from 'lucide-react-native';
 import { useCallback, useMemo, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { ApiError } from '../../api/client';
@@ -11,6 +11,7 @@ import { Avatar } from '../../components/Avatar';
 import { GoLiveMark } from '../../components/GoLiveMark';
 import { Pressable } from '../../components/Pressable';
 import { isRegistered, useEvents } from '../../context/EventsContext';
+import { EventNotice, eventNotices } from '../../events/notices';
 import { useNearby } from '../../context/NearbyContext';
 import { TipKey, usePrefs } from '../../context/PrefsContext';
 import { HomeStackParamList, MainTabParamList } from '../../navigation/types';
@@ -92,6 +93,7 @@ function eventDay(iso: string, now: number) {
 // events green, tips muted.
 function kindColor(u: { kind: string }, label: string) {
   if (label === 'Confirm') return '#B7791F';
+  if (label === 'Event cancelled') return '#D92D20';
   if (u.kind === 'event') return '#00875A';
   if (u.kind === 'tip') return '#71767B';
   return '#1D9BF0';
@@ -101,24 +103,27 @@ function kindColor(u: { kind: string }, label: string) {
 // feed yet (404): the list is then built on the phone as before.
 export function useUpdatesFeed() {
   const [feed, setFeed] = useState<MemberUpdate[] | null>(null);
+  const [notices, setNotices] = useState<EventNotice[]>([]);
   const load = useCallback(async () => {
-    try {
-      setFeed(await coreApi.getUpdates());
-    } catch (e) {
-      if (e instanceof ApiError && e.status === 404) setFeed(null);
-    }
+    await Promise.all([
+      coreApi.getUpdates().then(setFeed, (e) => {
+        if (e instanceof ApiError && e.status === 404) setFeed(null);
+      }),
+      // Changed and cancelled events. A failure keeps what's already shown.
+      coreApi.getNotifications().then((page) => setNotices(eventNotices(page.items ?? [])), () => undefined),
+    ]);
   }, []);
-  return { feed, load };
+  return { feed, notices, load };
 }
 
 // The member's updates. Commits, new connections and events come from the
 // server feed when there is one; "Did you meet…?", nearby and tips stay on
 // the phone (their answers are kept there).
-export function useUpdates(meetings: Meeting[], feed: MemberUpdate[] | null = null): Update[] {
+export function useUpdates(meetings: Meeting[], feed: MemberUpdate[] | null = null, notices: EventNotice[] = []): Update[] {
   const navigation = useNavigation<Nav>();
   const { colors } = useTheme();
   const { prefs, snoozeMeeting } = usePrefs();
-  const { events } = useEvents();
+  const { events, refresh: refreshEvents } = useEvents();
   const { requests: nearbyRequests } = useNearby();
   const now = Date.now();
   const initialsStyle = { fontFamily: fonts.bodyBold, fontSize: 11, fontWeight: semibold, color: colors.text } as const;
@@ -230,11 +235,29 @@ export function useUpdates(meetings: Meeting[], feed: MemberUpdate[] | null = nu
     })
     .filter((u): u is Update => u !== null);
 
+  // First in the list: the member may otherwise turn up to the wrong place.
+  const eventChanges = notices.map((n): Update => {
+    const cancelled = n.kind === 'cancelled';
+    return {
+      key: `notice-${n.id}`,
+      kind: 'event',
+      meta: cancelled ? 'Event cancelled' : 'Event updated',
+      title: n.name ?? 'An event you registered for',
+      body: cancelled ? n.reason ?? 'This event has been cancelled.' : 'Check the latest date and venue.',
+      icon: cancelled ? <CalendarX size={15} color={colors.accent} /> : <CalendarClock size={15} color={colors.accent} />,
+      onPress: () => {
+        refreshEvents();
+        navigation.navigate('EventsTab', { screen: 'EventDetail', params: { eventId: n.eventId }, initial: false });
+      },
+    };
+  });
+
   if (feed) {
-    return [...confirm, ...nearby, ...fromFeed, ...tips()];
+    return [...eventChanges, ...confirm, ...nearby, ...fromFeed, ...tips()];
   }
 
   return [
+    ...eventChanges,
     ...confirm,
     ...nearby,
     ...recent

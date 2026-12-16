@@ -1,10 +1,11 @@
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useFocusEffect } from '@react-navigation/native';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ChevronLeft, ChevronRight, Plus } from 'lucide-react-native';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
 import { Pressable } from '../../components/Pressable';
 import { ApiError } from '../../api/client';
+import { coreApi } from '../../api/core';
 import { intentIdFor, nlpApi } from '../../api/nlp';
 import { BackHeader } from '../../components/BackHeader';
 import { Button } from '../../components/Button';
@@ -12,6 +13,7 @@ import { PlacePicture } from '../../components/PlacePicture';
 import { Screen, useTabContentBottom, useTopInset } from '../../components/Screen';
 import { Silhouette } from '../../components/Silhouette';
 import { isRegistered, useEvents } from '../../context/EventsContext';
+import { EventNotice, eventNotices } from '../../events/notices';
 import { fewSeatsLabel, isFull } from '../../events/seats';
 import { CHECK_IN_OPENS_BEFORE_MS, checkInWindow } from '../../events/checkInCode';
 import { useLive } from '../../context/LiveContext';
@@ -71,6 +73,21 @@ export function EventDetailScreen({ route, navigation }: Props) {
   const { eventId } = route.params;
   const event = getEvent(eventId);
   const gone = isGone(eventId);
+  // An event that's gone may have been cancelled: say so, with the reason.
+  const [cancellation, setCancellation] = useState<EventNotice | null>(null);
+  useEffect(() => {
+    if (!gone) return;
+    let active = true;
+    coreApi
+      .getNotifications()
+      .then((page) => {
+        if (active) setCancellation(eventNotices(page.items ?? []).find((n) => n.eventId === eventId && n.kind === 'cancelled') ?? null);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [gone, eventId]);
   const [registering, setRegistering] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
@@ -114,9 +131,17 @@ export function EventDetailScreen({ route, navigation }: Props) {
     return (
       <Screen>
         <BackHeader onBack={() => navigation.goBack()} />
-        <Text style={styles.sub} accessibilityLiveRegion="polite">
-          {gone ? 'This event is no longer available.' : eventsError ? "Couldn't load this event." : 'Loading event…'}
-        </Text>
+        {gone && cancellation ? (
+          <View style={styles.head} accessibilityLiveRegion="polite">
+            {!!cancellation.name && <Text style={styles.h2}>{cancellation.name}</Text>}
+            <Text style={styles.cancelled}>This event was cancelled.</Text>
+            {!!cancellation.reason && <Text style={styles.description}>{cancellation.reason}</Text>}
+          </View>
+        ) : (
+          <Text style={styles.sub} accessibilityLiveRegion="polite">
+            {gone ? 'This event is no longer available.' : eventsError ? "Couldn't load this event." : 'Loading event…'}
+          </Text>
+        )}
         {!gone && eventsError && <Button track="try_again" label="Try again" onPress={refresh} />}
       </Screen>
     );
@@ -402,4 +427,5 @@ const makeStyles = (colors: ThemeColors) =>
     intentPrompt: { fontFamily: fonts.bodyBold, fontSize: 15, fontWeight: semibold, color: colors.text },
     hint: { fontSize: typeSize.supporting, color: colors.muted },
     error: { color: colors.danger, fontSize: typeSize.supporting },
+    cancelled: { fontFamily: fonts.bodyBold, fontSize: 14, fontWeight: semibold, color: colors.danger },
   });
