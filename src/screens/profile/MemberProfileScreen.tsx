@@ -50,11 +50,28 @@ export function MemberProfileScreen({ route, navigation }: Props) {
   );
   const named = Boolean(profile?.display_name || name);
   const role = (named ? profile?.headline || headline : undefined) || roleLabel(profile?.role_category) || undefined;
+  // Shown once you're connected. Company and Looking for get their values when
+  // Core returns them on GET /v1/members/{id}.
+  const details =
+    named && profile
+      ? [
+          { label: 'Company' },
+          {
+            label: 'Industry',
+            value: [...(profile.industries ?? [])]
+              .sort((a, b) => Number(b.is_primary) - Number(a.is_primary))
+              .map((i) => i.custom_name || i.name)
+              .join(', '),
+          },
+          { label: 'Looking for' },
+        ]
+      : undefined;
 
   return (
     <PersonPage
       contact={contact}
       role={role}
+      details={details}
       about={profile?.professional_summary}
       why={reason}
       howMet={context}

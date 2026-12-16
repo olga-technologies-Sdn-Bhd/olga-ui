@@ -42,6 +42,7 @@ export function PersonPage({
   role,
   ventureId,
   about,
+  details,
   why: whyGiven,
   howMet: howMetGiven,
   onCommit,
@@ -53,6 +54,8 @@ export function PersonPage({
   ventureId?: string;
   // Their own summary, from their profile.
   about?: string;
+  // Titled lines above About; one without a value says so.
+  details?: { label: string; value?: string }[];
   // Instead of what the network link says (a Go Live match).
   why?: string;
   howMet?: string;
@@ -146,8 +149,8 @@ export function PersonPage({
           if (past !== scrolled) setScrolled(past);
         }}
         scrollEventThrottle={32} contentContainerStyle={{ paddingBottom: bottom }} keyboardShouldPersistTaps="handled">
-        <LinearGradient colors={[ring.startsWith('#') && ring.length === 7 ? `${ring}40` : colors.accentFill, colors.bg]} style={[styles.band, { paddingTop: topInset + 8 }]}>
-        </LinearGradient>
+        {/* Tall enough that the photo starts below the back button on any status bar. */}
+        <LinearGradient colors={[ring.startsWith('#') && ring.length === 7 ? `${ring}40` : colors.accentFill, colors.bg]} style={[styles.band, { height: topInset + 120 }]} />
         <View style={styles.body}>
           <View style={[styles.avatarRing, { borderColor: ring }]}>
             {anonymous ? (
@@ -184,6 +187,13 @@ export function PersonPage({
               <Text style={styles.whyText}>{why}</Text>
             </View>
           )}
+
+          {details?.map((d) => (
+            <View key={d.label}>
+              <Text style={styles.label}>{d.label}</Text>
+              <Text style={[styles.value, !d.value && styles.valueEmpty]}>{d.value || 'Not added yet'}</Text>
+            </View>
+          ))}
 
           {!!about && (
             <>
@@ -343,7 +353,7 @@ const makeStyles = (colors: ThemeColors) =>
   StyleSheet.create({
     page: { flex: 1, backgroundColor: colors.bg },
     flex: { flex: 1 },
-    band: { height: 150, paddingHorizontal: 16 },
+    band: { paddingHorizontal: 16 },
     topBar: { position: 'absolute', top: 0, left: 0, right: 0, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16, paddingBottom: 8 },
     topBarSolid: { backgroundColor: colors.bg, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },
     topName: { flex: 1, fontFamily: fonts.bodyBold, fontSize: 15, fontWeight: semibold, color: colors.text },
@@ -364,6 +374,7 @@ const makeStyles = (colors: ThemeColors) =>
     whyText: { fontSize: 13.5, lineHeight: 19, color: '#FFFFFF' },
     label: { fontFamily: fonts.bodyBold, fontSize: 10.5, letterSpacing: 0.8, textTransform: 'uppercase', fontWeight: semibold, color: colors.muted, marginTop: 14 },
     value: { fontSize: 13.5, color: colors.text, marginTop: 2 },
+    valueEmpty: { color: colors.muted },
     notes: { marginTop: 4, minHeight: 56, padding: 12, borderRadius: 12, backgroundColor: colors.accentFill, fontSize: 13.5, lineHeight: 19, color: colors.text, textAlignVertical: 'top' },
     step: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 4, paddingHorizontal: 12, minHeight: 46, borderRadius: 12, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.outline },
     box: { width: 20, height: 20, borderRadius: 5, borderWidth: 1.5, borderColor: colors.outline, alignItems: 'center', justifyContent: 'center' },
