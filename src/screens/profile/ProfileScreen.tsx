@@ -1,6 +1,6 @@
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useEffect, useMemo, useState } from 'react';
-import { Ban, BriefcaseBusiness, Camera, ChevronRight, Eye, FileText, Hash, LogOut, LucideIcon, Mail, Phone, Search, Server, ShieldCheck } from 'lucide-react-native';
+import { Ban, BriefcaseBusiness, Camera, ChevronRight, Download, Eye, FileText, Hash, LogOut, LucideIcon, Mail, Phone, Search, Server, ShieldCheck } from 'lucide-react-native';
 import { Platform, StyleSheet, Text, View } from 'react-native';
 import { Pressable } from '../../components/Pressable';
 import { coreApi } from '../../api/core';
@@ -20,6 +20,7 @@ import { useTheme } from '../../theme/ThemeContext';
 import { fonts, semibold } from '../../theme/typography';
 import { showDialog } from '../../components/DialogHost';
 import { openLink } from '../../errors/openLink';
+import { downloadMyData } from '../../profile/exportMyData';
 
 type Props = NativeStackScreenProps<HomeStackParamList, 'Profile'>;
 
@@ -37,6 +38,20 @@ export function ProfileScreen({ navigation }: Props) {
   const picture = useMyPicture(memberId);
   const [photoSheet, setPhotoSheet] = useState(false);
   const photoBusy = picture.busy !== null;
+  const [exporting, setExporting] = useState(false);
+
+  async function exportData() {
+    setExporting(true);
+    try {
+      if ((await downloadMyData()) === 'saved') {
+        showDialog('Done', Platform.OS === 'android' ? 'Your data is in your Downloads folder.' : 'Your data file was saved or shared.', undefined, { icon: Download });
+      }
+    } catch {
+      showDialog("Couldn't download your data", 'Check your connection and try again.');
+    } finally {
+      setExporting(false);
+    }
+  }
 
   useEffect(() => {
     if (!memberId) return;
@@ -241,6 +256,25 @@ export function ProfileScreen({ navigation }: Props) {
             </Pressable>
           </View>
         ))}
+        {/* Dev builds only until Core checks the member's token on this route. */}
+        {TEAM_TOOLS && (
+          <>
+            <View style={styles.divider} />
+            <Pressable track="download_my_data"
+              onPress={exportData}
+              disabled={exporting}
+              accessibilityRole="button"
+              accessibilityState={{ busy: exporting }}
+              style={({ pressed }) => [styles.row, (pressed || exporting) && styles.pressed]}
+            >
+              <RowIcon icon={Download} styles={styles} colors={colors} />
+              <View style={styles.rowText}>
+                <Text style={styles.label}>{exporting ? 'Preparing your data…' : 'Download my data'}</Text>
+              </View>
+              <ChevronRight size={18} color={colors.muted} />
+            </Pressable>
+          </>
+        )}
       </Card>
 
       <Text style={styles.sectionTitle}>Display</Text>
