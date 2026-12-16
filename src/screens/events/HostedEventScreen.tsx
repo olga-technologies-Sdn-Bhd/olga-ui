@@ -5,27 +5,32 @@ import { useCallback, useMemo, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { newIdempotencyKey } from '../../api/client';
 import { coreApi } from '../../api/core';
-import type { HostedEvent } from '../../api/types';
+import type { Connection, HostedEvent, HostedEventDashboard } from '../../api/types';
+import { Avatar } from '../../components/Avatar';
 import { BackHeader } from '../../components/BackHeader';
 import { Button } from '../../components/Button';
 import { showDialog } from '../../components/DialogHost';
 import { Screen } from '../../components/Screen';
 import { useEvents } from '../../context/EventsContext';
-import { dayLabel, durationLabel, formFrom, hostedState, hostingError, STATE_LABELS, timeLabel } from '../../events/hosting';
+import { dayLabel, durationLabel, formFrom, guestList, hostedState, hostingError, STATE_LABELS, timeLabel, withNames } from '../../events/hosting';
 import { EventsStackParamList } from '../../navigation/types';
+import { initialsOf } from '../../sci/visual';
 import { radius, ThemeColors } from '../../theme/colors';
 import { useTheme } from '../../theme/ThemeContext';
 import { fonts, semibold, typeSize } from '../../theme/typography';
 
 type Props = NativeStackScreenProps<EventsStackParamList, 'HostedEvent'>;
 
-// The host's page for one of their events: publish it, edit it or cancel it.
+// The host's page for one of their events: publish it, invite people, see who's
+// coming, edit it or cancel it.
 export function HostedEventScreen({ navigation, route }: Props) {
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const { eventId } = route.params;
   const { refresh: refreshEvents } = useEvents();
   const [event, setEvent] = useState<HostedEvent | null>(null);
+  const [dashboard, setDashboard] = useState<HostedEventDashboard | null>(null);
+  const [connections, setConnections] = useState<Connection[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<'publish' | 'cancel' | null>(null);
   // One key per action on this version of the event, kept for retries.
@@ -36,7 +41,14 @@ export function HostedEventScreen({ navigation, route }: Props) {
       setEvent(await coreApi.getHostedEvent(eventId));
     } catch (e) {
       setError(hostingError(e));
+      return;
     }
+    // The guest list is extra: the page still works if either call fails.
+    coreApi.getHostedEventDashboard(eventId).then(setDashboard, () => undefined);
+    Promise.all([coreApi.getConnections(), coreApi.getMeetings().then((page) => page.items, () => [])]).then(
+      ([list, named]) => setConnections(withNames(list, named)),
+      () => undefined,
+    );
   }, [eventId]);
   useFocusEffect(
     useCallback(() => {
@@ -79,7 +91,8 @@ export function HostedEventScreen({ navigation, route }: Props) {
 
   const state = event ? hostedState(event) : null;
   const form = event ? formFrom(event) : null;
-  const taken = event?.attendee_count ?? 0;
+  const taken = dashboard?.confirmed ?? event?.attendee_count ?? 0;
+  const guests = useMemo(() => guestList(dashboard?.invitations ?? [], connections), [dashboard, connections]);
 
   return (
     <Screen contentStyle={styles.content}>
@@ -104,6 +117,26 @@ export function HostedEventScreen({ navigation, route }: Props) {
               <Text style={styles.statTitle}>
                 {event.capacity ? `${taken} of ${event.capacity} seats taken` : `${taken} ${taken === 1 ? 'person' : 'people'} registered`}
               </Text>
+              {guests.length > 0 && dashboard && (
+                <Text style={styles.statSub}>{`${dashboard.invited} waiting to answer · ${dashboard.declined} declined`}</Text>
+              )}
+            </View>
+          )}
+          {state === 'published' && (
+            <Button track="host_invite" label="Invite people" onPress={() => navigation.navigate('InviteGuests', { eventId })} disabled={busy !== null} />
+          )}
+          {state !== 'draft' && guests.length > 0 && (
+            <View>
+              <Text style={styles.section}>Guests</Text>
+              {guests.map((guest) => (
+                <View key={guest.memberId} style={styles.guest}>
+                  <Avatar memberId={guest.memberId} initials={initialsOf(guest.name)} size="sm" />
+                  <Text style={styles.guestName} numberOfLines={1}>{guest.name}</Text>
+                  <View style={[styles.badge, styles.guestBadge, guest.status === 'Going' && styles.badgeLive]}>
+                    <Text style={[styles.badgeText, guest.status === 'Going' && styles.badgeTextLive]}>{guest.status}</Text>
+                  </View>
+                </View>
+              ))}
             </View>
           )}
           {state === 'draft' && <Text style={styles.note}>Only you can see this until you publish it.</Text>}
@@ -136,6 +169,11 @@ const makeStyles = (colors: ThemeColors) =>
     description: { fontSize: 13.5, lineHeight: 19, color: colors.text },
     stat: { padding: 14, borderRadius: radius.md, backgroundColor: colors.ink },
     statTitle: { fontFamily: fonts.bodyBold, fontSize: 15, fontWeight: semibold, color: colors.onInk },
+    statSub: { fontSize: 12.5, color: colors.onInk, opacity: 0.75, marginTop: 3 },
+    section: { fontFamily: fonts.bodyBold, fontSize: 13, fontWeight: semibold, color: colors.text, marginBottom: 2 },
+    guest: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 8 },
+    guestName: { flex: 1, fontSize: 14, color: colors.text },
+    guestBadge: { alignSelf: 'center' },
     note: { fontSize: 13, color: colors.muted },
     error: { color: colors.danger, fontSize: typeSize.supporting },
   });

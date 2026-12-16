@@ -3,7 +3,9 @@ import { ApiError, imageHeaders, INVALID_RESPONSE, makeApiClient, RequestOptions
 import { cached, cachedWithStatus } from './offlineCache';
 import type {
   MemberUpdate,
+  EventInvitation,
   HostedEvent,
+  HostedEventDashboard,
   HostedEventRequest,
   HostingVenueOption,
   VenueDetail,
@@ -374,6 +376,10 @@ export const coreApi = {
     client.put<HostedEvent>(hostedPath(eventId), body, { idempotencyKey, headers: { 'If-Match': etag } }),
   publishHostedEvent: (eventId: string, etag: string, idempotencyKey: string) =>
     client.post<HostedEvent>(`${hostedPath(eventId)}/publish`, undefined, { idempotencyKey, headers: { 'If-Match': etag } }),
+  getHostedEventDashboard: (eventId: string) => client.get<HostedEventDashboard>(`${hostedPath(eventId)}/dashboard`),
+  // If-Match is the event's e_tag. Core notifies each new invitee.
+  inviteToHostedEvent: (eventId: string, memberIds: string[], etag: string, idempotencyKey: string) =>
+    client.post<EventInvitation[]>(`${hostedPath(eventId)}/invitations`, { member_ids: memberIds }, { idempotencyKey, headers: { 'If-Match': etag } }),
   cancelHostedEvent: (eventId: string, etag: string, idempotencyKey: string) =>
     client.post<HostedEvent>(`${hostedPath(eventId)}/cancel`, undefined, { idempotencyKey, headers: { 'If-Match': etag } }),
   getVenues: () => client.get<VenueSummary[]>('/v1/venues'),

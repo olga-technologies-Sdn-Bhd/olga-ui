@@ -88,6 +88,8 @@ export type EventsStackParamList = {
   HostEvent: { eventId?: string; venueId?: string } | undefined;
   // An event the member hosts.
   HostedEvent: { eventId: string };
+  // Choose connections to invite to it.
+  InviteGuests: { eventId: string };
 };
 
 // The Chat tab: two tabs, Commits (for you, sent, meetings) and Chats

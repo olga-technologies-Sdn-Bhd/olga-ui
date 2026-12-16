@@ -1108,3 +1108,17 @@ export type HostedEventRequest = {
 };
 
 export type HostingVenueOption = { venue_id: string; name: string; city?: string; timezone_id: string };
+
+// INVITED until the guest answers, then REGISTERED or DECLINED.
+export type EventInvitation = { event_id: string; member_id: string; status: string; e_tag: string };
+
+// GET /v1/me/hosted-events/{id}/dashboard (host only).
+export type HostedEventDashboard = {
+  event_id: string;
+  invited: number; // still waiting for an answer
+  confirmed: number;
+  declined: number;
+  cancelled: number;
+  capacity?: number;
+  invitations: EventInvitation[];
+};

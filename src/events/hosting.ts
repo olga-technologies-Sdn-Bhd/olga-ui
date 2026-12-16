@@ -1,5 +1,5 @@
 import { ApiError } from '../api/client';
-import type { HostedEvent, HostedEventRequest } from '../api/types';
+import type { Connection, EventInvitation, HostedEvent, HostedEventRequest } from '../api/types';
 
 // Member-hosted events: the form's values and what they mean.
 
@@ -105,6 +105,41 @@ export function hostedState(event: Pick<HostedEvent, 'status' | 'ends_at'>, now 
 
 export const STATE_LABELS = { draft: 'Draft', published: 'Published', ended: 'Ended', cancelled: 'Cancelled' };
 
+// /v1/connections has no names: they come with the member's conversations.
+export function withNames(connections: Connection[], conversations: { member_id: string; display_name?: string }[]): Connection[] {
+  const names = new Map(conversations.map((c) => [c.member_id, c.display_name]));
+  return connections.map((c) => ({ ...c, display_name: c.display_name || names.get(c.member_id) }));
+}
+
+export type Guest = { memberId: string; name: string; status: 'Going' | 'Invited' | 'Declined' | 'Cancelled' };
+
+const GUEST_STATUS: Record<string, Guest['status']> = {
+  REGISTERED: 'Going', CHECKED_IN: 'Going', INVITED: 'Invited', DECLINED: 'Declined', CANCELLED: 'Cancelled',
+};
+const GUEST_ORDER: Guest['status'][] = ['Going', 'Invited', 'Declined', 'Cancelled'];
+
+// The dashboard has member ids only; names come from the host's connections.
+export function guestList(invitations: EventInvitation[], connections: Connection[]): Guest[] {
+  const names = new Map(connections.map((c) => [c.member_id, c.display_name]));
+  return invitations
+    .flatMap((i) => {
+      const status = GUEST_STATUS[i.status];
+      return status ? [{ memberId: i.member_id, name: names.get(i.member_id) || 'Ol-ga member', status }] : [];
+    })
+    .sort((a, b) => GUEST_ORDER.indexOf(a.status) - GUEST_ORDER.indexOf(b.status) || a.name.localeCompare(b.name));
+}
+
+// Connections who aren't on the event's list yet, one row per person.
+export function invitable(connections: Connection[], invitations: EventInvitation[]) {
+  const taken = new Set(invitations.map((i) => i.member_id));
+  const people = new Map<string, { memberId: string; name: string }>();
+  for (const c of connections) {
+    if (c.status !== 'ACTIVE' || taken.has(c.member_id)) continue;
+    people.set(c.member_id, { memberId: c.member_id, name: c.display_name || 'Ol-ga member' });
+  }
+  return [...people.values()].sort((a, b) => a.name.localeCompare(b.name));
+}
+
 export function hostingError(e: unknown): string {
   switch (e instanceof ApiError ? e.code : null) {
     case 'RESOURCE_VERSION_CONFLICT':
@@ -121,6 +156,10 @@ export function hostingError(e: unknown): string {
     case 'EVENT_STATE_CONFLICT':
     case 'EVENT_NOT_AVAILABLE':
       return 'This event can’t be changed any more.';
+    case 'EVENT_INVITEE_NOT_FOUND':
+      return 'One of these people can’t be invited any more. Go back and try again.';
+    case 'EVENT_INVITE_INVALID':
+      return 'Choose between 1 and 100 people.';
     case 'HOSTED_EVENT_NOT_FOUND':
       return 'This event is no longer available.';
     default:

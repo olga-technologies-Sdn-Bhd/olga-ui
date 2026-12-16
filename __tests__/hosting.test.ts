@@ -1,6 +1,6 @@
 import { ApiError } from '../src/api/client';
 import type { HostedEvent } from '../src/api/types';
-import { emptyForm, formFrom, formProblem, hostedState, hostingError, toRequest } from '../src/events/hosting';
+import { emptyForm, formFrom, formProblem, guestList, hostedState, hostingError, invitable, toRequest, withNames } from '../src/events/hosting';
 
 const now = new Date(2026, 11, 16, 10, 0).getTime();
 const filled = { ...emptyForm(), name: 'Founders coffee', day: new Date(2026, 11, 20), time: 9 * 60 + 30 };
@@ -63,5 +63,30 @@ describe('hosted event state', () => {
 
   test('a stale event gets a clear message', () => {
     expect(hostingError(new ApiError(412, 'RESOURCE_VERSION_CONFLICT', ''))).toContain('changed somewhere else');
+  });
+});
+
+describe('guests', () => {
+  const connection = (id: string, name?: string, status = 'ACTIVE') => ({ connection_id: `con_${id}`, conversation_id: `cnv_${id}`, member_id: id, display_name: name, status });
+  const invitation = (id: string, status: string) => ({ event_id: 'evt_1', member_id: id, status, e_tag: '"1"' });
+  const people = [connection('a', 'Aisha'), connection('b', 'Ben'), connection('c', 'Chen'), connection('d', 'Dina', 'REMOVED')];
+
+  test('names guests from connections, going first', () => {
+    expect(guestList([invitation('b', 'DECLINED'), invitation('x', 'INVITED'), invitation('a', 'REGISTERED')], people)).toEqual([
+      { memberId: 'a', name: 'Aisha', status: 'Going' },
+      { memberId: 'x', name: 'Ol-ga member', status: 'Invited' },
+      { memberId: 'b', name: 'Ben', status: 'Declined' },
+    ]);
+  });
+
+  test('takes missing names from conversations', () => {
+    expect(withNames([connection('a'), connection('b', 'Ben'), connection('c')], [{ member_id: 'a', display_name: 'Aisha' }, { member_id: 'b', display_name: 'Other' }]).map((c) => c.display_name)).toEqual(['Aisha', 'Ben', undefined]);
+  });
+
+  test('offers only active connections who aren’t invited yet', () => {
+    expect(invitable(people, [invitation('b', 'INVITED')])).toEqual([
+      { memberId: 'a', name: 'Aisha' },
+      { memberId: 'c', name: 'Chen' },
+    ]);
   });
 });
