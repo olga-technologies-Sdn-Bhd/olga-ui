@@ -1,14 +1,13 @@
 import { BottomTabScreenProps } from '@react-navigation/bottom-tabs';
 import { CompositeScreenProps, useFocusEffect } from '@react-navigation/native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { CalendarPlus, Check, ChevronDown, Plus } from 'lucide-react-native';
+import { Check, ChevronDown, Plus } from 'lucide-react-native';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Modal, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { PlacesView } from '../places/PlacesView';
 import { Pressable } from '../../components/Pressable';
 import { ApiError } from '../../api/client';
 import { CoreEvent } from '../../api/core';
-import { showDialog } from '../../components/DialogHost';
 import { Button } from '../../components/Button';
 import { DateBlock } from '../../components/DateBlock';
 import { hiddenRefreshIndicatorProps, OlgaRefreshIndicator } from '../../components/OlgaRefreshIndicator';
@@ -17,7 +16,6 @@ import { isRegistered, useEvents } from '../../context/EventsContext';
 import { checkInWindow } from '../../events/checkInCode';
 import { fewSeatsLabel, isFull } from '../../events/seats';
 import { EventsStackParamList, MainTabParamList } from '../../navigation/types';
-import { TEAM_TOOLS } from '../../config/env';
 import { isInvited } from '../../events/invitations';
 import { useAuth } from '../../context/AuthContext';
 import { HostingTab } from './HostingTab';
@@ -183,10 +181,7 @@ export function EventsScreen({ navigation, route }: Props) {
         <View style={styles.header}>
           <Text style={styles.title}>Events</Text>
           <Pressable track="olgo_host"
-            // Dev builds only until it's decided who may host.
-            onPress={() => (TEAM_TOOLS
-              ? navigation.navigate('HostEvent')
-              : showDialog('Hosting opens soon', 'Hosting your own Ol-ga event (Ol-go), with guests invited from your network, is coming in a later update.', undefined, { icon: CalendarPlus }))}
+            onPress={() => navigation.navigate('HostEvent')}
             accessibilityRole="button"
             accessibilityLabel="Host an event with Ol-go"
             style={({ pressed }) => [styles.olgo, pressed && styles.rowPressed]}
@@ -312,18 +307,11 @@ export function EventsScreen({ navigation, route }: Props) {
             </>
           )}
 
-          {tab === 'hosting' && TEAM_TOOLS && (
+          {tab === 'hosting' && (
             <HostingTab
               onCreate={() => navigation.navigate('HostEvent')}
               onOpen={(eventId) => navigation.navigate('HostedEvent', { eventId })}
             />
-          )}
-
-          {events !== null && tab === 'hosting' && !TEAM_TOOLS && (
-            <View style={styles.hosting}>
-              <Text style={styles.hostingTitle}>Events you host appear here</Text>
-              <Text style={styles.note}>Hosting your own Ol-ga event, with guests invited from your network, is coming in a later update.</Text>
-            </View>
           )}
 
           {events !== null && tab === 'past' && (
@@ -404,8 +392,6 @@ const makeStyles = (colors: ThemeColors) =>
     filterText: { fontSize: 13, color: colors.text },
     filterTextOn: { fontFamily: fonts.bodyBold, fontWeight: semibold, color: colors.onInk },
     pressedChip: { opacity: 0.7 },
-    hosting: { paddingHorizontal: 20, paddingTop: 12, gap: 2 },
-    hostingTitle: { fontFamily: fonts.bodyBold, fontSize: 14, fontWeight: semibold, color: colors.text },
     tab: { flex: 1, alignItems: 'center', justifyContent: 'flex-end', minHeight: touchTarget + 9 },
     tabText: { fontSize: 15, color: colors.muted, paddingBottom: 12 },
     tabTextActive: { fontFamily: fonts.bodyBold, fontWeight: semibold, color: colors.text },

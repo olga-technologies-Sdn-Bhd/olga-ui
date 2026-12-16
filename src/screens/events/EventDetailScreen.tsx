@@ -18,7 +18,6 @@ import { isInvited } from '../../events/invitations';
 import { EventNotice, eventNotices } from '../../events/notices';
 import { fewSeatsLabel, isFull } from '../../events/seats';
 import { CHECK_IN_OPENS_BEFORE_MS, checkInWindow } from '../../events/checkInCode';
-import { TEAM_TOOLS } from '../../config/env';
 import { useAuth } from '../../context/AuthContext';
 import { useLive } from '../../context/LiveContext';
 import { usePrefs } from '../../context/PrefsContext';
@@ -241,7 +240,7 @@ export function EventDetailScreen({ route, navigation }: Props) {
   const fits = open && matchCount !== null && matchCount > 0 ? matchCount : null;
   // The pinned bar: what to do next, or (registered, nothing to do yet) a quiet confirmation.
   const actions = [
-    hosting && !ended && TEAM_TOOLS && { key: 'manage_event', label: 'Manage event', primary: true, onPress: () => navigation.navigate('HostedEvent', { eventId }) },
+    hosting && !ended && { key: 'manage_event', label: 'Manage event', primary: true, onPress: () => navigation.navigate('HostedEvent', { eventId }) },
     invited && { key: 'invitation_decline', label: 'Decline', primary: false, loading: answering === 'decline', onPress: confirmDecline },
     invited && !full && { key: 'invitation_accept', label: 'Accept', primary: true, loading: answering === 'accept', onPress: () => handleAnswer(true) },
     !registered && !invited && !ended && !full && !hosting && { key: 'register', label: fewSeats ? `Register · ${fewSeats}` : 'Register', primary: true, loading: registering, onPress: handleRegister },

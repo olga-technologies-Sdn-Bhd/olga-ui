@@ -7,7 +7,6 @@ import { showDialog } from '../../components/DialogHost';
 import { VenuePicture } from '../../components/VenuePicture';
 import { Pressable } from '../../components/Pressable';
 import { useTabContentBottom, useTopInset } from '../../components/Screen';
-import { TEAM_TOOLS } from '../../config/env';
 import { EventsStackParamList } from '../../navigation/types';
 import { ThemeColors } from '../../theme/colors';
 import { useTheme } from '../../theme/ThemeContext';
@@ -119,7 +118,7 @@ export function PlaceDetailScreen({ navigation, route }: Props) {
         <Pressable track="place_reserve" onPress={() => soon('Reserving a table')} accessibilityRole="button" style={({ pressed }) => [styles.btn, styles.btnOutline, pressed && styles.pressed]}>
           <Text style={styles.btnOutlineText}>Reserve a table</Text>
         </Pressable>
-        <Pressable track="place_host" onPress={() => (TEAM_TOOLS && !place.place_id.startsWith('plc_') ? navigation.navigate('HostEvent', { venueId: place.place_id }) : soon('Hosting'))} accessibilityRole="button" style={({ pressed }) => [styles.btn, styles.btnInk, pressed && styles.pressed]}>
+        <Pressable track="place_host" onPress={() => (!place.place_id.startsWith('plc_') ? navigation.navigate('HostEvent', { venueId: place.place_id }) : soon('Hosting'))} accessibilityRole="button" style={({ pressed }) => [styles.btn, styles.btnInk, pressed && styles.pressed]}>
           <Text style={styles.btnInkText}>Host here</Text>
         </Pressable>
       </View>
