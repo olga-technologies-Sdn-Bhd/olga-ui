@@ -5,6 +5,8 @@ import { EventDetailScreen } from '../screens/events/EventDetailScreen';
 import { EventsScreen } from '../screens/events/EventsScreen';
 import { CheckInScanScreen } from '../screens/events/CheckInScanScreen';
 import { WhosGoingScreen } from '../screens/events/WhosGoingScreen';
+import { HostEventScreen } from '../screens/events/HostEventScreen';
+import { HostedEventScreen } from '../screens/events/HostedEventScreen';
 import { EventsStackParamList } from './types';
 import { STACK_OPTIONS } from './stackOptions';
 import { returnToTabListeners } from './returnToTab';
@@ -18,6 +20,8 @@ export function EventsStack() {
       <Stack.Screen name="EventDetail" component={EventDetailScreen} />
       <Stack.Screen name="WhosGoing" component={WhosGoingScreen} />
       <Stack.Screen name="PlaceDetail" component={PlaceDetailScreen} />
+      <Stack.Screen name="HostEvent" component={HostEventScreen} />
+      <Stack.Screen name="HostedEvent" component={HostedEventScreen} />
       <Stack.Screen name="CheckInScan" component={CheckInScanScreen} options={{ animation: 'slide_from_bottom' }} />
     </Stack.Navigator>
   );

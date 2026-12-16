@@ -17,6 +17,9 @@ import { isRegistered, useEvents } from '../../context/EventsContext';
 import { checkInWindow } from '../../events/checkInCode';
 import { fewSeatsLabel, isFull } from '../../events/seats';
 import { EventsStackParamList, MainTabParamList } from '../../navigation/types';
+import { TEAM_TOOLS } from '../../config/env';
+import { useAuth } from '../../context/AuthContext';
+import { HostingTab } from './HostingTab';
 import { radius, ThemeColors } from '../../theme/colors';
 import { useTheme } from '../../theme/ThemeContext';
 import { fonts, semibold, touchTarget, typeSize } from '../../theme/typography';
@@ -44,6 +47,7 @@ export function EventsScreen({ navigation, route }: Props) {
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const topInset = useTopInset();
   const { events, error, refresh, refreshIfStale, register } = useEvents();
+  const { memberId } = useAuth();
   const { refreshing, handleRefresh } = usePullToRefresh(refresh);
   const [tab, setTab] = useState<Tab>('upcoming');
   const [section, setSection] = useState<Section>('events');
@@ -137,7 +141,11 @@ export function EventsScreen({ navigation, route }: Props) {
           {!!fit && <Text style={[styles.fit, isPast && styles.fitPast]}>{fit}</Text>}
           {!!fewSeats && <Text style={styles.fewSeats}>{fewSeats}</Text>}
         </View>
-        {mine && !isPast ? (
+        {!isPast && !!memberId && event.host_member_id === memberId ? (
+          <View style={styles.tag}>
+            <Text style={styles.tagGoing}>Hosting</Text>
+          </View>
+        ) : mine && !isPast ? (
           <View style={styles.tag}>
             <Check size={11} color={colors.positive} strokeWidth={3} />
             <Text style={styles.tagGoing}>Going</Text>
@@ -170,7 +178,10 @@ export function EventsScreen({ navigation, route }: Props) {
         <View style={styles.header}>
           <Text style={styles.title}>Events</Text>
           <Pressable track="olgo_host"
-            onPress={() => showDialog('Hosting opens soon', 'Hosting your own Ol-ga event (Ol-go), with guests invited from your network, is coming in a later update.', undefined, { icon: CalendarPlus })}
+            // Dev builds only until it's decided who may host.
+            onPress={() => (TEAM_TOOLS
+              ? navigation.navigate('HostEvent')
+              : showDialog('Hosting opens soon', 'Hosting your own Ol-ga event (Ol-go), with guests invited from your network, is coming in a later update.', undefined, { icon: CalendarPlus }))}
             accessibilityRole="button"
             accessibilityLabel="Host an event with Ol-go"
             style={({ pressed }) => [styles.olgo, pressed && styles.rowPressed]}
@@ -296,7 +307,14 @@ export function EventsScreen({ navigation, route }: Props) {
             </>
           )}
 
-          {events !== null && tab === 'hosting' && (
+          {tab === 'hosting' && TEAM_TOOLS && (
+            <HostingTab
+              onCreate={() => navigation.navigate('HostEvent')}
+              onOpen={(eventId) => navigation.navigate('HostedEvent', { eventId })}
+            />
+          )}
+
+          {events !== null && tab === 'hosting' && !TEAM_TOOLS && (
             <View style={styles.hosting}>
               <Text style={styles.hostingTitle}>Events you host appear here</Text>
               <Text style={styles.note}>Hosting your own Ol-ga event, with guests invited from your network, is coming in a later update.</Text>

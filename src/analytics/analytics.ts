@@ -44,7 +44,7 @@ const lastSent = new Map<string, number>();
 const PATH_WORDS = new Set(
   ('v1 v1.0 v2.0 members lookup ventures contacts imports invite-batches invitations accept resend revoke open me sci summary history ' +
     'relationship-outcomes notification-preferences discovery-preference profile profile-picture events attendees consent-policies ' +
-    'consents register check-in live-mode extend presence connection-requests commits quota meeting-spots incoming outgoing report ' +
+    'hosted-events hosting-venue-options event-invitations publish cancel dashboard decline consents register check-in live-mode extend presence connection-requests commits quota meeting-spots incoming outgoing report ' +
     'block blocks connections conversations sync changes messages read receipt mute typing realtime chat negotiate devices ' +
     'privacy-requests auth phone verifications verification-checks attachments intents primary-intents preview venture-intent-sets match-requests ' +
     'matches score-pair live-match-count reach-out decisions notifications oauth2 signup initiate challenge token start continue').split(' ')

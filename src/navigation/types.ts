@@ -84,6 +84,10 @@ export type EventsStackParamList = {
   PlaceDetail: { placeId: string };
   // Scan the venue's QR to check in to this event.
   CheckInScan: { eventId: string };
+  // Create an event to host, or edit one (eventId). venueId: "Host here" on a place.
+  HostEvent: { eventId?: string; venueId?: string } | undefined;
+  // An event the member hosts.
+  HostedEvent: { eventId: string };
 };
 
 // The Chat tab: two tabs, Commits (for you, sent, meetings) and Chats

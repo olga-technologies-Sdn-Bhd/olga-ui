@@ -3,6 +3,9 @@ import { ApiError, imageHeaders, INVALID_RESPONSE, makeApiClient, RequestOptions
 import { cached, cachedWithStatus } from './offlineCache';
 import type {
   MemberUpdate,
+  HostedEvent,
+  HostedEventRequest,
+  HostingVenueOption,
   VenueDetail,
   VenueSummary,
   AcceptCommitResponse,
@@ -81,6 +84,7 @@ import type {
   UpdateProfileRequest,
 } from './types';
 
+const hostedPath = (eventId: string) => `/v1/me/hosted-events/${encodeURIComponent(eventId)}`;
 const conversationPath = (conversationId: string) => `/v1/conversations/${encodeURIComponent(conversationId)}`;
 const messagePath = (messageId: string) => `/v1/messages/${encodeURIComponent(messageId)}`;
 
@@ -360,6 +364,18 @@ export const coreApi = {
   sendCommit: (body: SendCommitRequest, options?: RequestOptions) =>
     client.post<SendCommitResponse>('/v1/connection-requests', body, options),
   getUpdates: () => client.get<MemberUpdate[]>('/v1/me/updates'),
+  // Events the member hosts. Every change after create sends the event's e_tag as If-Match.
+  getHostedEvents: () => client.get<HostedEvent[]>('/v1/me/hosted-events'),
+  getHostedEvent: (eventId: string) => client.get<HostedEvent>(hostedPath(eventId)),
+  getHostingVenues: () => client.get<HostingVenueOption[]>('/v1/me/hosting-venue-options'),
+  createHostedEvent: (body: HostedEventRequest, idempotencyKey: string) =>
+    client.post<HostedEvent>('/v1/me/hosted-events', body, { idempotencyKey }),
+  updateHostedEvent: (eventId: string, body: HostedEventRequest, etag: string, idempotencyKey: string) =>
+    client.put<HostedEvent>(hostedPath(eventId), body, { idempotencyKey, headers: { 'If-Match': etag } }),
+  publishHostedEvent: (eventId: string, etag: string, idempotencyKey: string) =>
+    client.post<HostedEvent>(`${hostedPath(eventId)}/publish`, undefined, { idempotencyKey, headers: { 'If-Match': etag } }),
+  cancelHostedEvent: (eventId: string, etag: string, idempotencyKey: string) =>
+    client.post<HostedEvent>(`${hostedPath(eventId)}/cancel`, undefined, { idempotencyKey, headers: { 'If-Match': etag } }),
   getVenues: () => client.get<VenueSummary[]>('/v1/venues'),
   getVenue: (venueId: string) => client.get<VenueDetail>(`/v1/venues/${encodeURIComponent(venueId)}`),
   getCommitQuota: (eventId: string) =>

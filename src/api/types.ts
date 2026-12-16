@@ -195,6 +195,8 @@ export type EventSummary = {
   venue_id?: string;
   attendee_count?: number;
   live_count?: number;
+  // Set when a member is hosting the event.
+  host_member_id?: string;
   // Only for events with a seat limit.
   capacity?: number;
   remaining_seats?: number;
@@ -1069,3 +1071,40 @@ export type DiscoveryPreference = {
   e_tag?: string;
   updated_at: string;
 };
+
+// An event the member hosts (GET /v1/me/hosted-events). DRAFT until published.
+export type HostedEvent = {
+  event_id: string;
+  name: string;
+  description?: string;
+  starts_at: string;
+  ends_at: string;
+  status: string;
+  venue_id?: string;
+  venue?: string;
+  attendee_count?: number;
+  capacity?: number;
+  min_attendees?: number;
+  theme?: string;
+  venue_package_id?: string;
+  venue_package?: string;
+  custom_venue_text?: string;
+  host_member_id?: string;
+  // Goes back as If-Match on every change.
+  e_tag: string;
+};
+
+export type HostedEventRequest = {
+  name: string;
+  starts_at: string;
+  ends_at: string;
+  description?: string;
+  venue_id?: string;
+  venue_package_id?: string;
+  custom_venue_text?: string;
+  capacity?: number;
+  min_attendees?: number;
+  theme?: string;
+};
+
+export type HostingVenueOption = { venue_id: string; name: string; city?: string; timezone_id: string };
