@@ -28,7 +28,7 @@ import { radius, ThemeColors } from '../../theme/colors';
 import { useTheme } from '../../theme/ThemeContext';
 import { fonts, semibold, touchTarget, typeSize } from '../../theme/typography';
 import { OlgaMark } from '../../components/OlgaMark';
-import { initialsOf, UpdateRow, useUpdates } from './updates';
+import { initialsOf, UpdateRow, useUpdates, useUpdatesFeed } from './updates';
 
 type Props = CompositeScreenProps<NativeStackScreenProps<HomeStackParamList, 'Home'>, BottomTabScreenProps<MainTabParamList>>;
 
@@ -111,14 +111,16 @@ export function HomeScreen({ navigation }: Props) {
   }, []);
   const goalTarget = countOrNull(sci?.goal?.goal_value);
 
+  const { feed, load: loadFeed } = useUpdatesFeed();
   const loadNetwork = useCallback(async () => {
+    loadFeed();
     const page = await coreApi.getMeetings().catch(() => null);
     if (page) setMeetings(page.items);
     coreApi
       .getSciSummary()
       .then(setSci)
       .catch(() => undefined);
-  }, []);
+  }, [loadFeed]);
 
   useFocusEffect(
     useCallback(() => {
@@ -239,7 +241,7 @@ export function HomeScreen({ navigation }: Props) {
     if (recentMembers.length === 3) break;
   }
 
-  const updates = useUpdates(meetings);
+  const updates = useUpdates(meetings, feed);
   // Home shows the newest few; the bell and See all open them all.
   const shown = updates.slice(0, HOME_UPDATES);
   const weekEnd = new Date(now);

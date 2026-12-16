@@ -2,6 +2,7 @@ import { CORE_API_URL } from '../config/env';
 import { ApiError, imageHeaders, INVALID_RESPONSE, makeApiClient, RequestOptions, withEtag } from './client';
 import { cached, cachedWithStatus } from './offlineCache';
 import type {
+  MemberUpdate,
   VenueDetail,
   VenueSummary,
   AcceptCommitResponse,
@@ -358,6 +359,7 @@ export const coreApi = {
   // Commits (Docs/Core Commit API (for mobile).md).
   sendCommit: (body: SendCommitRequest, options?: RequestOptions) =>
     client.post<SendCommitResponse>('/v1/connection-requests', body, options),
+  getUpdates: () => client.get<MemberUpdate[]>('/v1/me/updates'),
   getVenues: () => client.get<VenueSummary[]>('/v1/venues'),
   getVenue: (venueId: string) => client.get<VenueDetail>(`/v1/venues/${encodeURIComponent(venueId)}`),
   getCommitQuota: (eventId: string) =>

@@ -387,6 +387,20 @@ export type SendCommitResponse = {
 
 export type CommitQuota = { limit: number; used: number; remaining: number };
 
+// One item of the Updates feed (GET /v1/me/updates), built by Core from
+// existing data. A Commit's sender stays unnamed until it is accepted.
+export type MemberUpdate = {
+  update_id: string;
+  kind: 'COMMIT_RECEIVED' | 'CONNECTED' | 'EVENT_NOW' | 'EVENT_UPCOMING' | (string & {});
+  occurred_at: string;
+  title: string;
+  detail?: string;
+  member_id?: string;
+  event_id?: string;
+  request_id?: string;
+  conversation_id?: string;
+};
+
 // A venue as members see it (GET /v1/venues): members live there now and its events still to come.
 export type VenueSummary = {
   venue_id: string;

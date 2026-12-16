@@ -1,10 +1,12 @@
 import { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
 import { CompositeNavigationProp, useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import { Check, SlidersHorizontal, Ticket } from 'lucide-react-native';
-import { useMemo } from 'react';
+import { Check, Handshake, SlidersHorizontal, Ticket } from 'lucide-react-native';
+import { useCallback, useMemo, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import type { Meeting } from '../../api/types';
+import { ApiError } from '../../api/client';
+import { coreApi } from '../../api/core';
+import type { Meeting, MemberUpdate } from '../../api/types';
 import { Avatar } from '../../components/Avatar';
 import { GoLiveMark } from '../../components/GoLiveMark';
 import { Pressable } from '../../components/Pressable';
@@ -95,7 +97,24 @@ function kindColor(u: { kind: string }, label: string) {
   return '#1D9BF0';
 }
 
-export function useUpdates(meetings: Meeting[]): Update[] {
+// The server's Updates feed. null until it loads, and while the server has no
+// feed yet (404): the list is then built on the phone as before.
+export function useUpdatesFeed() {
+  const [feed, setFeed] = useState<MemberUpdate[] | null>(null);
+  const load = useCallback(async () => {
+    try {
+      setFeed(await coreApi.getUpdates());
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 404) setFeed(null);
+    }
+  }, []);
+  return { feed, load };
+}
+
+// The member's updates. Commits, new connections and events come from the
+// server feed when there is one; "Did you meet…?", nearby and tips stay on
+// the phone (their answers are kept there).
+export function useUpdates(meetings: Meeting[], feed: MemberUpdate[] | null = null): Update[] {
   const navigation = useNavigation<Nav>();
   const { colors } = useTheme();
   const { prefs, snoozeMeeting } = usePrefs();
@@ -169,6 +188,52 @@ export function useUpdates(meetings: Meeting[]): Update[] {
     if (key === 'savedFilter') navigation.navigate('GoLiveTab', { screen: 'Filters' });
   };
 
+  const fromFeed = (feed ?? [])
+    .filter(f => !(f.kind === 'CONNECTED' && f.member_id && asking.has(f.member_id)))
+    .map((f): Update | null => {
+      if (f.kind === 'COMMIT_RECEIVED') {
+        return {
+          key: f.update_id,
+          kind: 'network',
+          meta: ['Commit', ago(f.occurred_at, now)].filter(Boolean).join(' · '),
+          title: f.title,
+          body: f.detail ?? '',
+          icon: <Handshake size={15} color={colors.accent} />,
+          onPress: () => navigation.navigate('ChatTab', { screen: 'ChatHome', params: { tab: 'commits' }, initial: false }),
+        };
+      }
+      if (f.kind === 'CONNECTED' && f.member_id) {
+        const memberId = f.member_id;
+        return {
+          key: f.update_id,
+          kind: 'network',
+          meta: ['Network', ago(f.occurred_at, now)].filter(Boolean).join(' · '),
+          title: f.title,
+          body: f.detail ?? '',
+          icon: <Avatar memberId={memberId} initials={initialsOf(f.title)} size="sm" />,
+          onPress: () => navigation.navigate('MemberProfile', { memberId, name: f.title, headline: f.detail }),
+        };
+      }
+      if ((f.kind === 'EVENT_NOW' || f.kind === 'EVENT_UPCOMING') && f.event_id) {
+        const eventId = f.event_id;
+        return {
+          key: f.update_id,
+          kind: 'event',
+          meta: ['Event', f.kind === 'EVENT_NOW' ? 'Happening now' : eventDay(f.occurred_at, now)].filter(Boolean).join(' · '),
+          title: f.title,
+          body: f.detail ?? '',
+          icon: <Ticket size={15} color={colors.accent} />,
+          onPress: () => navigation.navigate('EventsTab', { screen: 'EventDetail', params: { eventId }, initial: false }),
+        };
+      }
+      return null;
+    })
+    .filter((u): u is Update => u !== null);
+
+  if (feed) {
+    return [...confirm, ...nearby, ...fromFeed, ...tips()];
+  }
+
   return [
     ...confirm,
     ...nearby,
@@ -198,7 +263,11 @@ export function useUpdates(meetings: Meeting[]): Update[] {
           onPress: () => navigation.navigate('EventsTab', { screen: 'EventDetail', params: { eventId: e.event_id }, initial: false }),
         };
       }),
-    ...TIPS.filter(t => !prefs.tipsDone[t.key]).map(
+    ...tips(),
+  ];
+
+  function tips() {
+    return TIPS.filter(t => !prefs.tipsDone[t.key]).map(
       (t): Update => ({
         key: `tip-${t.key}`,
         kind: 'tip',
@@ -208,8 +277,8 @@ export function useUpdates(meetings: Meeting[]): Update[] {
         icon: tipIcon(t.key),
         onPress: t.key === 'confirmedMeeting' ? undefined : () => openTip(t.key),
       }),
-    ),
-  ];
+    );
+  }
 }
 
 // One update as a flat X-style row: a small icon, the kind and time on one
