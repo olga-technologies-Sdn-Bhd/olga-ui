@@ -195,6 +195,9 @@ export type EventSummary = {
   venue_id?: string;
   attendee_count?: number;
   live_count?: number;
+  // Only for events with a seat limit.
+  capacity?: number;
+  remaining_seats?: number;
   // Only sent when X-Member-Id is present: true for a REGISTERED or
   // CHECKED_IN registration (the same rule that allows Go Live).
   is_registered?: boolean;

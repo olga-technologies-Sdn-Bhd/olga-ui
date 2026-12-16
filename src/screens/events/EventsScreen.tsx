@@ -15,6 +15,7 @@ import { hiddenRefreshIndicatorProps, OlgaRefreshIndicator } from '../../compone
 import { usePullToRefresh, useTabContentBottom, useTopInset } from '../../components/Screen';
 import { isRegistered, useEvents } from '../../context/EventsContext';
 import { checkInWindow } from '../../events/checkInCode';
+import { fewSeatsLabel, isFull } from '../../events/seats';
 import { EventsStackParamList, MainTabParamList } from '../../navigation/types';
 import { radius, ThemeColors } from '../../theme/colors';
 import { useTheme } from '../../theme/ThemeContext';
@@ -73,6 +74,8 @@ export function EventsScreen({ navigation, route }: Props) {
       setRegisterError(
         e instanceof ApiError && e.code === 'EVENT_NOT_FOUND'
           ? 'This event is no longer available.'
+          : e instanceof ApiError && e.code === 'EVENT_CAPACITY_EXCEEDED'
+          ? 'This event just filled up.'
           : e instanceof ApiError && e.status > 0
             ? "Couldn't register for this event. Try again."
             : "Couldn't connect. Try again."
@@ -112,6 +115,7 @@ export function EventsScreen({ navigation, route }: Props) {
     const isPast = new Date(event.ends_at).getTime() <= now;
     const start = new Date(event.starts_at);
     const live = isEventLive(event, now) && typeof event.live_count === 'number' && event.live_count > 0;
+    const fewSeats = isPast ? null : fewSeatsLabel(event);
     const count = typeof event.attendee_count === 'number' ? event.attendee_count : null;
     const fit = live
       ? `● ${event.live_count} live now`
@@ -131,11 +135,16 @@ export function EventsScreen({ navigation, route }: Props) {
           <Text style={styles.h3}>{event.name}</Text>
           <Text style={styles.where}>{[WEEKDAYS[start.getDay()].slice(0, 3), event.venue].filter(Boolean).join(' · ')}</Text>
           {!!fit && <Text style={[styles.fit, isPast && styles.fitPast]}>{fit}</Text>}
+          {!!fewSeats && <Text style={styles.fewSeats}>{fewSeats}</Text>}
         </View>
         {mine && !isPast ? (
           <View style={styles.tag}>
             <Check size={11} color={colors.positive} strokeWidth={3} />
             <Text style={styles.tagGoing}>Going</Text>
+          </View>
+        ) : !isPast && isFull(event) ? (
+          <View style={styles.tagFull}>
+            <Text style={styles.tagFullText}>Full</Text>
           </View>
         ) : !isPast ? (
           <Pressable track="register"
@@ -410,6 +419,9 @@ const makeStyles = (colors: ThemeColors) =>
     tagButton: { height: 28, paddingHorizontal: 12, borderRadius: 14, backgroundColor: colors.ink, alignItems: 'center', justifyContent: 'center' },
     tagButtonText: { fontFamily: fonts.bodyBold, fontSize: 12, fontWeight: semibold, color: colors.onInk },
     tagPast: { fontSize: 11.5, color: colors.muted },
+    tagFull: { height: 28, paddingHorizontal: 12, borderRadius: 14, backgroundColor: colors.surface2, alignItems: 'center', justifyContent: 'center' },
+    tagFullText: { fontFamily: fonts.bodyBold, fontSize: 12, fontWeight: semibold, color: colors.muted },
+    fewSeats: { fontFamily: fonts.bodyBold, fontSize: 12, lineHeight: 17, fontWeight: semibold, color: colors.danger, marginTop: 2 },
     olgo: { flexDirection: 'row', alignItems: 'center', gap: 4, height: 34, paddingHorizontal: 13, borderRadius: 10, backgroundColor: colors.accent },
     olgoText: { fontFamily: fonts.bodyBold, fontSize: 13.5, fontWeight: semibold, color: colors.onBrand },
     location: { flexDirection: 'row', gap: 4, maxWidth: 160 },

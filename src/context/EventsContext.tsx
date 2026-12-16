@@ -149,6 +149,11 @@ export function EventsProvider({ children }: { children: React.ReactNode }) {
         if (keys.get(eventId) !== key) throw e;
         if (!isTransient(e) && e instanceof ApiError && e.status < 500 && e.code !== INVALID_RESPONSE) keys.delete(eventId);
         if (e instanceof ApiError && e.code === 'EVENT_NOT_FOUND') markGone(eventId);
+        if (e instanceof ApiError && e.code === 'EVENT_CAPACITY_EXCEEDED') {
+          // The last seat went while they were looking at it.
+          setEvents((prev) => prev?.map((ev) => (ev.event_id === eventId ? { ...ev, remaining_seats: 0 } : ev)) ?? prev);
+          refresh();
+        }
         throw e;
       }
       setEvents((prev) => prev?.map((ev) => (ev.event_id === eventId ? { ...ev, is_registered: true } : ev)) ?? prev);

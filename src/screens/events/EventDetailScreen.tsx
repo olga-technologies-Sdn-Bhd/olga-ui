@@ -12,6 +12,7 @@ import { PlacePicture } from '../../components/PlacePicture';
 import { Screen, useTabContentBottom, useTopInset } from '../../components/Screen';
 import { Silhouette } from '../../components/Silhouette';
 import { isRegistered, useEvents } from '../../context/EventsContext';
+import { fewSeatsLabel, isFull } from '../../events/seats';
 import { CHECK_IN_OPENS_BEFORE_MS, checkInWindow } from '../../events/checkInCode';
 import { useLive } from '../../context/LiveContext';
 import { usePrefs } from '../../context/PrefsContext';
@@ -144,6 +145,8 @@ export function EventDetailScreen({ route, navigation }: Props) {
     } catch (e) {
       if (e instanceof ApiError && e.code === 'EVENT_NOT_FOUND') {
         setError('This event is no longer available.');
+      } else if (e instanceof ApiError && e.code === 'EVENT_CAPACITY_EXCEEDED') {
+        setError('This event just filled up.');
       } else {
         setError("We couldn’t confirm your registration. Try again.");
       }
@@ -174,11 +177,13 @@ export function EventDetailScreen({ route, navigation }: Props) {
   const prioritizeScan = scanAvailable && (awaitingCheckIn || !liveAvailable);
 
   const ended = new Date(event.ends_at).getTime() <= Date.now();
+  const full = !ended && isFull(event);
+  const fewSeats = fewSeatsLabel(event);
   const going = typeof event.attendee_count === 'number' ? event.attendee_count : null;
   const fits = open && matchCount !== null && matchCount > 0 ? matchCount : null;
   // The pinned bar: what to do next, or (registered, nothing to do yet) a quiet confirmation.
   const actions = [
-    !registered && !ended && { key: 'register', label: 'Register', primary: true, loading: registering, onPress: handleRegister },
+    !registered && !ended && !full && { key: 'register', label: fewSeats ? `Register · ${fewSeats}` : 'Register', primary: true, loading: registering, onPress: handleRegister },
     prioritizeScan && { key: 'scan_qr_code', label: 'Scan QR code', primary: true, onPress: () => navigation.navigate('CheckInScan', { eventId }) },
     liveAvailable && { key: 'go_live', label: 'Go Live', primary: !prioritizeScan, onPress: handleGoLive },
     scanAvailable && !prioritizeScan && { key: 'scan_qr_code_2', label: 'Scan QR code', primary: false, onPress: () => navigation.navigate('CheckInScan', { eventId }) },
@@ -313,10 +318,10 @@ export function EventDetailScreen({ route, navigation }: Props) {
             </Pressable>
           ))}
         </View>
-      ) : registered || ended ? (
+      ) : registered || ended || full ? (
         <View style={[styles.bar, { paddingBottom: paddingBottom - 8 }]}>
-          <View style={[styles.reserved, ended && styles.endedBar]}>
-            <Text style={[styles.reservedText, ended && styles.endedText]}>{ended ? (registered ? 'You attended' : 'This event has ended') : checkedIn ? 'Checked in' : 'Registered'} · {shortDate(event.starts_at)}</Text>
+          <View style={[styles.reserved, (ended || full) && styles.endedBar]}>
+            <Text style={[styles.reservedText, (ended || full) && styles.endedText]}>{full ? 'Event is full' : ended ? (registered ? 'You attended' : 'This event has ended') : checkedIn ? 'Checked in' : 'Registered'} · {shortDate(event.starts_at)}</Text>
           </View>
         </View>
       ) : null}

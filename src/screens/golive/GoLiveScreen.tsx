@@ -21,6 +21,7 @@ import { GoLiveRadar, RadarPerson, RadarPhase, useCountUp } from '../../componen
 import { Screen } from '../../components/Screen';
 import { useNearby } from '../../context/NearbyContext';
 import { isRegistered, useEvents } from '../../context/EventsContext';
+import { fewSeatsLabel, isFull } from '../../events/seats';
 import { ConsentPurpose, GoLiveBlocker, useLive } from '../../context/LiveContext';
 import { GoLiveStackParamList } from '../../navigation/types';
 import { ThemeColors } from '../../theme/colors';
@@ -686,10 +687,15 @@ export function GoLiveScreen({ navigation }: Props) {
                 <View style={styles.flex}>
                   <Text style={styles.h3}>{e.name}</Text>
                   {typeof e.attendee_count === 'number' && e.attendee_count > 0 && <Text style={styles.venueFit}>{e.attendee_count} going</Text>}
+                  {!!fewSeatsLabel(e) && <Text style={styles.fewSeats}>{fewSeatsLabel(e)}</Text>}
                 </View>
                 {mine ? (
                   <View style={styles.reserved}>
                     <Text style={styles.reservedText}>Reserved</Text>
+                  </View>
+                ) : isFull(e) ? (
+                  <View style={styles.full}>
+                    <Text style={styles.fullText}>Full</Text>
                   </View>
                 ) : (
                   <Pressable track="venue_event_reserve"
@@ -756,6 +762,9 @@ const makeStyles = (colors: ThemeColors) =>
     reserved: { paddingHorizontal: 10, paddingVertical: 5, borderRadius: 8, backgroundColor: colors.positiveSoft },
     reservedText: { fontFamily: fonts.bodyBold, fontSize: 12, fontWeight: semibold, color: colors.positive },
     reserve: { height: 30, paddingHorizontal: 13, borderRadius: 15, backgroundColor: colors.ink, alignItems: 'center', justifyContent: 'center' },
+    full: { height: 30, paddingHorizontal: 13, borderRadius: 15, backgroundColor: colors.surface2, alignItems: 'center', justifyContent: 'center' },
+    fullText: { fontFamily: fonts.bodyBold, fontSize: 12.5, fontWeight: semibold, color: colors.muted },
+    fewSeats: { fontFamily: fonts.bodyBold, fontSize: 12, fontWeight: semibold, color: colors.danger, marginTop: 2 },
     reserveText: { fontFamily: fonts.bodyBold, fontSize: 12.5, fontWeight: semibold, color: colors.onInk },
     summaryTitle: { fontFamily: fonts.headingBold, fontSize: 22, fontWeight: semibold, color: colors.text, letterSpacing: -0.3 },
     eventName: {
