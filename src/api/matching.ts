@@ -122,6 +122,14 @@ export async function loadGeneralIntents(): Promise<{ want?: string; until: Date
   return { want: want?.original_text, until: until - Date.now() > STOP_AFTER_MS * 2 ? new Date(until) : null };
 }
 
+// Saves who the member wants to meet (from the sign-up chat) as their
+// general WANT without sharing it: it expires within the stop window, so it
+// isn't matched until they Go Live, and loadGeneralIntents still returns it.
+export async function saveIntentText(text: string) {
+  const expires_at = new Date(Date.now() + STOP_AFTER_MS).toISOString();
+  await saveIntent({ intent_id: intentIdFor(GENERAL_CONTEXT, 'WANT'), context_id: GENERAL_CONTEXT, intent_type: 'WANT', text, expires_at });
+}
+
 // Stop sharing: the same intents, expiring in a minute (there's no delete).
 export async function stopGeneralSharing() {
   const expires_at = new Date(Date.now() + STOP_AFTER_MS).toISOString();

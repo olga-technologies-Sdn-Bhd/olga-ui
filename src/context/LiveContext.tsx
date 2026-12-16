@@ -459,6 +459,12 @@ export function LiveProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
+  // The saved intent (e.g. from the sign-up chat) comes from the server, so
+  // it's there on any phone and after a restart.
+  useEffect(() => {
+    if (memberId) refreshGeneral();
+  }, [memberId, refreshGeneral]);
+
   const value = useMemo(
     () => ({
       activeEvent,

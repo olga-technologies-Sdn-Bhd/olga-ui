@@ -387,6 +387,20 @@ export type SendCommitResponse = {
 
 export type CommitQuota = { limit: number; used: number; remaining: number };
 
+// A venue as members see it (GET /v1/venues): members live there now and its events still to come.
+export type VenueSummary = {
+  venue_id: string;
+  name: string;
+  city?: string;
+  region?: string;
+  country_code: string;
+  members_here_now: number;
+  upcoming_event_count: number;
+  next_event?: EventSummary;
+};
+// GET /v1/venues/{venue_id}: its events that haven't ended, happening now first.
+export type VenueDetail = Omit<VenueSummary, 'upcoming_event_count' | 'next_event'> & { events: EventSummary[] };
+
 export type MeetingSpot = { spot_id: string; label: string };
 
 // "THEIR_CHOICE" or a spot label.

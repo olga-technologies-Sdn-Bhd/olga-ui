@@ -1,19 +1,18 @@
 import { BottomTabScreenProps } from '@react-navigation/bottom-tabs';
 import { CompositeScreenProps, useFocusEffect } from '@react-navigation/native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { Check, ChevronDown } from 'lucide-react-native';
-import { useCallback, useMemo, useState } from 'react';
+import { CalendarPlus, Check, ChevronDown, Plus } from 'lucide-react-native';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Modal, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { SlidingUnderline } from '../../components/SlidingUnderline';
+import { PlacesView } from '../places/PlacesView';
 import { Pressable } from '../../components/Pressable';
 import { ApiError } from '../../api/client';
 import { CoreEvent } from '../../api/core';
-import { Avatar } from '../../components/Avatar';
+import { showDialog } from '../../components/DialogHost';
 import { Button } from '../../components/Button';
 import { DateBlock } from '../../components/DateBlock';
 import { hiddenRefreshIndicatorProps, OlgaRefreshIndicator } from '../../components/OlgaRefreshIndicator';
 import { usePullToRefresh, useTabContentBottom, useTopInset } from '../../components/Screen';
-import { useAuth } from '../../context/AuthContext';
 import { isRegistered, useEvents } from '../../context/EventsContext';
 import { checkInWindow } from '../../events/checkInCode';
 import { EventsStackParamList, MainTabParamList } from '../../navigation/types';
@@ -29,7 +28,8 @@ type Props = CompositeScreenProps<
 
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
-type Tab = 'upcoming' | 'past';
+type Tab = 'upcoming' | 'hosting' | 'past';
+type Section = 'events' | 'places';
 
 export function isEventLive(event: CoreEvent, now = Date.now()) {
   return new Date(event.starts_at).getTime() <= now && now < new Date(event.ends_at).getTime();
@@ -37,21 +37,25 @@ export function isEventLive(event: CoreEvent, now = Date.now()) {
 
 // Show the member's current or next reservation first, followed by the
 // registered and open event lists.
-export function EventsScreen({ navigation }: Props) {
+export function EventsScreen({ navigation, route }: Props) {
   const { colors } = useTheme();
   const paddingBottom = useTabContentBottom();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const topInset = useTopInset();
-  const { name } = useAuth();
   const { events, error, refresh, refreshIfStale, register } = useEvents();
   const { refreshing, handleRefresh } = usePullToRefresh(refresh);
   const [tab, setTab] = useState<Tab>('upcoming');
+  const [section, setSection] = useState<Section>('events');
+  // Home → "Ol-ga places near you" → See all opens on Places.
+  const askedSection = route.params?.section;
+  useEffect(() => {
+    if (askedSection) setSection(askedSection);
+  }, [askedSection]);
   // null = all locations.
   const [location, setLocation] = useState<string | null>(null);
   const [choosingLocation, setChoosingLocation] = useState(false);
   const [registering, setRegistering] = useState<string | null>(null);
   const [registerError, setRegisterError] = useState<string | null>(null);
-  const initial = (name?.trim()[0] ?? '?').toUpperCase();
 
   // Refetch whenever the screen comes into focus (e.g. back from a register).
   useFocusEffect(
@@ -108,46 +112,45 @@ export function EventsScreen({ navigation }: Props) {
     const isPast = new Date(event.ends_at).getTime() <= now;
     const start = new Date(event.starts_at);
     const live = isEventLive(event, now) && typeof event.live_count === 'number' && event.live_count > 0;
-    const attending =
-      typeof event.attendee_count === 'number'
-        ? `${event.attendee_count.toLocaleString('en-US')} ${event.attendee_count === 1 ? 'member' : 'members'} ${isPast ? 'attended' : 'attending'}`
+    const count = typeof event.attendee_count === 'number' ? event.attendee_count : null;
+    const fit = live
+      ? `● ${event.live_count} live now`
+      : count
+        ? `${count.toLocaleString('en-US')} ${count === 1 ? 'member' : 'members'} ${isPast ? 'attended' : 'going'}`
         : null;
     return (
       <Pressable track="event_open"
         key={event.event_id}
-        style={styles.row}
+        style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
         onPress={() => navigation.navigate('EventDetail', { eventId: event.event_id })}
         accessibilityRole="button"
         accessibilityLabel={event.name}
       >
-        <DateBlock iso={event.starts_at} />
+        <DateBlock iso={event.starts_at} size="sm" ink={!isPast} outlined={isPast} />
         <View style={styles.flex}>
-          <Text style={styles.h3}>
-            {event.name}
-          </Text>
-          <Text style={styles.where}>{[WEEKDAYS[start.getDay()], event.venue].filter(Boolean).join(' · ')}</Text>
-          <Text style={styles.stat}>
-            {mine && !isPast && (
-              <Text style={styles.registered}>
-                <Check size={13} color={colors.positive} strokeWidth={3} /> Registered
-              </Text>
-            )}
-            {mine && !isPast && (live || attending) ? ' · ' : ''}
-            {live && <Text style={styles.live}>● {event.live_count} live</Text>}
-            {live && attending ? ' · ' : ''}
-            {attending}
-          </Text>
-          {!mine && !isPast && (
-            <Button track="register"
-              label="Register"
-              variant="ghost"
-              small
-              style={styles.register}
-              loading={registering === event.event_id}
-              onPress={() => handleRegister(event.event_id)}
-            />
-          )}
+          <Text style={styles.h3}>{event.name}</Text>
+          <Text style={styles.where}>{[WEEKDAYS[start.getDay()].slice(0, 3), event.venue].filter(Boolean).join(' · ')}</Text>
+          {!!fit && <Text style={[styles.fit, isPast && styles.fitPast]}>{fit}</Text>}
         </View>
+        {mine && !isPast ? (
+          <View style={styles.tag}>
+            <Check size={11} color={colors.positive} strokeWidth={3} />
+            <Text style={styles.tagGoing}>Going</Text>
+          </View>
+        ) : !isPast ? (
+          <Pressable track="register"
+            onPress={() => handleRegister(event.event_id)}
+            disabled={registering === event.event_id}
+            hitSlop={6}
+            accessibilityRole="button"
+            accessibilityLabel={`Register for ${event.name}`}
+            style={({ pressed }) => [styles.tagButton, pressed && styles.rowPressed]}
+          >
+            <Text style={styles.tagButtonText}>{registering === event.event_id ? '…' : 'Register'}</Text>
+          </Pressable>
+        ) : mine ? (
+          <Text style={styles.tagPast}>Attended</Text>
+        ) : null}
       </Pressable>
     );
   }
@@ -157,47 +160,74 @@ export function EventsScreen({ navigation }: Props) {
       <View style={[styles.top, { paddingTop: 12 + topInset }]}>
         <View style={styles.header}>
           <Text style={styles.title}>Events</Text>
-          <Pressable track="events_location"
-            style={styles.locationButton}
-            onPress={() => setChoosingLocation(true)}
+          <Pressable track="olgo_host"
+            onPress={() => showDialog('Hosting opens soon', 'Hosting your own Ol-ga event (Ol-go), with guests invited from your network, is coming in a later update.', undefined, { icon: CalendarPlus })}
             accessibilityRole="button"
-            accessibilityLabel={`Location: ${activeLocation ?? 'All locations'}`}
+            accessibilityLabel="Host an event with Ol-go"
+            style={({ pressed }) => [styles.olgo, pressed && styles.rowPressed]}
           >
-            <Text style={styles.locationText} numberOfLines={1}>
-              {activeLocation ?? 'All locations'}
-            </Text>
-            <ChevronDown size={16} color={colors.text} />
-          </Pressable>
-          <Pressable track="your_account"
-            onPress={() => navigation.navigate('HomeTab', { screen: 'Profile' })}
-            hitSlop={8}
-            accessibilityRole="button"
-            accessibilityLabel="Your account"
-          >
-            <Avatar own initials={initial} size="sm" dark />
+            <Plus size={15} color={colors.onBrand} strokeWidth={2.6} />
+            <Text style={styles.olgoText}>Ol-go</Text>
           </Pressable>
         </View>
 
-        <View style={styles.tabs}>
-          {(['upcoming', 'past'] as const).map((key) => {
-            const active = tab === key;
+        {/* Events | Places, as one segmented control. */}
+        <View style={styles.segment} accessibilityRole="tablist">
+          {(['events', 'places'] as const).map((key) => {
+            const on = section === key;
             return (
-              <Pressable track="events_tab"
+              <Pressable track="events_section"
                 key={key}
-                style={styles.tab}
-                onPress={() => setTab(key)}
+                onPress={() => setSection(key)}
                 accessibilityRole="tab"
-                accessibilityState={{ selected: active }}
+                accessibilityState={{ selected: on }}
+                style={[styles.segmentItem, on && styles.segmentOn]}
               >
-                <Text style={[styles.tabText, active && styles.tabTextActive]}>{key === 'upcoming' ? 'For you' : 'Past'}</Text>
+                <Text style={[styles.segmentText, on && styles.segmentTextOn]}>{key === 'events' ? 'Events' : 'Places'}</Text>
               </Pressable>
             );
           })}
-          <SlidingUnderline count={2} index={tab === 'upcoming' ? 0 : 1} lineWidth={56} color={colors.selected} />
         </View>
+
+        {section === 'events' && (
+          <View style={styles.filters}>
+            {([['upcoming', 'For you'], ['hosting', 'Hosting'], ['past', 'Past']] as const).map(([key, label]) => {
+              const on = tab === key;
+              return (
+                <Pressable track="events_tab"
+                  key={key}
+                  onPress={() => setTab(key)}
+                  accessibilityRole="tab"
+                  accessibilityState={{ selected: on }}
+                  style={({ pressed }) => [styles.filter, on && styles.filterOn, pressed && styles.pressedChip]}
+                >
+                  <Text style={[styles.filterText, on && styles.filterTextOn]}>{label}</Text>
+                </Pressable>
+              );
+            })}
+            {locations.length > 1 && (
+              <Pressable track="events_location"
+                style={({ pressed }) => [styles.filter, styles.location, activeLocation && styles.filterOn, pressed && styles.pressedChip]}
+                onPress={() => setChoosingLocation(true)}
+                accessibilityRole="button"
+                accessibilityLabel={`Location: ${activeLocation ?? 'All locations'}`}
+              >
+                <Text style={[styles.filterText, activeLocation && styles.filterTextOn]} numberOfLines={1}>
+                  {activeLocation ?? 'Anywhere'}
+                </Text>
+                <ChevronDown size={13} color={activeLocation ? colors.onInk : colors.text} />
+              </Pressable>
+            )}
+          </View>
+        )}
       </View>
 
-      <View style={styles.flex}>
+      {section === 'places' && (
+        <View style={styles.flex}>
+          <PlacesView paddingBottom={paddingBottom} onOpen={(p) => navigation.navigate('PlaceDetail', { placeId: p.place_id })} />
+        </View>
+      )}
+      <View style={[styles.flex, section === 'places' && styles.hidden]}>
         <ScrollView
           contentContainerStyle={{ paddingBottom }}
           refreshControl={<RefreshControl {...hiddenRefreshIndicatorProps} refreshing={refreshing} onRefresh={handleRefresh} />}
@@ -215,20 +245,29 @@ export function EventsScreen({ navigation }: Props) {
             <>
               {featured && (
                 <View style={styles.featureSection}>
-                  <Text style={styles.featureLabel}>{featuredLabel}</Text>
-                  <View style={styles.featureCard}>
-                    <Pressable track="featured_event_open" accessibilityRole="button" onPress={() => navigation.navigate('EventDetail', { eventId: featured.event_id })}>
-                      <Text style={styles.featureTitle}>{featured.name}</Text>
-                      <Text style={styles.featureMeta}>
-                        {[featured.venue, new Date(featured.starts_at).toLocaleString(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' }), featured.registration_status === 'CHECKED_IN' ? 'Checked in' : 'Seat reserved'].filter(Boolean).join(' · ')}
-                      </Text>
-                      {typeof featured.attendee_count === 'number' && (
-                        <Text style={styles.featureMeta}>{featured.attendee_count.toLocaleString()} attending</Text>
-                      )}
-                      {isEventLive(featured, now) && typeof featured.live_count === 'number' && featured.live_count > 0 && (
-                        <Text style={styles.featureLive}>● {featured.live_count.toLocaleString()} live</Text>
-                      )}
-                    </Pressable>
+                  <Text style={styles.label}>{featuredLabel}</Text>
+                  <Pressable track="featured_event_open"
+                    accessibilityRole="button"
+                    onPress={() => navigation.navigate('EventDetail', { eventId: featured.event_id })}
+                    style={({ pressed }) => [styles.featureCard, pressed && styles.featurePressed]}
+                  >
+                    <View style={styles.featureTop}>
+                      <View style={styles.flex}>
+                        <Text style={styles.featureTitle}>{featured.name}</Text>
+                        <Text style={styles.featureMeta}>
+                          {[featured.venue, new Date(featured.starts_at).toLocaleString(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' })].filter(Boolean).join(' · ')}
+                        </Text>
+                        <Text style={styles.featureMeta}>
+                          {[
+                            featured.registration_status === 'CHECKED_IN' ? 'Checked in' : 'Seat reserved',
+                            typeof featured.attendee_count === 'number' ? `${featured.attendee_count.toLocaleString()} going` : null,
+                          ].filter(Boolean).join(' · ')}
+                          {isEventLive(featured, now) && typeof featured.live_count === 'number' && featured.live_count > 0 && (
+                            <Text style={styles.featureLive}>{`  ● ${featured.live_count.toLocaleString()} live`}</Text>
+                          )}
+                        </Text>
+                      </View>
+                    </View>
                     <Pressable track="featured_event_action"
                       accessibilityRole="button"
                       style={({ pressed }) => [styles.featureButton, pressed && styles.featurePressed]}
@@ -238,22 +277,26 @@ export function EventsScreen({ navigation }: Props) {
                     >
                       <Text style={styles.featureButtonText}>{canScanFeatured ? 'Check in at the door' : 'View event'}</Text>
                     </Pressable>
-                  </View>
+                  </Pressable>
                 </View>
               )}
-              {otherRegistered.length > 0 && (
-                <>
-                  <Text style={styles.section}>Registered</Text>
-                  {otherRegistered.map(renderEvent)}
-                </>
-              )}
-              <Text style={styles.section}>Open for registration</Text>
-              {open.length > 0 ? open.map(renderEvent) : !error && <Text style={styles.note}>No events are open for registration.</Text>}
+              {(otherRegistered.length > 0 || open.length > 0) && <Text style={styles.label}>{otherRegistered.length ? 'COMING UP' : 'OPEN FOR REGISTRATION'}</Text>}
+              {otherRegistered.map(renderEvent)}
+              {open.map(renderEvent)}
+              {!featured && otherRegistered.length === 0 && open.length === 0 && !error && <Text style={styles.note}>No upcoming events yet. New ones will appear here.</Text>}
             </>
+          )}
+
+          {events !== null && tab === 'hosting' && (
+            <View style={styles.hosting}>
+              <Text style={styles.hostingTitle}>Events you host appear here</Text>
+              <Text style={styles.note}>Hosting your own Ol-ga event, with guests invited from your network, is coming in a later update.</Text>
+            </View>
           )}
 
           {events !== null && tab === 'past' && (
             <>
+              {past.length > 0 && <Text style={styles.label}>PAST EVENTS</Text>}
               {past.map(renderEvent)}
               {past.length === 0 && !error && <Text style={styles.note}>No past events to show.</Text>}
             </>
@@ -317,40 +360,59 @@ const makeStyles = (colors: ThemeColors) =>
       borderColor: colors.outline,
     },
     locationText: { flexShrink: 1, fontFamily: fonts.bodyBold, fontSize: 13, fontWeight: semibold, color: colors.text },
-    tabs: { flexDirection: 'row', marginTop: 6, borderBottomWidth: 1, borderBottomColor: colors.line },
+    hidden: { display: 'none' },
+    segment: { flexDirection: 'row', marginHorizontal: 20, marginTop: 12, padding: 3, borderRadius: 12, backgroundColor: colors.accentFill },
+    segmentItem: { flex: 1, height: 34, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
+    segmentOn: { backgroundColor: colors.bg, shadowColor: '#000', shadowOpacity: 0.08, shadowRadius: 4, shadowOffset: { width: 0, height: 1 }, elevation: 1 },
+    segmentText: { fontSize: 13.5, color: colors.muted },
+    segmentTextOn: { fontFamily: fonts.bodyBold, fontWeight: semibold, color: colors.text },
+    filters: { flexDirection: 'row', gap: 6, paddingHorizontal: 20, paddingTop: 10 },
+    filter: { height: 30, paddingHorizontal: 13, borderRadius: 15, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.outline, alignItems: 'center', justifyContent: 'center' },
+    filterOn: { backgroundColor: colors.ink, borderColor: colors.ink },
+    filterText: { fontSize: 13, color: colors.text },
+    filterTextOn: { fontFamily: fonts.bodyBold, fontWeight: semibold, color: colors.onInk },
+    pressedChip: { opacity: 0.7 },
+    hosting: { paddingHorizontal: 20, paddingTop: 12, gap: 2 },
+    hostingTitle: { fontFamily: fonts.bodyBold, fontSize: 14, fontWeight: semibold, color: colors.text },
     tab: { flex: 1, alignItems: 'center', justifyContent: 'flex-end', minHeight: touchTarget + 9 },
     tabText: { fontSize: 15, color: colors.muted, paddingBottom: 12 },
     tabTextActive: { fontFamily: fonts.bodyBold, fontWeight: semibold, color: colors.text },
-    featureSection: { marginHorizontal: 20, marginTop: 8, gap: 8 },
-    featureLabel: { color: colors.accent, fontSize: 11.5, fontWeight: semibold, letterSpacing: 0.5 },
-    featureCard: { backgroundColor: colors.ink, borderRadius: radius.lg, padding: 18, gap: 14 },
-    featureTitle: { color: colors.onInk, fontSize: 20, fontWeight: semibold },
-    featureMeta: { color: colors.onInk, opacity: 0.8, fontSize: 13, marginTop: 6 },
-    featureLive: { color: colors.onInk, fontSize: 13, fontWeight: semibold, marginTop: 6 },
+    featureSection: { marginTop: 4 },
+    label: { fontFamily: fonts.bodyBold, fontSize: 11, letterSpacing: 0.8, fontWeight: semibold, color: colors.muted, paddingHorizontal: 20, marginTop: 14, marginBottom: 6 },
+    featureCard: { marginHorizontal: 20, backgroundColor: colors.ink, borderRadius: 16, padding: 14, gap: 12 },
+    featureTop: { flexDirection: 'row', gap: 12 },
+    featureTitle: { fontFamily: fonts.bodyBold, color: colors.onInk, fontSize: 16.5, lineHeight: 21, fontWeight: semibold },
+    featureMeta: { color: colors.onInk, opacity: 0.8, fontSize: 12.5, lineHeight: 17, marginTop: 3 },
+    featureLive: { color: colors.liveFill, opacity: 1, fontFamily: fonts.bodyBold, fontWeight: semibold },
     // White on the dark card in every theme and colour, so it always reads as the action.
-    featureButton: { backgroundColor: colors.white, alignItems: 'center', justifyContent: 'center', minHeight: 52, borderRadius: radius.md, paddingHorizontal: 12 },
-    featureButtonText: { color: '#0F1419', fontSize: 15, fontWeight: semibold, textAlign: 'center' },
+    featureButton: { backgroundColor: colors.white, alignItems: 'center', justifyContent: 'center', height: 40, borderRadius: 20, paddingHorizontal: 12 },
+    featureButtonText: { fontFamily: fonts.bodyBold, color: '#0F1419', fontSize: 14, fontWeight: semibold, textAlign: 'center' },
     featurePressed: { opacity: 0.85 },
-    section: { fontFamily: fonts.bodyBold, fontSize: typeSize.section, fontWeight: semibold, color: colors.text, paddingHorizontal: 20, marginTop: 16 },
     row: {
       flexDirection: 'row',
       alignItems: 'center',
       gap: 12,
       marginHorizontal: 20,
-      marginTop: 8,
-      paddingHorizontal: 12,
-      paddingVertical: 12,
-      borderWidth: 1,
-      borderColor: colors.line,
-      borderRadius: radius.lg,
+      marginBottom: 8,
+      padding: 12,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: colors.outline,
+      borderRadius: 14,
+      backgroundColor: colors.bg,
     },
-    register: { alignSelf: 'flex-start', marginTop: 8 },
-    h3: { fontFamily: fonts.bodyBold, fontSize: 15, lineHeight: 20, fontWeight: semibold, color: colors.text },
-    where: { fontSize: typeSize.supporting, lineHeight: 21, color: colors.muted, marginTop: 2 },
-    stat: { fontSize: typeSize.supporting, lineHeight: 21, color: colors.muted, marginTop: 2 },
-    // Green text token, never the green fill colour.
-    registered: { fontFamily: fonts.bodyBold, fontWeight: semibold, color: colors.positive },
-    live: { fontFamily: fonts.bodyBold, fontWeight: semibold, color: colors.positive },
+    rowPressed: { opacity: 0.7 },
+    h3: { fontFamily: fonts.bodyBold, fontSize: 14, lineHeight: 19, fontWeight: semibold, color: colors.text },
+    where: { fontSize: 12.5, lineHeight: 17, color: colors.muted, marginTop: 1 },
+    fit: { fontFamily: fonts.bodyBold, fontSize: 12.5, lineHeight: 17, fontWeight: semibold, color: colors.positive, marginTop: 2 },
+    fitPast: { color: colors.muted, fontFamily: undefined, fontWeight: undefined },
+    tag: { flexDirection: 'row', alignItems: 'center', gap: 3, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 8, backgroundColor: colors.positiveSoft },
+    tagGoing: { fontFamily: fonts.bodyBold, fontSize: 11.5, fontWeight: semibold, color: colors.positive },
+    tagButton: { height: 28, paddingHorizontal: 12, borderRadius: 14, backgroundColor: colors.ink, alignItems: 'center', justifyContent: 'center' },
+    tagButtonText: { fontFamily: fonts.bodyBold, fontSize: 12, fontWeight: semibold, color: colors.onInk },
+    tagPast: { fontSize: 11.5, color: colors.muted },
+    olgo: { flexDirection: 'row', alignItems: 'center', gap: 4, height: 34, paddingHorizontal: 13, borderRadius: 10, backgroundColor: colors.accent },
+    olgoText: { fontFamily: fonts.bodyBold, fontSize: 13.5, fontWeight: semibold, color: colors.onBrand },
+    location: { flexDirection: 'row', gap: 4, maxWidth: 160 },
     note: { fontSize: 13, color: colors.muted, paddingHorizontal: 20, paddingVertical: 14 },
     error: { color: colors.danger },
     retry: { marginHorizontal: 20 },

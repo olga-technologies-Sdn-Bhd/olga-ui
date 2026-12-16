@@ -12,6 +12,7 @@ import { SciPersonScreen } from '../screens/sci/SciPersonScreen';
 import { SciScreen } from '../screens/sci/SciScreen';
 import { HomeStackParamList } from './types';
 import { STACK_OPTIONS } from './stackOptions';
+import { returnToTabListeners } from './returnToTab';
 
 const Stack = createNativeStackNavigator<HomeStackParamList>();
 
@@ -20,7 +21,7 @@ const Stack = createNativeStackNavigator<HomeStackParamList>();
 // or replacing any of their data and invitation flows.
 export function NetworkStack() {
   return (
-    <Stack.Navigator initialRouteName="Sci" screenOptions={STACK_OPTIONS} screenLayout={screenErrorLayout}>
+    <Stack.Navigator initialRouteName="Sci" screenOptions={STACK_OPTIONS} screenListeners={returnToTabListeners} screenLayout={screenErrorLayout}>
       <Stack.Screen name="Sci" component={SciScreen} />
       <Stack.Screen name="SciPeople" component={SciPeopleScreen} />
       <Stack.Screen name="SciPerson" component={SciPersonScreen} />
