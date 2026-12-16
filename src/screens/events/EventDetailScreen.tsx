@@ -1,15 +1,16 @@
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useFocusEffect } from '@react-navigation/native';
 import { useCallback, useMemo, useState } from 'react';
-import { Check, ChevronRight, Plus, Users } from 'lucide-react-native';
+import { ChevronLeft, ChevronRight, Plus } from 'lucide-react-native';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
 import { Pressable } from '../../components/Pressable';
 import { ApiError } from '../../api/client';
 import { intentIdFor, nlpApi } from '../../api/nlp';
 import { BackHeader } from '../../components/BackHeader';
 import { Button } from '../../components/Button';
-import { DateBlock } from '../../components/DateBlock';
-import { Screen } from '../../components/Screen';
+import { PlacePicture } from '../../components/PlacePicture';
+import { Screen, useTabContentBottom, useTopInset } from '../../components/Screen';
+import { Silhouette } from '../../components/Silhouette';
 import { isRegistered, useEvents } from '../../context/EventsContext';
 import { CHECK_IN_OPENS_BEFORE_MS, checkInWindow } from '../../events/checkInCode';
 import { useLive } from '../../context/LiveContext';
@@ -22,13 +23,38 @@ import { isEventLive } from './EventsScreen';
 
 type Props = NativeStackScreenProps<EventsStackParamList, 'EventDetail'>;
 
-const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
+// "Thursday 18 December · 8:30 am"
 function longDate(iso: string) {
   const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? '' : `${WEEKDAYS[d.getDay()]} ${d.getDate()} ${MONTHS[d.getMonth()]}`;
+  if (Number.isNaN(d.getTime())) return '';
+  const h = d.getHours();
+  const time = `${h % 12 || 12}:${String(d.getMinutes()).padStart(2, '0')} ${h < 12 ? 'am' : 'pm'}`;
+  return `${WEEKDAYS[d.getDay()]} ${d.getDate()} ${MONTHS[d.getMonth()]} · ${time}`;
 }
+
+// "Thu 18 Dec", for the bar at the bottom.
+function shortDate(iso: string) {
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? '' : `${WEEKDAYS[d.getDay()].slice(0, 3)} ${d.getDate()} ${MONTHS[d.getMonth()].slice(0, 3)}`;
+}
+
+// Events have no photos yet: a warm venue-like picture, the same for an event every time.
+const TONES: [string, string][] = [
+  ['#3B2A1E', '#120D0A'],
+  ['#2E2A24', '#0E0C0A'],
+  ['#3A2218', '#140A07'],
+  ['#25303A', '#0B0F13'],
+  ['#2F2A3A', '#0F0D14'],
+];
+function tonesFor(id: string) {
+  let h = 0;
+  for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) % 1000003;
+  return TONES[Math.abs(h) % TONES.length];
+}
+const FACES = 7;
 
 // Board 03: name, date and venue lead (no tagline). No Go Live before the
 // event: signing up doesn't make you visible. Per-event intent and "Leave
@@ -36,6 +62,8 @@ function longDate(iso: string) {
 export function EventDetailScreen({ route, navigation }: Props) {
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
+  const topInset = useTopInset();
+  const paddingBottom = useTabContentBottom();
   const { getEvent, isGone, error: eventsError, register, refresh, refreshIfStale } = useEvents();
   const { setActiveEvent, intentText, setIntentText } = useLive();
   // Always the latest server data (admins can edit name, times, venue).
@@ -145,67 +173,76 @@ export function EventDetailScreen({ route, navigation }: Props) {
   const liveAvailable = registered && open && event.live_mode_enabled;
   const prioritizeScan = scanAvailable && (awaitingCheckIn || !liveAvailable);
 
+  const ended = new Date(event.ends_at).getTime() <= Date.now();
+  const going = typeof event.attendee_count === 'number' ? event.attendee_count : null;
+  const fits = open && matchCount !== null && matchCount > 0 ? matchCount : null;
+  // The pinned bar: what to do next, or (registered, nothing to do yet) a quiet confirmation.
+  const actions = [
+    !registered && !ended && { key: 'register', label: 'Register', primary: true, loading: registering, onPress: handleRegister },
+    prioritizeScan && { key: 'scan_qr_code', label: 'Scan QR code', primary: true, onPress: () => navigation.navigate('CheckInScan', { eventId }) },
+    liveAvailable && { key: 'go_live', label: 'Go Live', primary: !prioritizeScan, onPress: handleGoLive },
+    scanAvailable && !prioritizeScan && { key: 'scan_qr_code_2', label: 'Scan QR code', primary: false, onPress: () => navigation.navigate('CheckInScan', { eventId }) },
+  ].filter(Boolean) as { key: string; label: string; primary: boolean; loading?: boolean; onPress: () => void }[];
+
   return (
-    <Screen onRefresh={refresh} style={styles.page}>
-      <BackHeader onBack={() => navigation.goBack()} />
+    <View style={styles.page}>
+    <Screen onRefresh={refresh} contentStyle={[styles.content, { paddingBottom: paddingBottom + 76 }]}>
+      <PlacePicture tones={tonesFor(event.event_id)} style={{ ...styles.hero, height: 160 + topInset }} glow={1.15} />
 
-      <View style={styles.titleRow}>
-        <DateBlock iso={event.starts_at} />
-        <View style={styles.flex}>
-          <Text style={styles.h2}>{event.name}</Text>
-          <Text style={styles.sub}>{[longDate(event.starts_at), event.venue].filter(Boolean).join(' · ')}</Text>
-        </View>
-      </View>
-
-      <View style={styles.eventActions}>
-        {eventsError && <Text style={styles.sub} accessibilityLiveRegion="polite">{eventsError}</Text>}
-        {registered && (
-          <View style={styles.signedUp}>
-            <View style={styles.check}>
-              <Check size={16} color={colors.positive} strokeWidth={3} />
-            </View>
-            <View style={styles.flex}>
-              <Text style={styles.h3}>{checkedIn ? "You're checked in" : "You're registered"}</Text>
-              {awaitingCheckIn && <Text style={styles.sub}>Check in to appear in event matches.</Text>}
-              {liveAvailable && !awaitingCheckIn && <Text style={styles.sub}>Go Live to appear in matches at this event.</Text>}
-              {!checkedIn && checkInState === 'before' && (
-                <Text style={styles.sub}>Check-in opens {opensAt}. Scan the code at the venue.</Text>
-              )}
-            </View>
+      <View style={styles.head}>
+        {open && (
+          <View style={styles.liveBadge}>
+            <View style={styles.liveDot} />
+            <Text style={styles.liveText}>Happening now</Text>
           </View>
         )}
-        {!registered && <Button track="register" label="Register" onPress={handleRegister} loading={registering} />}
-        {prioritizeScan && <Button track="scan_qr_code" label="Scan QR code" onPress={() => navigation.navigate('CheckInScan', { eventId })} />}
-        {liveAvailable && <Button track="go_live" label="Go Live" variant={prioritizeScan ? 'secondary' : 'primary'} onPress={handleGoLive} />}
-        {scanAvailable && !prioritizeScan && (
-          <Button track="scan_qr_code" label="Scan QR code" variant="secondary" onPress={() => navigation.navigate('CheckInScan', { eventId })} />
+        <Text style={styles.h2}>{event.name}</Text>
+        <Text style={styles.sub}>{[longDate(event.starts_at), event.venue].filter(Boolean).join(' · ')}</Text>
+        {registered && (
+          <Text style={styles.status}>
+            {checkedIn ? '✓ Checked in' : '✓ Registered'}
+            {awaitingCheckIn ? ' · check in to appear in matches' : liveAvailable ? ' · Go Live to be matched here' : ''}
+            {!checkedIn && checkInState === 'before' ? ` · Check-in opens ${opensAt}` : ''}
+          </Text>
         )}
+        {eventsError && <Text style={styles.sub} accessibilityLiveRegion="polite">{eventsError}</Text>}
         {error && <Text style={styles.error} accessibilityLiveRegion="polite">{error}</Text>}
       </View>
 
-      {/* Attendee information sits below the member's next action. */}
+      {/* Who's going: a dark card, as in the reference; opens the list. */}
       <Pressable track="whos_going"
         onPress={() => navigation.navigate('WhosGoing', { eventId })}
         accessibilityRole="button"
         style={({ pressed }) => [styles.going, pressed && styles.pressed]}
       >
-        <View style={styles.goingIcon}>
-          <Users size={18} color={colors.text} />
-        </View>
         <View style={styles.flex}>
+          <Text style={styles.goingLabel}>WHO’S GOING</Text>
           <Text style={styles.goingTitle}>
-            {typeof event.attendee_count === 'number'
-              ? `${event.attendee_count.toLocaleString('en-US')} ${event.attendee_count === 1 ? 'professional' : 'professionals'} registered`
-              : "See who's going"}
+            {fits !== null
+              ? `${fits} ${fits === 1 ? 'person fits' : 'people fit'} your intent`
+              : going
+                ? `${going.toLocaleString('en-US')} ${going === 1 ? 'professional' : 'professionals'} ${ended ? 'attended' : 'registered'}`
+                : going === 0 && !ended
+                  ? 'Be the first to register'
+                : 'See who’s going'}
           </Text>
-          {open && matchCount !== null && matchCount > 0 ? (
-            <Text style={styles.goingMatch}>{matchCount} relevant to what you're looking for</Text>
-          ) : (
-            <Text style={styles.goingSub}>See who's going</Text>
-          )}
+          {fits !== null && going !== null && <Text style={styles.goingSub}>{going.toLocaleString('en-US')} registered</Text>}
         </View>
-        <ChevronRight size={18} color={colors.muted} />
+        <ChevronRight size={18} color={colors.onInk} />
       </Pressable>
+      {!!going && (
+        <View style={styles.facesBlock}>
+          <View style={styles.faces}>
+            {Array.from({ length: Math.min(FACES, going) }, (_, i) => (
+              <View key={i} style={[styles.face, i > 0 && styles.faceOverlap]}>
+                <Silhouette size="sm" />
+              </View>
+            ))}
+            {going > FACES && <Text style={styles.more}>+{(going - FACES).toLocaleString('en-US')}</Text>}
+          </View>
+          <Text style={styles.hint}>Names appear only when you connect.</Text>
+        </View>
+      )}
 
       {!!event.description && (
         <View style={styles.section}>
@@ -214,6 +251,7 @@ export function EventDetailScreen({ route, navigation }: Props) {
         </View>
       )}
 
+      {!ended && (
       <View style={styles.section}>
         <View style={styles.space}>
           <Text style={styles.sectionTitle}>What you're looking for</Text>
@@ -260,47 +298,75 @@ export function EventDetailScreen({ route, navigation }: Props) {
           </Pressable>
         )}
       </View>
+      )}
     </Screen>
+
+      {actions.length > 0 ? (
+        <View style={[styles.bar, { paddingBottom: paddingBottom - 8 }]}>
+          {actions.map((a) => (
+            <Pressable key={a.key} track={a.key.replace('_2', '')}
+              onPress={a.loading ? undefined : a.onPress}
+              accessibilityRole="button"
+              style={({ pressed }) => [styles.btn, a.primary ? styles.btnInk : styles.btnOutline, pressed && styles.pressed]}
+            >
+              <Text style={a.primary ? styles.btnInkText : styles.btnOutlineText}>{a.loading ? '…' : a.label}</Text>
+            </Pressable>
+          ))}
+        </View>
+      ) : registered || ended ? (
+        <View style={[styles.bar, { paddingBottom: paddingBottom - 8 }]}>
+          <View style={[styles.reserved, ended && styles.endedBar]}>
+            <Text style={[styles.reservedText, ended && styles.endedText]}>{ended ? (registered ? 'You attended' : 'This event has ended') : checkedIn ? 'Checked in' : 'Registered'} · {shortDate(event.starts_at)}</Text>
+          </View>
+        </View>
+      ) : null}
+
+      <Pressable track="back" onPress={() => navigation.goBack()} hitSlop={8} accessibilityRole="button" accessibilityLabel="Back" style={[styles.back, { top: topInset + 8 }]}>
+        <ChevronLeft size={26} color="#FFFFFF" strokeWidth={2.4} />
+      </Pressable>
+    </View>
   );
 }
 
 const makeStyles = (colors: ThemeColors) =>
   StyleSheet.create({
     flex: { flex: 1 },
-    page: { backgroundColor: colors.surface },
+    page: { flex: 1, backgroundColor: colors.bg },
+    content: { gap: 14, paddingTop: 0 },
+    hero: { marginHorizontal: -20 },
+    back: { position: 'absolute', left: 10, width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
+    head: { gap: 4 },
+    liveBadge: { flexDirection: 'row', alignItems: 'center', gap: 5, alignSelf: 'flex-start', marginBottom: 2 },
+    liveDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: colors.positive },
+    liveText: { fontFamily: fonts.bodyBold, fontSize: 12, fontWeight: semibold, color: colors.positive },
+    status: { fontFamily: fonts.bodyBold, fontSize: 12.5, lineHeight: 17, fontWeight: semibold, color: colors.positive, marginTop: 4 },
+    goingLabel: { fontFamily: fonts.bodyBold, fontSize: 10.5, letterSpacing: 0.8, fontWeight: semibold, color: colors.onInk, opacity: 0.6 },
+    facesBlock: { gap: 6, marginTop: -4 },
+    faces: { flexDirection: 'row', alignItems: 'center' },
+    face: { borderRadius: 999, borderWidth: 2, borderColor: colors.bg },
+    faceOverlap: { marginLeft: -8 },
+    more: { fontSize: 12, color: colors.muted, marginLeft: 8 },
+    bar: { position: 'absolute', left: 0, right: 0, bottom: 0, flexDirection: 'row', gap: 10, paddingHorizontal: 16, paddingTop: 8, backgroundColor: colors.bg },
+    btn: { flex: 1, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
+    btnInk: { backgroundColor: colors.ink },
+    btnInkText: { fontFamily: fonts.bodyBold, fontSize: 14, fontWeight: semibold, color: colors.onInk },
+    btnOutline: { borderWidth: StyleSheet.hairlineWidth, borderColor: colors.outline, backgroundColor: colors.bg },
+    btnOutlineText: { fontFamily: fonts.bodyBold, fontSize: 14, fontWeight: semibold, color: colors.text },
+    reserved: { flex: 1, height: 44, borderRadius: 22, backgroundColor: colors.positiveSoft, alignItems: 'center', justifyContent: 'center' },
+    endedBar: { backgroundColor: colors.surface2 },
+    endedText: { color: colors.muted },
+    reservedText: { fontFamily: fonts.bodyBold, fontSize: 14, fontWeight: semibold, color: colors.positive },
     pressed: { opacity: 0.7 },
-    titleRow: { flexDirection: 'row', alignItems: 'center', gap: 14 },
     space: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-    h2: { fontFamily: fonts.headingExtraBold, fontSize: 20, lineHeight: 26, fontWeight: semibold, color: colors.text },
-    h3: { fontFamily: fonts.headingBold, fontSize: 14, fontWeight: semibold, color: colors.text },
-    sub: { fontSize: typeSize.supporting, lineHeight: 18, color: colors.muted, marginTop: 2 },
-    section: { gap: 8, marginTop: 8 },
-    sectionTitle: { fontFamily: fonts.bodyBold, fontSize: typeSize.section, fontWeight: semibold, color: colors.text },
-    link: { fontFamily: fonts.bodyBold, fontSize: 13, fontWeight: semibold, color: colors.text, textDecorationLine: 'underline' },
-    // Attendance: a full-width row between hairlines.
-    going: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 12,
-      marginHorizontal: -20,
-      paddingHorizontal: 20,
-      paddingVertical: 12,
-      borderTopWidth: 1,
-      borderBottomWidth: 1,
-      borderColor: colors.line,
-    },
-    goingIcon: {
-      width: 38,
-      height: 38,
-      borderRadius: 19,
-      backgroundColor: colors.accentSoft,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    goingTitle: { fontFamily: fonts.bodyBold, fontSize: 14, fontWeight: semibold, color: colors.text },
-    goingSub: { fontSize: 12, color: colors.muted, marginTop: 2 },
-    goingMatch: { fontFamily: fonts.bodyBold, fontSize: 12, fontWeight: semibold, color: colors.positive, marginTop: 2 },
-    description: { lineHeight: 20, color: colors.text, fontSize: 14 },
+    h2: { fontFamily: fonts.headingExtraBold, fontSize: 22, lineHeight: 28, fontWeight: semibold, color: colors.text },
+    sub: { fontSize: 13, lineHeight: 18, color: colors.muted },
+    section: { gap: 6, marginTop: 4 },
+    sectionTitle: { fontFamily: fonts.bodyBold, fontSize: 14, fontWeight: semibold, color: colors.text },
+    link: { fontFamily: fonts.bodyBold, fontSize: 13, fontWeight: semibold, color: '#1D9BF0' },
+    going: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 14, borderRadius: 14, backgroundColor: colors.ink },
+    goingTitle: { fontFamily: fonts.bodyBold, fontSize: 15, lineHeight: 20, fontWeight: semibold, color: colors.onInk, marginTop: 3 },
+    goingSub: { fontSize: 12, color: colors.onInk, opacity: 0.7, marginTop: 1 },
+    description: { lineHeight: 19, color: colors.text, fontSize: 13.5 },
     editor: { gap: 8 },
     editorActions: { flexDirection: 'row', gap: 8 },
     intentInput: {
@@ -315,8 +381,8 @@ const makeStyles = (colors: ThemeColors) =>
       lineHeight: 20,
       textAlignVertical: 'top',
     },
-    intentBox: { backgroundColor: colors.accentSoft, borderRadius: radius.md, padding: 12 },
-    intent: { fontSize: 14, lineHeight: 20, color: colors.text },
+    intentBox: { backgroundColor: colors.accentSoft, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10 },
+    intent: { fontSize: 13, lineHeight: 18, color: colors.text },
     // No intent yet: a clear, tappable invitation rather than faint text.
     intentEmpty: {
       flexDirection: 'row',
@@ -331,14 +397,4 @@ const makeStyles = (colors: ThemeColors) =>
     intentPrompt: { fontFamily: fonts.bodyBold, fontSize: 15, fontWeight: semibold, color: colors.text },
     hint: { fontSize: typeSize.supporting, color: colors.muted },
     error: { color: colors.danger, fontSize: typeSize.supporting },
-    eventActions: { backgroundColor: colors.bg, borderRadius: radius.md, padding: 16, gap: 12, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line },
-    signedUp: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
-    check: {
-      width: 30,
-      height: 30,
-      borderRadius: 15,
-      backgroundColor: colors.positiveSoft,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
   });

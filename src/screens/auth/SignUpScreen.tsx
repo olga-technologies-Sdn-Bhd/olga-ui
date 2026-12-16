@@ -328,7 +328,9 @@ export function SignUpScreen() {
 
   const settingUp = step === 'name' || step === 'mobile' || step === 'registering'
     || (!viaPhone && (step === 'sendingCode' || step === 'phoneOtp'));
-  const activeStage = settingUp ? 3 : step === 'otp' || step === 'sendingCode' || step === 'phoneOtp' ? 2 : 1;
+  // 5 steps in all: sign-in (1), your details (2), then work, goals and
+  // intent in the setup chat after the account is created (3 to 5).
+  const activeStage = settingUp ? 2 : 1;
   const stepCopy: Record<Step, string> = {
     email: 'Hi, I’m Ol-ga. What’s your work email?',
     verifying: slowVerify ? 'This is taking a little longer. Keep this screen open.' : 'I’m signing you in…',
@@ -350,11 +352,12 @@ export function SignUpScreen() {
           </View>
           <View style={styles.headerText}>
             <Text style={styles.logo} accessibilityRole="header">Ol-ga</Text>
-            <Text style={styles.stage}>{settingUp ? 'Setting up your account' : 'Sign in or create an account'}</Text>
+            <Text style={styles.stage}>{settingUp ? 'Setting up your account · about 3 min' : 'Sign in or create an account'}</Text>
           </View>
+          {settingUp && <Text style={styles.count}>{activeStage} of 5</Text>}
         </View>
         <View style={styles.progress} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-          {[1, 2, 3].map(stage => <View key={stage} style={[styles.segment, stage <= activeStage && styles.segmentActive]} />)}
+          {[1, 2, 3, 4, 5].map(stage => <View key={stage} style={[styles.segment, stage <= activeStage && styles.segmentActive]} />)}
         </View>
       </View>
 
@@ -432,6 +435,7 @@ const makeStyles = (colors: ThemeColors) =>
     headerText: { flex: 1, gap: 2 },
     logo: { fontFamily: fonts.headingExtraBold, fontWeight: semibold, fontSize: 16, color: colors.text },
     stage: { fontSize: typeSize.caption, color: colors.muted },
+    count: { fontSize: 12, color: colors.muted },
     progress: { flexDirection: 'row', gap: 4 },
     segment: { flex: 1, height: 3, borderRadius: 2, backgroundColor: colors.progressTrack },
     segmentActive: { backgroundColor: colors.accent },

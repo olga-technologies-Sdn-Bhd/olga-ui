@@ -65,6 +65,10 @@ type AuthState = {
   // MemberRecoveryUnavailableError when the email/phone is already registered
   // elsewhere.
   completeOnboarding: (name: string) => Promise<void>;
+  // A new member, just registered in this session: Ol-ga asks about their
+  // work next (role, company, intent). Not for a recovered existing member.
+  needsWorkSetup: boolean;
+  finishWorkSetup: () => void;
   logOut: () => Promise<void>;
   // Files the deletion request with Core, then signs out and forgets this
   // member on the phone. Throws ApiError on failure (still signed in). Pass
@@ -331,6 +335,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     registrationKey.current = null;
   }, []);
 
+  const [needsWorkSetup, setNeedsWorkSetup] = useState(false);
+  const finishWorkSetup = useCallback(() => setNeedsWorkSetup(false), []);
+
   const completeOnboarding = useCallback(
     async (enteredName: string) => {
       const proof = phoneRef.current?.proof;
@@ -345,6 +352,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       registrationKey.current ??= newIdempotencyKey();
 
       let next: StoredMember;
+      let recovered = false;
       try {
         // Same key on every attempt, so a retry never creates a second member.
         const key = registrationKey.current;
@@ -384,6 +392,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           // DRAFT); the name/mobile just typed are not applied.
           try {
             next = await recoverExistingMember(email, error, memberApi, { phone: proof.phone, token: proof.token });
+            recovered = true;
           } catch (recoverError) {
             if (recoverError instanceof AccountDeletionPendingError) await signOutPendingDeletion(memberKey, recoverError.dueAt);
             throw recoverError;
@@ -398,11 +407,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       registrationKey.current = null;
       phoneRef.current = null;
       applyMember(next);
+      if (!recovered) setNeedsWorkSetup(true);
     },
     [accessToken, email, applyMember, persist, signOutPendingDeletion]
   );
 
   const logOut = useCallback(async () => {
+    setNeedsWorkSetup(false);
     // Before the member is cleared: the call needs X-Member-Id.
     await removeDevice().catch(() => {});
     // What was kept on the phone for offline use goes with the session.
@@ -477,6 +488,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       submitPhoneCode,
       cancelPhone,
       completeOnboarding,
+      needsWorkSetup,
+      finishWorkSetup,
       logOut,
       deleteAccount,
       notice,
@@ -497,6 +510,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       submitPhoneCode,
       cancelPhone,
       completeOnboarding,
+      needsWorkSetup,
+      finishWorkSetup,
       logOut,
       deleteAccount,
       notice,

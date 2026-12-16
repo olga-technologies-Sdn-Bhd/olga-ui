@@ -5,7 +5,7 @@ import { Pressable } from './Pressable';
 import { MatchFilters } from '../context/PrefsContext';
 import { radius, ThemeColors } from '../theme/colors';
 import { useTheme } from '../theme/ThemeContext';
-import { fonts, semibold } from '../theme/typography';
+import { semibold } from '../theme/typography';
 
 export const SENIORITY_LABELS: Record<MatchFilters['seniority'], string> = {
   manager: 'Manager and above',
@@ -96,11 +96,12 @@ const makeStyles = (colors: ThemeColors) =>
     pressed: { opacity: 0.85 },
     head: { flexDirection: 'row', alignItems: 'center', gap: 8 },
     headIcon: { width: 24, height: 24, borderRadius: 12, backgroundColor: colors.accentFill, alignItems: 'center', justifyContent: 'center' },
-    title: { flex: 1, fontSize: 13, fontWeight: semibold, color: colors.muted },
-    edit: { fontSize: 13, fontWeight: semibold, color: colors.accent },
-    intent: { fontFamily: fonts.bodyBold, fontSize: 15, lineHeight: 21, fontWeight: semibold, color: colors.text },
+    title: { flex: 1, fontSize: 12, fontWeight: semibold, color: colors.muted },
+    edit: { fontSize: 12.5, fontWeight: semibold, color: colors.accent },
+    // The intent itself: regular weight and small, so a long one reads as text, not a heading.
+    intent: { fontSize: 13, lineHeight: 18, color: colors.text },
     missing: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-    missingText: { fontSize: 15, fontWeight: semibold, color: colors.accent },
+    missingText: { fontSize: 13, fontWeight: semibold, color: colors.accent },
     chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
     chip: {
       flexDirection: 'row',
@@ -113,6 +114,6 @@ const makeStyles = (colors: ThemeColors) =>
       backgroundColor: colors.surface2,
     },
     chipStrong: { backgroundColor: colors.accentFill },
-    chipText: { fontSize: 12, color: colors.muted, flexShrink: 1 },
+    chipText: { fontSize: 11.5, color: colors.muted, flexShrink: 1 },
     chipTextStrong: { color: colors.accent, fontWeight: semibold },
   });

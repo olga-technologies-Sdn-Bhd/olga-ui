@@ -4,9 +4,10 @@ import { Splash, SPLASH_FADE_MS, SPLASH_MIN_MS } from '../components/Splash';
 import { useAuth } from '../context/AuthContext';
 import { AuthStack } from './AuthStack';
 import { MainTabs } from './MainTabs';
+import { WorkSetupScreen } from '../screens/onboarding/WorkSetupScreen';
 
 export function RootNavigator() {
-  const { isAuthenticated, isRestoring, needsOnboarding } = useAuth();
+  const { isAuthenticated, isRestoring, needsOnboarding, needsWorkSetup } = useAuth();
   // Give the wordmark a brief minimum display before revealing the restored session.
   const [beatDone, setBeatDone] = useState(false);
 
@@ -33,7 +34,7 @@ export function RootNavigator() {
   // One Splash for the whole start (it isn't remounted, so it doesn't replay).
   return (
     <View style={styles.fill}>
-      {ready && (isAuthenticated && !needsOnboarding ? <MainTabs /> : <AuthStack />)}
+      {ready && (isAuthenticated && !needsOnboarding ? needsWorkSetup ? <WorkSetupScreen /> : <MainTabs /> : <AuthStack />)}
       {!splashGone && (
         <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { opacity: fade }]}>
           <Splash />

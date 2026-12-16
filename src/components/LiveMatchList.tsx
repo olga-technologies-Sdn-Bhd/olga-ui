@@ -71,9 +71,12 @@ export function LiveMatchList({
   const shown = cards.slice(0, max);
   return (
     <View style={styles.sheet}>
-      <Text style={styles.title} accessibilityRole="header">
-        Who fits you here
-      </Text>
+      <View style={styles.titleRow}>
+        <Text style={styles.title} accessibilityRole="header">
+          Who fits you here
+        </Text>
+        <Text style={styles.titleNote}>Names after both accept</Text>
+      </View>
       {shown.map((card, i) => (
         <View key={card.match.member_id} style={i > 0 && styles.divider}>
           <MatchRow card={card} sent={committedIds.includes(card.match.member_id)} onCommit={() => onCommit(card.match.member_id)} onOpen={() => (onPerson ? onPerson(card) : onOpen())} />
@@ -93,7 +96,9 @@ const makeStyles = (colors: ThemeColors) =>
   StyleSheet.create({
     // A flat list, X-style: no card, no shadow.
     sheet: { marginTop: 2 },
-    title: { fontFamily: fonts.bodyBold, fontSize: 13, fontWeight: semibold, color: colors.muted, marginBottom: 2 },
+    titleRow: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: 8, marginBottom: 2 },
+    title: { fontFamily: fonts.bodyBold, fontSize: 13, fontWeight: semibold, color: colors.text },
+    titleNote: { fontSize: 11.5, color: colors.muted },
     row: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 7 },
     divider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line },
     pressed: { opacity: 0.6 },

@@ -20,6 +20,8 @@ export type MemberProfileParams = {
 
 export type HomeStackParamList = {
   Home: undefined;
+  // Every update, from the bell or Home's See all.
+  Updates: undefined;
   MemberProfile: MemberProfileParams;
   Profile: undefined;
   ProfileSetup: undefined;
@@ -69,7 +71,8 @@ export type GoLiveStackParamList = {
 };
 
 export type EventsStackParamList = {
-  Events: undefined;
+  // section: open on Places (Home → "See all").
+  Events: { section?: 'events' | 'places' } | undefined;
   // Olga.Core only exposes GET /v1/events (list) — no single-event detail
   // endpoint — so we carry the already-fetched event through navigation
   // instead of re-fetching by id.
@@ -77,6 +80,8 @@ export type EventsStackParamList = {
   // admins can edit or cancel events at any time.
   EventDetail: { eventId: string };
   WhosGoing: { eventId: string };
+  // An Ol-ga place (Events → Places).
+  PlaceDetail: { placeId: string };
   // Scan the venue's QR to check in to this event.
   CheckInScan: { eventId: string };
 };

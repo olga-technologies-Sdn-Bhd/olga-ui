@@ -18,6 +18,7 @@ import { ChatRealtimeProvider } from './src/context/ChatRealtimeContext';
 import { PrefsProvider } from './src/context/PrefsContext';
 import { trackScreen } from './src/analytics/analytics';
 import { navigationRef } from './src/navigation/navigationRef';
+import { trackTabOrigin } from './src/navigation/returnToTab';
 import { RootNavigator } from './src/navigation/RootNavigator';
 import { ThemeProvider, useTheme } from './src/theme/ThemeContext';
 import { fonts } from './src/theme/typography';
@@ -58,7 +59,7 @@ function ThemedApp() {
               <NearbyProvider>
                 <OfflineChatProvider>
                   <ChatRealtimeProvider>
-                    <NavigationContainer ref={navigationRef} theme={navTheme} onReady={() => { trackScreen(navigationRef.getCurrentRoute()?.name); flushEventLinks(); flushInviteLinks(); }} onStateChange={() => trackScreen(navigationRef.getCurrentRoute()?.name)}>
+                    <NavigationContainer ref={navigationRef} theme={navTheme} onReady={() => { trackScreen(navigationRef.getCurrentRoute()?.name); flushEventLinks(); flushInviteLinks(); }} onStateChange={() => { trackScreen(navigationRef.getCurrentRoute()?.name); trackTabOrigin(); }}>
                       <RootNavigator />
                     </NavigationContainer>
                   </ChatRealtimeProvider>

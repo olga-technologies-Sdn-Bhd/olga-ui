@@ -1,6 +1,7 @@
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { screenErrorLayout } from '../errors/ErrorBoundary';
 import { HomeScreen } from '../screens/home/HomeScreen';
+import { UpdatesScreen } from '../screens/home/UpdatesScreen';
 import { OlgaAgentScreen } from '../screens/home/OlgaAgentScreen';
 import { BlockedMembersScreen } from '../screens/profile/BlockedMembersScreen';
 import { DiscoveryScreen } from '../screens/profile/DiscoveryScreen';
@@ -21,13 +22,15 @@ import { SciPersonScreen } from '../screens/sci/SciPersonScreen';
 import { SciScreen } from '../screens/sci/SciScreen';
 import { HomeStackParamList } from './types';
 import { STACK_OPTIONS } from './stackOptions';
+import { returnToTabListeners } from './returnToTab';
 
 const Stack = createNativeStackNavigator<HomeStackParamList>();
 
 export function HomeStack() {
   return (
-    <Stack.Navigator screenOptions={STACK_OPTIONS} screenLayout={screenErrorLayout}>
+    <Stack.Navigator screenOptions={STACK_OPTIONS} screenListeners={returnToTabListeners} screenLayout={screenErrorLayout}>
       <Stack.Screen name="Home" component={HomeScreen} />
+      <Stack.Screen name="Updates" component={UpdatesScreen} />
       <Stack.Screen name="Profile" component={ProfileScreen} />
       <Stack.Screen name="MemberProfile" component={MemberProfileScreen} />
       <Stack.Screen name="MeetingOutcome" component={MeetingOutcomeScreen} />

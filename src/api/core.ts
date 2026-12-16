@@ -2,6 +2,8 @@ import { CORE_API_URL } from '../config/env';
 import { ApiError, imageHeaders, INVALID_RESPONSE, makeApiClient, RequestOptions, withEtag } from './client';
 import { cached, cachedWithStatus } from './offlineCache';
 import type {
+  VenueDetail,
+  VenueSummary,
   AcceptCommitResponse,
   AcceptInvitationResponse,
   CreateInviteBatchRequest,
@@ -356,6 +358,8 @@ export const coreApi = {
   // Commits (Docs/Core Commit API (for mobile).md).
   sendCommit: (body: SendCommitRequest, options?: RequestOptions) =>
     client.post<SendCommitResponse>('/v1/connection-requests', body, options),
+  getVenues: () => client.get<VenueSummary[]>('/v1/venues'),
+  getVenue: (venueId: string) => client.get<VenueDetail>(`/v1/venues/${encodeURIComponent(venueId)}`),
   getCommitQuota: (eventId: string) =>
     client.get<CommitQuota>(`/v1/events/${encodeURIComponent(eventId)}/commits/quota`),
   getMeetingSpots: (eventId: string) =>

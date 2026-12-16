@@ -12,12 +12,13 @@ import { NearbyPeopleScreen } from '../screens/golive/NearbyPeopleScreen';
 import { NearbyRequestScreen } from '../screens/golive/NearbyRequestScreen';
 import { GoLiveStackParamList } from './types';
 import { STACK_OPTIONS } from './stackOptions';
+import { returnToTabListeners } from './returnToTab';
 
 const Stack = createNativeStackNavigator<GoLiveStackParamList>();
 
 export function GoLiveStack() {
   return (
-    <Stack.Navigator screenOptions={STACK_OPTIONS} screenLayout={screenErrorLayout}>
+    <Stack.Navigator screenOptions={STACK_OPTIONS} screenListeners={returnToTabListeners} screenLayout={screenErrorLayout}>
       <Stack.Screen name="GoLive" component={GoLiveScreen} />
       <Stack.Screen name="Filters" component={FiltersScreen} />
       <Stack.Screen name="LiveMatches" component={LiveMatchesScreen} />
