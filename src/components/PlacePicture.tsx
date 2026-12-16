@@ -2,7 +2,8 @@ import { StyleSheet, View, ViewStyle } from 'react-native';
 import LinearGradient from 'react-native-linear-gradient';
 
 // A warm, soft-lit placeholder for a venue's photo: a dark gradient in the
-// place's tones with two blurred "lamp" glows. Venues have no photos yet.
+// place's tones with two blurred "lamp" glows. Shown until, or unless, the venue
+// has a photo (see VenuePicture).
 export function PlacePicture({ tones, style, glow = 1 }: { tones: [string, string]; style?: ViewStyle; glow?: number }) {
   return (
     <LinearGradient colors={tones} start={{ x: 0.2, y: 0 }} end={{ x: 0.8, y: 1 }} style={[styles.box, style]}>

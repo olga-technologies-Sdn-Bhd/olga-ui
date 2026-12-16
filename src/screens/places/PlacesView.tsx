@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { categoryLabel, Place, PLACE_CATEGORIES, PlaceCategory, placesApi, placesAreSample } from '../../api/places';
-import { PlacePicture } from '../../components/PlacePicture';
+import { VenuePicture } from '../../components/VenuePicture';
 import { Pressable } from '../../components/Pressable';
 import { ThemeColors } from '../../theme/colors';
 import { useTheme } from '../../theme/ThemeContext';
@@ -66,7 +66,7 @@ export function PlacesView({ onOpen, paddingBottom }: { onOpen: (place: Place) =
           accessibilityLabel={`${p.name}, ${categoryLabel(p.category)}, ${p.area}. ${p.members_here} members here`}
           style={({ pressed }) => [styles.row, pressed && styles.pressed]}
         >
-          <PlacePicture tones={p.tones} style={styles.pic} />
+          <VenuePicture venueId={p.place_id} tones={p.tones} style={styles.pic} />
           <View style={styles.body}>
             <Text style={styles.name}>{p.name}</Text>
             <Text style={styles.sub}>

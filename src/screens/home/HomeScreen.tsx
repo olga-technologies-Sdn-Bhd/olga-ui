@@ -12,7 +12,7 @@ import { coreApi } from '../../api/core';
 import type { Meeting, SciSummary } from '../../api/types';
 import { Avatar } from '../../components/Avatar';
 import { DateBlock } from '../../components/DateBlock';
-import { PlacePicture } from '../../components/PlacePicture';
+import { VenuePicture } from '../../components/VenuePicture';
 import { categoryLabel, Place, placesApi } from '../../api/places';
 import { NetworkMark } from '../../components/NetworkMark';
 import { AskOlgaIcon } from '../../components/ProductTabIcons';
@@ -413,7 +413,7 @@ export function HomeScreen({ navigation }: Props) {
                     onPress={() => navigation.navigate('EventsTab', { screen: 'PlaceDetail', params: { placeId: p.place_id }, initial: false })}
                   >
                     <View>
-                      <PlacePicture tones={p.tones} style={styles.placePic} />
+                      <VenuePicture venueId={p.place_id} tones={p.tones} style={styles.placePic} />
                       {p.partner && (
                         <View style={styles.placeBadge}>
                           <Text style={styles.placeBadgeText}>Ol-ga partner</Text>

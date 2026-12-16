@@ -1,7 +1,7 @@
 // Ol-ga places: venues where members meet. They come from Core
 // (GET /v1/venues). Until a dev server has that API, the app shows sample
-// places instead, marked as a preview. Venues don't have a category, perks or
-// photos yet (they need a database change), so real ones show as "Venue".
+// places instead, marked as a preview. Venues don't have a category or perks
+// yet, so real ones show as "Venue".
 
 import { ApiError } from './client';
 import { coreApi } from './core';
@@ -21,7 +21,7 @@ export type Place = {
   offer: string; // short, for the list, e.g. "Ol-ga Set RM 100"
   perks: string[]; // what members get, for the place page
   events_here: { name: string; when: string; event_id?: string }[];
-  // Two warm tones for the picture placeholder until venues have photos.
+  // Two warm tones for the picture placeholder, for venues without a photo.
   tones: [string, string];
 };
 

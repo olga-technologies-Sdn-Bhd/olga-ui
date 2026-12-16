@@ -9,7 +9,7 @@ import { coreApi } from '../../api/core';
 import { intentIdFor, nlpApi } from '../../api/nlp';
 import { BackHeader } from '../../components/BackHeader';
 import { Button } from '../../components/Button';
-import { PlacePicture } from '../../components/PlacePicture';
+import { VenuePicture } from '../../components/VenuePicture';
 import { Screen, useTabContentBottom, useTopInset } from '../../components/Screen';
 import { Silhouette } from '../../components/Silhouette';
 import { isRegistered, useEvents } from '../../context/EventsContext';
@@ -44,7 +44,7 @@ function shortDate(iso: string) {
   return Number.isNaN(d.getTime()) ? '' : `${WEEKDAYS[d.getDay()].slice(0, 3)} ${d.getDate()} ${MONTHS[d.getMonth()].slice(0, 3)}`;
 }
 
-// Events have no photos yet: a warm venue-like picture, the same for an event every time.
+// Without a venue photo: a warm venue-like picture, the same for an event every time.
 const TONES: [string, string][] = [
   ['#3B2A1E', '#120D0A'],
   ['#2E2A24', '#0E0C0A'],
@@ -217,7 +217,7 @@ export function EventDetailScreen({ route, navigation }: Props) {
   return (
     <View style={styles.page}>
     <Screen onRefresh={refresh} contentStyle={[styles.content, { paddingBottom: paddingBottom + 76 }]}>
-      <PlacePicture tones={tonesFor(event.event_id)} style={{ ...styles.hero, height: 160 + topInset }} glow={1.15} />
+      <VenuePicture venueId={event.venue_id} tones={tonesFor(event.event_id)} style={{ ...styles.hero, height: 160 + topInset }} glow={1.15} shade />
 
       <View style={styles.head}>
         {open && (

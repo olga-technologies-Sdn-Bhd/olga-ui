@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { categoryLabel, Place, placesApi } from '../../api/places';
 import { showDialog } from '../../components/DialogHost';
-import { PlacePicture } from '../../components/PlacePicture';
+import { VenuePicture } from '../../components/VenuePicture';
 import { Pressable } from '../../components/Pressable';
 import { useTabContentBottom, useTopInset } from '../../components/Screen';
 import { EventsStackParamList } from '../../navigation/types';
@@ -57,7 +57,7 @@ export function PlaceDetailScreen({ navigation, route }: Props) {
   return (
     <View style={styles.page}>
       <ScrollView contentContainerStyle={{ paddingBottom: paddingBottom + 76 }}>
-        <PlacePicture tones={place.tones} style={{ ...styles.hero, height: 230 + topInset }} glow={1.15} />
+        <VenuePicture venueId={place.place_id} tones={place.tones} style={{ ...styles.hero, height: 230 + topInset }} glow={1.15} shade />
         <View style={styles.body}>
           {place.partner && (
             <View style={styles.badge}>
