@@ -1,6 +1,6 @@
 import { ApiError } from '../api/client';
 import { coreApi } from '../api/core';
-import type { ImportedContact, ImportedContactPage, InvitationStatus } from '../api/types';
+import type { ImportedContact, ImportedContactPage, InvitationStatus, Meeting } from '../api/types';
 import { connectionProblem, GENERIC_PROBLEM } from './problems';
 
 export type InviteProblem = {
@@ -101,6 +101,17 @@ export const EXPIRED_INVITATION = 'This invitation has expired. Ask the person w
 // Everyone this member imported from the phone, newest first: those invited
 // and those whose invitation never got made (so they can still be removed).
 // A few pages at most.
+// Imported people with an invite that still stands: withdrawn ones are left out.
+export const invitedPeople = (list: ImportedContact[]) =>
+  list.filter((c) => !!c.invitation_id && !!c.invitation_status && c.invitation_status !== 'REVOKED');
+
+// The name to show for someone invited: as saved in the phone's contacts until
+// they join, then their Ol-ga name (which comes with the chat with them).
+export function invitedName(person: ImportedContact, chats: Pick<Meeting, 'member_id' | 'display_name'>[]): string {
+  if (person.invitation_status !== 'ACCEPTED' || !person.contact_member_id) return person.label;
+  return chats.find((c) => c.member_id === person.contact_member_id)?.display_name?.trim() || person.label;
+}
+
 export async function loadImportedContacts(maxPages = 5): Promise<ImportedContact[]> {
   const people: ImportedContact[] = [];
   const seen = new Set<string>();

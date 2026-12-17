@@ -130,3 +130,29 @@ describe('invitation problems', () => {
     expect(acceptProblem(new ApiError(503, 'HTTP_503', 'x')).final).toBe(false);
   });
 });
+
+describe('invitedPeople', () => {
+  const person = (link_id: string, status: string | null, invitation_id: string | null = `inv_${link_id}`) =>
+    ({ link_id, invitation_id, invitation_status: status }) as unknown as import('../src/api/types').ImportedContact;
+
+  test('keeps invites that still stand, in order, and leaves out withdrawn or never invited people', () => {
+    const list = [person('a', 'ACCEPTED'), person('b', 'REVOKED'), person('c', 'OPENED'), person('d', null, null), person('e', 'EXPIRED'), person('f', 'APPROVED')];
+    expect(require('../src/sci/invitations').invitedPeople(list).map((p: { link_id: string }) => p.link_id)).toEqual(['a', 'c', 'e', 'f']);
+  });
+});
+
+describe('invitedName', () => {
+  const { invitedName } = require('../src/sci/invitations');
+  const chats = [{ member_id: 'mem_1', display_name: 'Arun Shankar' }];
+  const person = (status: string, member: string | null) => ({ label: 'Arun Work', invitation_status: status, contact_member_id: member });
+
+  test.each([
+    ['shows the phone contact name while invited', 'APPROVED', 'mem_1', 'Arun Work'],
+    ['shows the phone contact name once opened', 'OPENED', 'mem_1', 'Arun Work'],
+    ['shows the Ol-ga name once accepted', 'ACCEPTED', 'mem_1', 'Arun Shankar'],
+    ['keeps the phone contact name without a chat', 'ACCEPTED', 'mem_2', 'Arun Work'],
+    ['keeps the phone contact name without a member', 'ACCEPTED', null, 'Arun Work'],
+  ])('%s', (_name, status, member, expected) => {
+    expect(invitedName(person(status, member), chats)).toBe(expected);
+  });
+});

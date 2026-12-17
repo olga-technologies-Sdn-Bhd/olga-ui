@@ -18,5 +18,5 @@ export function GoogleMark({ size = 22 }: { size?: number }) {
 
 // Apple's Contacts icon, as Happenstance shows it for "Apple Contacts".
 export function AppleContactsMark({ size = 30 }: { size?: number }) {
-  return <Image source={APPLE_CONTACTS} style={{ width: size, height: size, borderRadius: size * 0.22 }} accessibilityLabel="Apple Contacts" />;
+  return <Image source={APPLE_CONTACTS} style={{ width: size, height: size, borderRadius: size * 0.22 }} accessibilityLabel="Phone contacts" />;
 }

@@ -1,20 +1,21 @@
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { Check, CircleAlert, Ellipsis, Trash2 } from 'lucide-react-native';
-import { useFocusEffect } from '@react-navigation/native';
+import { type NavigationProp, useFocusEffect } from '@react-navigation/native';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState, FlatList, Keyboard, Share, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Pressable } from '../../components/Pressable';
 import { newIdempotencyKey, withRetries } from '../../api/client';
 import { coreApi } from '../../api/core';
-import type { ImportedContact, InvitationStatus } from '../../api/types';
+import type { ImportedContact, InvitationStatus, Meeting } from '../../api/types';
 import { maskPhone } from '../../auth/phone';
 import { BackHeader } from '../../components/BackHeader';
 import { Button } from '../../components/Button';
 import { Card } from '../../components/Card';
+import { InvitedRow } from '../../components/sci/InvitedRow';
 import { InviteQrSheet } from '../../components/sci/InviteQrSheet';
 import { showDialog } from '../../components/DialogHost';
 import { Screen } from '../../components/Screen';
-import { HomeStackParamList } from '../../navigation/types';
+import { HomeStackParamList, MainTabParamList } from '../../navigation/types';
 import {
   attemptSignature,
   buildInviteAttempt,
@@ -29,10 +30,10 @@ import {
 } from '../../sci/contacts';
 import { askForContactsAccess, openPhoneSettings, readDeviceContacts } from '../../sci/deviceContacts';
 import {
-  canResend,
   canWithdraw,
   INVITE_STATUS_LABEL,
   inviteMessage,
+  invitedName,
   inviteProblem,
   loadImportedContacts,
   removeProblem,
@@ -78,6 +79,8 @@ export function InviteScreen({ navigation, route }: Props) {
   const attempt = useRef<InviteAttempt | null>(null);
   // People already invited (any business), from Ol-ga; null until loaded.
   const [invited, setInvited] = useState<ImportedContact[] | null>(null);
+  // For the Ol-ga names of the people who accepted.
+  const [chats, setChats] = useState<Meeting[]>([]);
   const [batchId, setBatchId] = useState<string | null>(null);
   const [resending, setResending] = useState<string | null>(null);
   // One key per invitation being sent again, kept until it works.
@@ -89,7 +92,11 @@ export function InviteScreen({ navigation, route }: Props) {
 
   const loadInvited = useCallback(() => {
     loadImportedContacts()
-      .then(setInvited)
+      .then((list) => {
+        setInvited(list);
+        if (!list.some((p) => p.invitation_status === 'ACCEPTED')) return;
+        return coreApi.getMeetings().then((page) => setChats(page?.items ?? []));
+      })
       .catch((e) => {
         const line = safeLogLine('Load invitations', e);
         if (line) console.warn(line);
@@ -330,29 +337,29 @@ export function InviteScreen({ navigation, route }: Props) {
     </Pressable>
   );
 
+  const message = (conversationId: string, memberId: string) =>
+    navigation.getParent<NavigationProp<MainTabParamList>>()?.navigate('ChatTab', { screen: 'Conversation', params: { conversationId, memberId }, initial: false });
+
   const sentList =
     invited && invited.length > 0 ? (
-      <>
-        <Text style={styles.section}>Invitation links</Text>
+      <View>
+        {!manageOnly && <Text style={styles.section}>People you invited</Text>}
         {invited.map((p) => (
-          <Card key={p.link_id}>
-            <View>
-              <Text style={styles.name}>{p.label}</Text>
-              <Text style={styles.note}>{p.invitation_status ? INVITE_STATUS_LABEL[p.invitation_status] : 'Not invited'}</Text>
-            </View>
-            <View style={styles.row}>
-              {canResend(p.invitation_status) && (
-                <Button track="invite_new_link" label="New link" accessibilityLabel={`Create new link for ${p.label}`} small variant="secondary" loading={resending === p.invitation_id} onPress={() => resend(p)} />
-              )}
-              {moreButton({ link_id: p.link_id, invitation_id: p.invitation_id, name: p.label, status: p.invitation_status })}
-            </View>
-          </Card>
+          <InvitedRow
+            key={p.link_id}
+            person={p}
+            chats={chats}
+            resending={resending}
+            onResend={resend}
+            onMessage={message}
+            trailing={moreButton({ link_id: p.link_id, invitation_id: p.invitation_id, name: invitedName(p, chats), status: p.invitation_status })}
+          />
         ))}
-        <Text style={styles.note}>Creating a new link cancels the old one.</Text>
-      </>
+        <Text style={styles.footnote}>Resending cancels the old link.</Text>
+      </View>
     ) : null;
 
-  const header = <BackHeader onBack={() => navigation.goBack()} title={phase === 'pick' ? 'Invite your contacts' : 'Invite people'} />;
+  const header = <BackHeader onBack={() => navigation.goBack()} title={manageOnly ? 'People you invited' : phase === 'pick' ? 'Invite your contacts' : 'Invite people'} />;
 
   if (manageOnly) {
     return (
@@ -414,7 +421,7 @@ export function InviteScreen({ navigation, route }: Props) {
             </View>
           </Card>
         ))}
-        {links.length > 0 && <Text style={styles.note}>The links are shown only here. If you leave, use New link to replace one.</Text>}
+        {links.length > 0 && <Text style={styles.note}>The links are shown only here. If you leave, use Resend to get a new one.</Text>}
         <Button track="done" label="Done" variant="secondary" onPress={() => navigation.goBack()} />
         <InviteQrSheet link={qr} onClose={() => setQr(null)} />
       </Screen>
@@ -501,6 +508,7 @@ const makeStyles = (colors: ThemeColors) =>
     name: { fontSize: typeSize.body, fontWeight: semibold, color: colors.text },
     row: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'flex-end', gap: 8, marginTop: 6 },
     more: { paddingVertical: 8, paddingLeft: 4 },
+    footnote: { fontSize: typeSize.supporting, lineHeight: 20, color: colors.muted, marginTop: 16 },
     input: {
       backgroundColor: colors.surface,
       borderWidth: 1,

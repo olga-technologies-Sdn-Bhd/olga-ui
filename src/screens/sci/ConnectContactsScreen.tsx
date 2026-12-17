@@ -1,5 +1,6 @@
+import type { NavigationProp } from '@react-navigation/native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { Check, ChevronRight, CircleAlert, Contact, Link2, Plus } from 'lucide-react-native';
+import { CircleAlert, Contact, Plus } from 'lucide-react-native';
 import { useEffect, useMemo, useState } from 'react';
 import { Platform, StyleSheet, Text, View } from 'react-native';
 import { isUserCancelledLogin } from '../../auth/useEntraLogin';
@@ -7,12 +8,14 @@ import { BackHeader } from '../../components/BackHeader';
 import { Button } from '../../components/Button';
 import { showDialog } from '../../components/DialogHost';
 import { Screen } from '../../components/Screen';
-import { ConnectHero } from '../../components/sci/ConnectHero';
+import { InvitedPeople } from '../../components/sci/InvitedPeople';
+import { OlgaMark } from '../../components/OlgaMark';
 import { PressScale } from '../../components/sci/PressScale';
+import { ToggleSwitch } from '../../components/ToggleSwitch';
 import { AppleContactsMark, GoogleMark } from '../../components/sci/SourceIcons';
 import { environment } from '../../config/environments/selected';
 import { useAuth } from '../../context/AuthContext';
-import { HomeStackParamList } from '../../navigation/types';
+import { HomeStackParamList, MainTabParamList } from '../../navigation/types';
 import type { RawContact } from '../../sci/contacts';
 import { setGoogleContacts, setPhoneContacts, useConnectedContacts } from '../../sci/connectedContacts';
 import { forgetGoogle, forgetPhone, reconnectSources, rememberGoogle, rememberPhone } from '../../sci/contactSources';
@@ -25,7 +28,7 @@ import { haptics } from '../../utils/haptics';
 
 type Props = NativeStackScreenProps<HomeStackParamList, 'ConnectContacts'>;
 
-const PHONE_TITLE = Platform.OS === 'ios' ? 'Apple Contacts' : 'Phone contacts';
+const PHONE_TITLE = 'Phone contacts';
 const count = (n: number) => `${n.toLocaleString('en-GB')} ${n === 1 ? 'contact' : 'contacts'}`;
 const people = (n: number) => `${n.toLocaleString('en-GB')} ${n === 1 ? 'person' : 'people'}`;
 
@@ -44,15 +47,17 @@ function googleSummary(list: RawContact[]): string {
   return [people(seen.size), by.mail ? `${by.mail} from Gmail` : '', by.calendar ? `${by.calendar} from Calendar` : ''].filter(Boolean).join(' · ');
 }
 
-// "Make your network searchable" (the Happenstance flow): connect the phone's
-// contacts and Google accounts once; they are read again by themselves after.
+// Ol-ga asks where to look for the people the member already knows: the phone's
+// contacts and Google accounts, connected once and read again by themselves
+// after. The people already invited are listed underneath.
 export function ConnectContactsScreen({ navigation, route }: Props) {
   const { ventureId } = route.params;
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const { phone, googleAccounts, all } = useConnectedContacts();
   const state = useConnectedContacts();
-  const { memberId } = useAuth();
+  const { memberId, name } = useAuth();
+  const first = name?.trim().split(/\s+/)[0];
   const [busy, setBusy] = useState<'phone' | 'google' | null>(null);
   // Sources connected before are read again, without asking.
   const [refreshing, setRefreshing] = useState(true);
@@ -105,30 +110,46 @@ export function ConnectContactsScreen({ navigation, route }: Props) {
       { text: 'Disconnect', style: 'destructive', onPress: () => run().catch(() => undefined) },
     ]);
 
-  const connected = (track: string, label: string, onPress: () => void) => (
-    <PressScale track={track} onPress={onPress} style={styles.connected} accessibilityRole="button" accessibilityLabel={`${label} connected`} accessibilityHint="Disconnect">
-      <Check size={16} color={colors.positive} strokeWidth={2.5} />
-      <Text style={styles.connectedText}>Connected</Text>
-    </PressScale>
-  );
+  const togglePhone = () => {
+    if (!phone) return connectPhone();
+    if (memberId) disconnect(PHONE_TITLE, () => forgetPhone(memberId));
+  };
+  const disconnectGoogle = (email: string) => memberId && disconnect(email, () => forgetGoogle(memberId, email));
+  // With several accounts, each has its own Disconnect underneath.
+  const toggleGoogle = () => {
+    if (!googleAccounts.length) return connectGoogle();
+    if (googleAccounts.length === 1) disconnectGoogle(googleAccounts[0]);
+  };
 
   const showGoogle = googleContactsReady || environment.name !== 'prod';
 
   return (
     <Screen>
-      <BackHeader onBack={() => navigation.goBack()} />
-      <View style={styles.head}>
-        <Text style={styles.title} accessibilityRole="header">
-          Make your network searchable
-        </Text>
-        <Text style={styles.lead}>Connect {PHONE_TITLE === 'Apple Contacts' ? 'Apple Contacts' : 'your phone contacts'} or Google to see who you can reach.</Text>
+      <BackHeader
+        onBack={() => navigation.goBack()}
+        left={
+          <View style={styles.olga}>
+            <View style={styles.olgaMark}>
+              <OlgaMark size={22} color={colors.onInk} />
+            </View>
+            <View>
+              <Text style={styles.olgaName}>Ol-ga</Text>
+              <Text style={styles.olgaSub}>Building your network</Text>
+            </View>
+          </View>
+        }
+      />
+      <View style={styles.bubble}>
+        <Text style={styles.bubbleText}>{first ? `Hi ${first}, let’s` : 'Let’s'} find the people you already know.</Text>
       </View>
-      <ConnectHero />
 
       <View style={styles.card}>
+        <Text style={styles.question} accessibilityRole="header">
+          Where should I look?
+        </Text>
         <View style={styles.row}>
           {Platform.OS === 'ios' ? (
-            <AppleContactsMark size={50} />
+            <AppleContactsMark size={44} />
           ) : (
             <View style={[styles.icon, { backgroundColor: colors.tintGreen }]}>
               <Contact size={20} color={colors.onTintGreen} strokeWidth={2} />
@@ -136,89 +157,94 @@ export function ConnectContactsScreen({ navigation, route }: Props) {
           )}
           <View style={styles.text}>
             <Text style={styles.name}>{PHONE_TITLE}</Text>
-            <Text style={styles.sub}>{phone ? count(phone.length) : 'People from your address book'}</Text>
+            <Text style={styles.sub}>{phone ? count(phone.length) : refreshing ? 'Checking…' : 'People from your address book'}</Text>
           </View>
+          <ToggleSwitch track={phone ? 'disconnect_phone_contacts' : 'connect_phone_contacts'} on={!!phone} label={PHONE_TITLE} busy={busy === 'phone'} disabled={!!busy || (refreshing && !phone)} onToggle={togglePhone} />
         </View>
-        {phone ? (
-          connected('disconnect_phone_contacts', PHONE_TITLE, () => memberId && disconnect(PHONE_TITLE, () => forgetPhone(memberId)))
-        ) : refreshing ? (
-          <Text style={styles.checking}>Checking…</Text>
-        ) : (
-          <Button track="connect_phone_contacts" label="Share contacts" accessibilityLabel={`Share ${PHONE_TITLE}`} loading={busy === 'phone'} disabled={busy === 'google'} onPress={connectPhone} />
-        )}
-      </View>
 
-      {showGoogle && (
-        <View style={styles.card}>
-          <View style={styles.row}>
-            <View style={styles.tile}>
-              <GoogleMark size={26} />
+        {showGoogle && (
+          <>
+            <View style={styles.row}>
+              <View style={styles.tile}>
+                <GoogleMark size={24} />
+              </View>
+              <View style={styles.text}>
+                <Text style={styles.name}>Google</Text>
+                <Text style={styles.sub}>
+                  {googleAccounts.length
+                    ? googleSummary(state.google)
+                    : !googleContactsReady
+                      ? 'Coming soon'
+                      : busy === 'google'
+                        ? 'Connecting…'
+                        : refreshing
+                          ? 'Checking…'
+                          : 'Gmail, Calendar and Contacts'}
+                </Text>
+              </View>
+              {googleContactsReady && googleAccounts.length < 2 && (
+                <ToggleSwitch track={googleAccounts.length ? 'disconnect_google_contacts' : 'connect_google_contacts'} on={googleAccounts.length > 0} label="Google" busy={busy === 'google'} disabled={!!busy || (refreshing && !googleAccounts.length)} onToggle={toggleGoogle} />
+              )}
             </View>
-            <View style={styles.text}>
-              <Text style={styles.name}>Google</Text>
-              <Text style={styles.sub}>{googleAccounts.length ? googleSummary(state.google) : googleContactsReady ? 'Gmail, Calendar and Contacts' : 'Coming soon'}</Text>
-            </View>
-          </View>
-          {googleAccounts.map((email) => (
-            <View key={email} style={styles.account}>
-              <Text style={styles.email} numberOfLines={1}>
-                {email}
-              </Text>
-              {connected('disconnect_google_contacts', email, () => memberId && disconnect(email, () => forgetGoogle(memberId, email)))}
-            </View>
-          ))}
-          {googleContactsReady &&
-            (refreshing && !googleAccounts.length ? (
-              <Text style={styles.checking}>Checking…</Text>
-            ) : googleAccounts.length ? (
+            {googleAccounts.map((email) => (
+              <View key={email} style={styles.account}>
+                <Text style={styles.email} numberOfLines={1}>
+                  {email}
+                </Text>
+                {googleAccounts.length > 1 && (
+                  <PressScale track="disconnect_google_contacts" onPress={() => disconnectGoogle(email)} style={styles.accountAction} accessibilityRole="button" accessibilityLabel={`Disconnect ${email}`}>
+                    <Text style={styles.accountActionText}>Disconnect</Text>
+                  </PressScale>
+                )}
+              </View>
+            ))}
+            {googleContactsReady && googleAccounts.length > 0 && (
               <PressScale track="add_google_account" onPress={connectGoogle} disabled={!!busy} style={styles.another} accessibilityRole="button">
                 <Plus size={16} color={colors.text} strokeWidth={2} />
                 <Text style={styles.anotherText}>{busy === 'google' ? 'Connecting…' : 'Add another Google account'}</Text>
               </PressScale>
-            ) : (
-              <Button track="connect_google_contacts" label="Connect Google" loading={busy === 'google'} disabled={busy === 'phone'} onPress={connectGoogle} />
-            ))}
-        </View>
-      )}
+            )}
+          </>
+        )}
+
+        <Button track="continue" label="Build my SCI" disabled={all.length === 0 || !!busy} onPress={() => navigation.navigate('PeopleYouMayKnow', { ventureId })} />
+      </View>
 
       {/* Placeholder wording: to be confirmed by Ol-ga before release. */}
       <Text style={styles.note}>
-        From Google, Ol-ga reads your contacts, who was in your meetings and who you emailed (names and addresses only, never subjects or messages). It looks them up to find members who allow it. Nothing is saved, and nobody is contacted without your approval. Tap Connected to disconnect.
+        From Google, Ol-ga reads your contacts, who was in your meetings and who you emailed (names and addresses only, never subjects or messages). It looks them up to find members who allow it. Nothing is saved, and nobody is contacted without your approval.
       </Text>
 
-      <Button track="continue" label="Continue" disabled={all.length === 0 || !!busy} onPress={() => navigation.navigate('PeopleYouMayKnow', { ventureId })} />
-
-      <PressScale track="invitation_links" onPress={() => navigation.navigate('Invite', { ventureId, manage: true })} style={styles.linkRow} accessibilityRole="button">
-        <Link2 size={18} color={colors.accent} strokeWidth={2} />
-        <Text style={styles.linkText}>Invitations you’ve made</Text>
-        <ChevronRight size={18} color={colors.muted} />
-      </PressScale>
+      <InvitedPeople
+        onSeeAll={() => navigation.navigate('Invite', { ventureId, manage: true })}
+        onMessage={(conversationId, peerId) => navigation.getParent<NavigationProp<MainTabParamList>>()?.navigate('ChatTab', { screen: 'Conversation', params: { conversationId, memberId: peerId }, initial: false })}
+      />
     </Screen>
   );
 }
 
 const makeStyles = (colors: ThemeColors) =>
   StyleSheet.create({
-    head: { gap: 6 },
-    title: { fontSize: typeSize.title, fontWeight: semibold, color: colors.text },
-    lead: { fontSize: typeSize.body, lineHeight: 20, color: colors.muted },
-    card: { backgroundColor: colors.surface, borderRadius: radius.md, borderWidth: 1, borderColor: colors.line, padding: 14, gap: 12 },
+    olga: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+    olgaMark: { width: 38, height: 38, borderRadius: 19, backgroundColor: colors.ink, alignItems: 'center', justifyContent: 'center' },
+    olgaName: { fontSize: typeSize.body, fontWeight: semibold, color: colors.text },
+    olgaSub: { fontSize: 12, color: colors.muted },
+    bubble: { alignSelf: 'flex-start', maxWidth: '88%', backgroundColor: colors.surface2, borderRadius: 18, borderBottomLeftRadius: 6, paddingHorizontal: 15, paddingVertical: 12 },
+    bubbleText: { fontSize: typeSize.body, lineHeight: 21, color: colors.text },
+    card: { backgroundColor: colors.surface, borderRadius: 22, borderWidth: 1, borderColor: colors.line, padding: 16, gap: 12 },
+    question: { fontSize: typeSize.body, fontWeight: semibold, color: colors.text },
     row: { flexDirection: 'row', alignItems: 'center', gap: 12 },
     // Brand marks sit on white, as on Google's own buttons, in every theme.
-    tile: { width: 50, height: 50, borderRadius: 12, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: colors.line, alignItems: 'center', justifyContent: 'center' },
-    icon: { width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center' },
+    tile: { width: 44, height: 44, borderRadius: 12, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: colors.line, alignItems: 'center', justifyContent: 'center' },
+    icon: { width: 44, height: 44, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
     text: { flex: 1, gap: 2 },
     name: { fontSize: typeSize.body, fontWeight: semibold, color: colors.text },
     sub: { fontSize: typeSize.supporting, color: colors.muted },
-    checking: { fontSize: typeSize.supporting, color: colors.muted, textAlign: 'center', paddingVertical: 10 },
-    account: { gap: 8 },
-    email: { fontSize: typeSize.supporting, color: colors.text },
-    connected: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: colors.positiveSoft, borderRadius: radius.md, minHeight: 44 },
-    connectedText: { fontSize: typeSize.body, fontWeight: semibold, color: colors.positive },
+    account: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingLeft: 56 },
+    email: { flex: 1, fontSize: typeSize.supporting, color: colors.text },
+    accountAction: { minHeight: 44, justifyContent: 'center' },
+    accountActionText: { fontSize: typeSize.supporting, fontWeight: semibold, color: colors.accent },
     another: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: colors.surface2, borderRadius: radius.md, minHeight: 44 },
     anotherText: { fontSize: typeSize.body, fontWeight: semibold, color: colors.text },
-    note: { fontSize: typeSize.caption, lineHeight: 18, color: colors.muted },
-    // Clear of the Go Live button, which rises above the tab bar.
-    linkRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, minHeight: 44, marginBottom: 28 },
-    linkText: { fontSize: typeSize.body, fontWeight: semibold, color: colors.accent },
+    note: { fontSize: typeSize.caption, lineHeight: 18, color: colors.muted, textAlign: 'center', paddingHorizontal: 6 },
   });
