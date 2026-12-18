@@ -84,7 +84,7 @@ export function MeetupScreen({ route, navigation }: Props) {
 
 const makeStyles = (colors: ThemeColors) =>
   StyleSheet.create({
-    page: { gap: 0, paddingBottom: 24 },
+    page: { gap: 0 },
     flex: { flex: 1, gap: 1 },
     chat: { marginTop: 16 },
     pressed: { opacity: 0.6 },

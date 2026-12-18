@@ -210,7 +210,7 @@ function Row({ icon: Icon, title, sub, onPress, children, styles, colors, last }
 
 const makeStyles = (colors: ThemeColors) =>
   StyleSheet.create({
-    content: { gap: 0, paddingBottom: 28 },
+    content: { gap: 0 },
     intro: { fontSize: 14, lineHeight: 20, color: colors.muted, marginTop: 2, marginBottom: 18 },
     section: { fontFamily: fonts.bodyBold, fontSize: 12, fontWeight: semibold, letterSpacing: 0.8, color: colors.muted, marginBottom: 6 },
     sectionGap: { marginTop: 22 },
