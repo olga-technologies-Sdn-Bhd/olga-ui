@@ -41,27 +41,21 @@ export function expiresAt(now: number, days = INTENT_VALID_DAYS): string {
   return new Date(now + days * 24 * 60 * 60 * 1000).toISOString().replace(/\.\d{3}Z$/, 'Z');
 }
 
-// The offer and want intent IDs stay the same for a business (a save creates or
-// updates them); every save is a new intent_set_id, which is also its key.
-export type IntentIds = { offer_intent_id: string; want_intent_id: string };
-
-export const newIntentIds = (now = Date.now()): IntentIds => ({
-  offer_intent_id: newId('intent_offer', now),
-  want_intent_id: newId('intent_want', now),
-});
-
+// Every new save gets its own set, offer and want IDs: the backend cannot bind a
+// set that reuses an earlier offer or want. The set ID is also the request's key,
+// so a retry sends the very same request again.
 export function buildIntentSet(
   ventureId: string,
   offerText: string,
   wantText: string,
   preview: PrimaryIntentPreview,
-  ids: IntentIds,
   now = Date.now()
 ): VentureIntentSetRequest {
   return {
     intent_set_id: newId('intentset', now),
     venture_id: ventureId,
-    ...ids,
+    offer_intent_id: newId('intent_offer', now),
+    want_intent_id: newId('intent_want', now),
     offer_text: offerText,
     want_text: wantText,
     expires_at: expiresAt(now),
@@ -74,7 +68,7 @@ export function buildIntentSet(
 
 // What was saved last, kept on the phone: the contract has no call that returns
 // the whole current intent, so this is how the form comes back.
-export type SavedIntentSet = IntentIds & {
+export type SavedIntentSet = {
   venture_id: string;
   offer_text: string;
   want_text: string;
@@ -88,11 +82,12 @@ export function previewProblem(error: unknown): string {
   return connectionProblem(error) ?? GENERIC_PROBLEM;
 }
 
-// A second change of tags within 24 hours is a 409: the current intent stays,
-// and the server decides when it can be changed (never worked out here).
+// A second change of tags within 24 hours is RESOURCE_STATE_CONFLICT: the current
+// intent stays, and the server decides when it can be changed (never worked out
+// here). Any other 409, e.g. VENTURE_INTENT_BIND_FAILED, is a plain save error.
 export function intentProblem(error: unknown): string {
   if (error instanceof ApiError) {
-    if (error.status === 409 || error.code === 'RESOURCE_STATE_CONFLICT') {
+    if (error.code === 'RESOURCE_STATE_CONFLICT') {
       return 'Your tags were changed recently, so they can’t be changed again yet. Your current offer and want are unchanged. Try again in 24 hours.';
     }
     if (error.status === 400) return 'Please check what you wrote and try again.';

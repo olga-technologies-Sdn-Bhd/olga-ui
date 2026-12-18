@@ -3,6 +3,7 @@ import { CircleAlert } from 'lucide-react-native';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
 import { ApiError, withRetries } from '../../api/client';
+import { coreApi } from '../../api/core';
 import { nlpApi } from '../../api/nlp';
 import type { PrimaryIntentPreview, VentureIntentSetRequest } from '../../api/types';
 import { BackHeader } from '../../components/BackHeader';
@@ -21,13 +22,13 @@ import {
   cleanTags,
   INTENT_TEXT_MAX,
   intentProblem,
-  IntentIds,
   MAX_TAGS,
-  newIntentIds,
   previewProblem,
   SavedIntentSet,
 } from '../../sci/intents';
+import { expectNewScores } from '../../sci/pendingScores';
 import { safeLogLine } from '../../sci/problems';
+import { countOrNull } from '../../sci/score';
 import { radius, ThemeColors } from '../../theme/colors';
 import { useTheme } from '../../theme/ThemeContext';
 import { fonts, semibold, typeSize } from '../../theme/typography';
@@ -50,11 +51,9 @@ export function OfferWantScreen({ navigation, route }: Props) {
   const [preview, setPreview] = useState<PrimaryIntentPreview | null>(null);
   const [busy, setBusy] = useState<'preview' | 'save' | null>(null);
   const [justSaved, setJustSaved] = useState(false);
-  // The IDs of this business's offer and want stay the same on every save.
-  const ids = useRef<IntentIds | null>(null);
   // The same preview saved again after a lost answer is the same request (same
-  // intent_set_id and key); anything else is a new one.
-  const attempt = useRef<{ signature: string; request: VentureIntentSetRequest } | null>(null);
+  // IDs and key); anything else is a new one.
+  const attempt = useRef<{ signature: string; request: VentureIntentSetRequest; versionBefore: number | null } | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -69,7 +68,6 @@ export function OfferWantScreen({ navigation, route }: Props) {
         setOffer(s.offer_text);
         setWant(s.want_text);
         setTags(s.tags);
-        ids.current = { offer_intent_id: s.offer_intent_id, want_intent_id: s.want_intent_id };
       })
       .finally(() => active && setLoading(false));
     return () => {
@@ -102,16 +100,22 @@ export function OfferWantScreen({ navigation, route }: Props) {
 
   const save = async () => {
     if (!preview || !cleanOffer || !cleanWant || !memberId || busy) return;
-    ids.current ??= newIntentIds();
     const signature = `${cleanOffer}|${cleanWant}|${preview.tag_fingerprint}|${preview.previewed_at}`;
     if (attempt.current?.signature !== signature) {
-      attempt.current = { signature, request: buildIntentSet(ventureId, cleanOffer, cleanWant, preview, ids.current) };
+      attempt.current = { signature, request: buildIntentSet(ventureId, cleanOffer, cleanWant, preview), versionBefore: null };
     }
-    const request = attempt.current.request;
+    const current = attempt.current;
+    const request = current.request;
     setBusy('save');
+    // The score version on show before this save, to know when new ones are in.
+    current.versionBefore ??= await coreApi
+      .getSciSummary()
+      .then((s) => countOrNull(s.projection_version))
+      .catch(() => null);
     try {
       await withRetries((timeoutMs) => nlpApi.submitVentureIntentSet(request, { timeoutMs }));
-      const next: SavedIntentSet = { venture_id: ventureId, ...ids.current, offer_text: cleanOffer, want_text: cleanWant, tags: preview.canonical_tags };
+      if (current.versionBefore !== null) expectNewScores(memberId, current.versionBefore);
+      const next: SavedIntentSet = { venture_id: ventureId, offer_text: cleanOffer, want_text: cleanWant, tags: preview.canonical_tags };
       await saveIntentSet(memberId, next).catch(() => undefined);
       attempt.current = null;
       setSaved(next);
@@ -123,7 +127,7 @@ export function OfferWantScreen({ navigation, route }: Props) {
       // recently): the next try is a new one.
       if (e instanceof ApiError && e.status === 409) attempt.current = null;
       const line = safeLogLine('Save primary intent', e);
-      if (line) console.warn(line);
+      if (line) console.warn(`${line}, intent_set_id=${request.intent_set_id}`);
       showDialog("Couldn't save your details", intentProblem(e), undefined, { icon: CircleAlert, tone: 'danger' });
     } finally {
       setBusy(null);

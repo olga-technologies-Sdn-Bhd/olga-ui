@@ -17,8 +17,9 @@ import { SciStartSteps } from '../../components/sci/SciStartSteps';
 import { useAuth } from '../../context/AuthContext';
 import { HomeStackParamList } from '../../navigation/types';
 import { LayerKey, LAYERS, layerColor, layerOf, statusTag } from '../../sci/layers';
+import { isUpdatingScores } from '../../sci/pendingScores';
 import { connectionProblem, GENERIC_PROBLEM, safeLogLine } from '../../sci/problems';
-import { countOrNull, displayScore, isHistory, isRecalculating } from '../../sci/score';
+import { countOrNull, displayScore, isHistory } from '../../sci/score';
 import { useBackoffPoll } from '../../sci/useBackoffPoll';
 import { useBusiness } from '../../sci/useBusiness';
 import { useDesignations } from '../../sci/useDesignations';
@@ -43,7 +44,7 @@ type Filter = 'ALL' | LayerKey;
 export function SciScreen({ navigation, route }: Props) {
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
-  const { name } = useAuth();
+  const { name, memberId } = useAuth();
   const [focusKey, setFocusKey] = useState(0);
   const { business } = useBusiness(focusKey);
   const { inviteState, invite: quickInvite } = useQuickInvite(business?.venture_id ?? route.params?.ventureId);
@@ -97,18 +98,19 @@ export function SciScreen({ navigation, route }: Props) {
     }, [loadAll])
   );
 
-  // While the server recalculates, look at the summary every few seconds;
-  // once it is READY, read the lists again and stop.
-  const recalculating = isRecalculating(summary);
+  // While the server recalculates, or a saved intent is still queued, look at
+  // the summary every few seconds; once the new scores are in, read the lists
+  // again and stop. The last counts stay on screen meanwhile.
+  const updating = isUpdatingScores(memberId, summary);
   useBackoffPoll(
     async () => {
       const s = await coreApi.getSciSummary();
       setSummary(s);
-      if (isRecalculating(s)) return false;
+      if (isUpdatingScores(memberId, s)) return false;
       await loadAll();
       return true;
     },
-    { enabled: recalculating }
+    { enabled: updating }
   );
 
   const invite = () => {
@@ -166,7 +168,7 @@ export function SciScreen({ navigation, route }: Props) {
       ) : (
         <>
           <NetworkRing count={sciCount} people={closest} meInitials={initialsOf(name ?? '')} />
-          {recalculating && <Text style={styles.updating}>Updating your scores…</Text>}
+          {updating && <Text style={styles.updating}>Updating your scores…</Text>}
 
           <View style={styles.legend}>
             {LAYERS.map((l) => (

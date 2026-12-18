@@ -1,7 +1,7 @@
 import { ApiError, NETWORK_ERROR } from '../src/api/client';
 import type { PrimaryIntentPreview, SciContact } from '../src/api/types';
 import { businessesFrom, chooseBusiness } from '../src/sci/business';
-import { buildIntentSet, cleanIntentText, cleanTags, expiresAt, INTENT_TEXT_MAX, intentProblem, MAX_TAGS, newIntentIds, previewProblem } from '../src/sci/intents';
+import { buildIntentSet, cleanIntentText, cleanTags, expiresAt, INTENT_TEXT_MAX, intentProblem, MAX_TAGS, previewProblem } from '../src/sci/intents';
 import {
   appendPage,
   bandLabel,
@@ -125,30 +125,33 @@ describe('primary intent', () => {
   });
 
   it('saves exactly what was previewed, with tags in structured_intent', () => {
-    const ids = newIntentIds();
-    const set = buildIntentSet('venture_x', 'offer', 'want', preview, ids, Date.UTC(2026, 10, 22, 10, 0, 0));
+    const set = buildIntentSet('venture_x', 'offer', 'want', preview, Date.UTC(2026, 10, 22, 10, 0, 0));
     expect(set.structured_intent).toEqual({ tags: preview.canonical_tags });
     expect(set.tags).toEqual(preview.canonical_tags);
     expect(set.tag_fingerprint).toBe(preview.tag_fingerprint);
     expect(set.previewed_at).toBe(preview.previewed_at);
     expect(set.expires_at).toBe('2027-11-22T10:00:00Z');
     expect(set.intent_set_id).toMatch(/^intentset_/);
-    expect(set.offer_intent_id).toBe(ids.offer_intent_id);
   });
 
-  it('keeps the offer and want IDs and makes a new set ID every save', () => {
-    const ids = newIntentIds();
-    const a = buildIntentSet('v', 'o', 'w', preview, ids);
-    const b = buildIntentSet('v', 'o', 'w', preview, ids);
-    expect(a.offer_intent_id).toBe(b.offer_intent_id);
-    expect(a.want_intent_id).toBe(b.want_intent_id);
+  it('makes new set, offer and want IDs for every save', () => {
+    const a = buildIntentSet('v', 'o', 'w', preview);
+    const b = buildIntentSet('v', 'o', 'w', preview);
+    expect(a.intent_set_id).toMatch(/^intentset_/);
+    expect(a.offer_intent_id).toMatch(/^intent_offer_/);
+    expect(a.want_intent_id).toMatch(/^intent_want_/);
     expect(a.intent_set_id).not.toBe(b.intent_set_id);
-    expect(ids.offer_intent_id).toMatch(/^intent_offer_/);
-    expect(ids.want_intent_id).toMatch(/^intent_want_/);
+    expect(a.offer_intent_id).not.toBe(b.offer_intent_id);
+    expect(a.want_intent_id).not.toBe(b.want_intent_id);
   });
 
   it('tells the member the current intent is kept when the tags changed too recently', () => {
     expect(intentProblem(new ApiError(409, 'RESOURCE_STATE_CONFLICT', 'x'))).toMatch(/current offer and want are unchanged/);
+  });
+
+  it('does not blame the tags for any other 409', () => {
+    const problem = intentProblem(new ApiError(409, 'VENTURE_INTENT_BIND_FAILED', 'secret'));
+    expect(problem).not.toMatch(/tags|24 hours|secret/);
   });
 
   it('words other problems without repeating the server', () => {
