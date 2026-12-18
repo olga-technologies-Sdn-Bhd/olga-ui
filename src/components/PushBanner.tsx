@@ -74,6 +74,11 @@ function alreadyOnScreen({ data }: ForegroundPush): boolean {
     case 'connection_request':
       // The Commit banner covers Go Live and Network; Chat > Requests lists it live.
       return ['GoLive', 'NearbyPeople', 'LiveMatches', 'Sci', 'ChatHome'].includes(route?.name ?? '');
+    case 'match':
+      // Go Live shows new matches itself.
+      return ['GoLive', 'LiveMatches', 'NearbyPeople', 'AnywhereMatches'].includes(route?.name ?? '');
+    case 'meeting_confirm':
+      return route?.name === 'Updates' || route?.name === 'Home';
     default:
       return route?.name === 'EventDetail' && !!data.event_id && params.eventId === data.event_id;
   }

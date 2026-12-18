@@ -40,7 +40,7 @@ class MainApplication : Application(), ReactApplication {
     val manager = getSystemService(NotificationManager::class.java) ?: return
     listOf(
       Triple("messages", "Messages", NotificationManager.IMPORTANCE_HIGH),
-      Triple("commits", "Commits and requests", NotificationManager.IMPORTANCE_HIGH),
+      Triple("commits", "Commits and meetings", NotificationManager.IMPORTANCE_HIGH),
       Triple("golive", "Go Live matches", NotificationManager.IMPORTANCE_HIGH),
       Triple("events", "Events", NotificationManager.IMPORTANCE_DEFAULT),
       Triple("general", "Other updates", NotificationManager.IMPORTANCE_DEFAULT),

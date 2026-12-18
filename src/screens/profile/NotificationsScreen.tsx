@@ -30,11 +30,11 @@ const KINDS: { key: string; icon: LucideIcon | typeof GoLiveMark; title: string;
   {
     key: 'commits',
     icon: Handshake,
-    title: 'Commits and requests',
-    sub: 'Someone wants to meet you, or accepted your Commit',
-    purposes: ['CONNECTION_REQUEST', 'CONNECTION_ACCEPTED', 'INTRODUCTION_REQUEST'],
+    title: 'Commits and meetings',
+    sub: 'Someone wants to meet you, time to meet, and did you meet',
+    purposes: ['CONNECTION_REQUEST', 'CONNECTION_ACCEPTED', 'INTRODUCTION_REQUEST', 'MEETING_TIME', 'MEETING_CONFIRM'],
   },
-  { key: 'golive', icon: GoLiveMark, title: 'Go Live matches', sub: 'People who fit what you’re looking for, nearby', purposes: ['LIVE_MATCH'] },
+  { key: 'golive', icon: GoLiveMark, title: 'Go Live matches', sub: 'New people who fit what you’re looking for', purposes: ['MATCH'] },
   {
     key: 'events',
     icon: CalendarDays,
