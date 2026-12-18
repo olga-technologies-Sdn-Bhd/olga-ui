@@ -732,10 +732,13 @@ export type InviteBatchBody = {
 };
 
 // POST /v1/invitations/{token}/accept -> 200. No request body.
+// Accepting sends the inviter a connection request (lifecycle_state
+// REQUEST_PENDING); the two are connected once the inviter accepts it. There
+// is no conversation until then.
 export type AcceptInvitationResponse = {
   invitation_id: string;
-  connection_id: string;
-  conversation_id: string;
+  connection_request_id: string;
+  lifecycle_state: 'REQUEST_PENDING' | (string & {});
   link_id: string;
 };
 

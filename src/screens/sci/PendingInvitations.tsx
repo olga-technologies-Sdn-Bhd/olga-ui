@@ -8,7 +8,6 @@ import { Button } from '../../components/Button';
 import { Card } from '../../components/Card';
 import { showDialog } from '../../components/DialogHost';
 import { useInvitations } from '../../context/InvitationsContext';
-import { navigationRef } from '../../navigation/navigationRef';
 import { acceptProblem } from '../../sci/invitations';
 import { safeLogLine } from '../../sci/problems';
 import { ThemeColors } from '../../theme/colors';
@@ -31,12 +30,10 @@ export function PendingInvitations() {
     const key = (keys.current[id] ??= newIdempotencyKey());
     setBusy(id);
     try {
-      const accepted = await withRetries((timeoutMs) => coreApi.acceptPendingInvitation(id, { idempotencyKey: key, timeoutMs }));
+      await withRetries((timeoutMs) => coreApi.acceptPendingInvitation(id, { idempotencyKey: key, timeoutMs }));
       delete keys.current[id];
       remove(id);
-      if (navigationRef.isReady()) {
-        navigationRef.navigate('ChatTab', { screen: 'Conversation', params: { conversationId: accepted.conversation_id }, initial: false });
-      }
+      showDialog('Request sent', `We've asked ${invite.inviter_display_name} to confirm. You'll be connected and can chat once they accept.`);
     } catch (e) {
       const problem = acceptProblem(e);
       const line = safeLogLine('Accept pending invitation', e);
@@ -61,7 +58,7 @@ export function PendingInvitations() {
               {[p.inviter_headline, p.venture_name].filter(Boolean).join(' · ')}
             </Text>
           )}
-          <Text style={styles.body}>If you accept, you will be connected and can chat.</Text>
+          <Text style={styles.body}>If you accept, {p.inviter_display_name} confirms and then you're connected and can chat.</Text>
           <Button track="accept" label="Accept" small loading={busy === p.invitation_id} onPress={() => accept(p)} style={styles.action} />
         </Card>
       ))}

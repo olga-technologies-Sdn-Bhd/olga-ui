@@ -11,7 +11,6 @@ import { Card } from '../../components/Card';
 import { showDialog } from '../../components/DialogHost';
 import { Screen } from '../../components/Screen';
 import { clearInviteToken, heldInviteToken } from '../../navigation/inviteLinks';
-import { navigationRef } from '../../navigation/navigationRef';
 import { HomeStackParamList } from '../../navigation/types';
 import { acceptProblem, EXPIRED_INVITATION, openProblem } from '../../sci/invitations';
 import { safeLogLine } from '../../sci/problems';
@@ -30,7 +29,7 @@ export function AcceptInvitationScreen({ navigation, route }: Props) {
   // One key for this invitation: trying again after a lost answer is safe.
   const key = useRef(newIdempotencyKey()).current;
   const [busy, setBusy] = useState(false);
-  const [conversationId, setConversationId] = useState<string | null>(null);
+  const [requested, setRequested] = useState(false);
   const [stuck, setStuck] = useState<string | null>(null);
   // Who sent it, once Ol-ga says; null while loading or if it couldn't say.
   const [opened, setOpened] = useState<OpenedInvitation | null>(null);
@@ -70,9 +69,9 @@ export function AcceptInvitationScreen({ navigation, route }: Props) {
     if (!token || busy) return;
     setBusy(true);
     try {
-      const accepted = await withRetries((timeoutMs) => coreApi.acceptInvitation(token, { idempotencyKey: key, timeoutMs }));
+      await withRetries((timeoutMs) => coreApi.acceptInvitation(token, { idempotencyKey: key, timeoutMs }));
       clearInviteToken(token);
-      setConversationId(accepted.conversation_id);
+      setRequested(true);
     } catch (e) {
       const problem = acceptProblem(e);
       const line = safeLogLine('Accept invitation', e);
@@ -93,23 +92,19 @@ export function AcceptInvitationScreen({ navigation, route }: Props) {
     navigation.goBack();
   };
 
-  const openChat = () => {
-    if (!conversationId) return;
-    if (navigationRef.isReady()) navigationRef.navigate('ChatTab', { screen: 'Conversation', params: { conversationId }, initial: false });
-  };
 
   return (
     <Screen>
       <BackHeader onBack={notNow} title="Invitation" />
-      {conversationId ? (
+      {requested ? (
         <>
           <Card>
-            <Text style={styles.title}>You're connected</Text>
+            <Text style={styles.title}>Request sent</Text>
             <Text style={styles.body}>
-              {opened ? `You can now chat with ${opened.inviter_display_name}.` : 'You can now chat with the person who invited you.'}
+              {`We've asked ${opened?.inviter_display_name ?? 'the person who invited you'} to confirm. You'll be connected and can chat once they accept.`}
             </Text>
           </Card>
-          <Button track="open_chat" label="Open chat" onPress={openChat} />
+          <Button track="invitation_done" label="Done" onPress={() => navigation.goBack()} />
         </>
       ) : stuck || !token ? (
         <Card>
@@ -121,7 +116,9 @@ export function AcceptInvitationScreen({ navigation, route }: Props) {
             <Text style={styles.title}>{opened ? `${opened.inviter_display_name} invited you to connect` : "You've been invited to connect"}</Text>
             {opened?.venture_name ? <Text style={styles.note}>{opened.venture_name}</Text> : null}
             <Text style={styles.body}>
-              {opened ? 'If you accept, you will be connected and can chat.' : 'Someone you know invited you on Ol-ga. If you accept, you will be connected and can chat.'}
+              {opened
+                ? `If you accept, ${opened.inviter_display_name} confirms and then you're connected and can chat.`
+                : "Someone you know invited you on Ol-ga. If you accept, they confirm and then you're connected and can chat."}
             </Text>
           </Card>
           <Button track="accept" label="Accept" loading={busy || opening} onPress={accept} />
