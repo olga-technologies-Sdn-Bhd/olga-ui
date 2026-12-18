@@ -3,6 +3,7 @@ import * as Keychain from 'react-native-keychain';
 import { newIdempotencyKey } from '../api/client';
 import { coreApi } from '../api/core';
 import { APP_VERSION, keychainService } from '../config/env';
+import type { PushRegistration } from '../push/push';
 
 // This installation's ID for /v1/me/devices: made once, kept on the phone
 // (not backed up, so a new phone is a new device).
@@ -19,11 +20,13 @@ async function deviceId(): Promise<string> {
   return id;
 }
 
-// On sign-in. No push token yet: push isn't set up.
-export async function registerDevice() {
+// On sign-in, and again when the push token changes. Without a token (push not
+// allowed, or not set up in this build) the phone is still registered.
+export async function registerDevice(push?: PushRegistration | null) {
   await coreApi.registerDevice(await deviceId(), {
     platform: Platform.OS === 'ios' ? 'IOS' : 'ANDROID',
     app_version: APP_VERSION,
+    ...(push ?? {}),
   });
 }
 

@@ -20,6 +20,7 @@ import { trackScreen } from './src/analytics/analytics';
 import { navigationRef } from './src/navigation/navigationRef';
 import { trackTabOrigin } from './src/navigation/returnToTab';
 import { RootNavigator } from './src/navigation/RootNavigator';
+import { startPushTaps } from './src/push/push';
 import { ThemeProvider, useTheme } from './src/theme/ThemeContext';
 import { fonts } from './src/theme/typography';
 
@@ -39,6 +40,8 @@ function ThemedApp() {
     // Event links (QR codes, shares) can open the app before sign-in.
     startEventLinks();
     startInviteLinks();
+    // A tapped notification can open the app too.
+    startPushTaps();
   }, []);
   const { scheme, colors } = useTheme();
   const navTheme = useMemo(() => {

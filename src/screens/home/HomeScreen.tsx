@@ -28,7 +28,8 @@ import { radius, ThemeColors } from '../../theme/colors';
 import { useTheme } from '../../theme/ThemeContext';
 import { fonts, semibold, touchTarget, typeSize } from '../../theme/typography';
 import { OlgaMark } from '../../components/OlgaMark';
-import { initialsOf, UpdateRow, useUpdates, useUpdatesFeed } from './updates';
+import { initialsOf, unseenUpdates, UpdateRow, useUpdates, useUpdatesFeed } from './updates';
+import { usePrefs } from '../../context/PrefsContext';
 
 type Props = CompositeScreenProps<NativeStackScreenProps<HomeStackParamList, 'Home'>, BottomTabScreenProps<MainTabParamList>>;
 
@@ -242,6 +243,9 @@ export function HomeScreen({ navigation }: Props) {
   }
 
   const updates = useUpdates(meetings, feed, notices);
+  // New since the member last opened Updates: the dot on the bell and the "N new".
+  const { prefs } = usePrefs();
+  const unseen = unseenUpdates(updates, prefs.seenUpdates).length;
   // Home shows the newest few; the bell and See all open them all.
   const shown = updates.slice(0, HOME_UPDATES);
   const weekEnd = new Date(now);
@@ -371,7 +375,7 @@ export function HomeScreen({ navigation }: Props) {
         >
           <View style={styles.updatesHead}>
             <Text style={styles.h2}>
-              Updates{updates.length > 0 && <Text style={styles.newCount}>{`  ${updates.length} new`}</Text>}
+              Updates{unseen > 0 && <Text style={styles.newCount}>{`  ${unseen} new`}</Text>}
             </Text>
             {updates.length > HOME_UPDATES && (
               <Text style={styles.seeAll} onPress={() => navigation.navigate('Updates')} accessibilityRole="button" suppressHighlighting>
@@ -488,9 +492,10 @@ export function HomeScreen({ navigation }: Props) {
               style={styles.headerAction}
               onPress={() => navigation.navigate('Updates')}
               accessibilityRole="button"
-              accessibilityLabel="Notifications"
+              accessibilityLabel={unseen > 0 ? `Notifications, ${unseen} new` : 'Notifications'}
             >
               <Bell size={22} color={colors.text} strokeWidth={2} />
+              {unseen > 0 && <View style={[styles.bellDot, { borderColor: colors.bg }]} />}
             </Pressable>
             <Pressable track="your_account" onPress={() => navigation.navigate('Profile')} hitSlop={8} accessibilityRole="button" accessibilityLabel="Your account">
               <Avatar own initials={(firstName || '?').slice(0, 1).toUpperCase()} size="sm" dark />
@@ -530,6 +535,8 @@ const makeStyles = (colors: ThemeColors) =>
     hero: { paddingHorizontal: SIDE, paddingTop: 2, paddingBottom: 2 },
     me: { flexDirection: 'row', alignItems: 'center', gap: 6 },
     headerAction: { width: touchTarget, height: touchTarget, alignItems: 'center', justifyContent: 'center' },
+    // X-style dot on the bell's top right.
+    bellDot: { position: 'absolute', top: 9, right: 10, width: 10, height: 10, borderRadius: 5, borderWidth: 2, backgroundColor: '#1D9BF0' },
     greeting: { fontFamily: fonts.headingBold, fontSize: typeSize.title, lineHeight: 34, fontWeight: semibold, letterSpacing: -1, color: colors.text },
     askWrap: { position: 'absolute', left: 0, right: 0, paddingHorizontal: SIDE, justifyContent: 'center' },
     ask: {

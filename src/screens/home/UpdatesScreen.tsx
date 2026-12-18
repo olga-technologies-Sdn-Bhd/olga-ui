@@ -1,16 +1,17 @@
 import { useFocusEffect } from '@react-navigation/native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { coreApi } from '../../api/core';
 import type { Meeting } from '../../api/types';
 import { BackHeader } from '../../components/BackHeader';
 import { Screen } from '../../components/Screen';
 import { useEvents } from '../../context/EventsContext';
+import { usePrefs } from '../../context/PrefsContext';
 import { HomeStackParamList } from '../../navigation/types';
 import { ThemeColors } from '../../theme/colors';
 import { useTheme } from '../../theme/ThemeContext';
-import { UpdateRow, useUpdates, useUpdatesFeed } from './updates';
+import { unseenUpdates, UpdateRow, useUpdates, useUpdatesFeed } from './updates';
 
 type Props = NativeStackScreenProps<HomeStackParamList, 'Updates'>;
 
@@ -35,6 +36,13 @@ export function UpdatesScreen({ navigation }: Props) {
     }, [load]),
   );
   const updates = useUpdates(meetings, feed, notices);
+
+  // Everything shown here counts as seen: the bell's dot goes away.
+  const { prefs, markUpdatesSeen } = usePrefs();
+  const unseenKeys = unseenUpdates(updates, prefs.seenUpdates).map((u) => u.key).join('|');
+  useEffect(() => {
+    if (unseenKeys) markUpdatesSeen(unseenKeys.split('|'));
+  }, [unseenKeys, markUpdatesSeen]);
 
   return (
     <Screen onRefresh={async () => { await Promise.all([refreshEvents(), load()]); }}>

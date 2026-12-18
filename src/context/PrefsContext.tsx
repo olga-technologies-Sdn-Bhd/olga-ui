@@ -68,9 +68,11 @@ export type MemberPrefs = {
   meetings: Record<string, MeetingAnswer>;
   privacy: Privacy;
   contactNotes: Record<string, ContactNote>;
+  // Updates already shown on the Updates screen, newest last (the bell's dot).
+  seenUpdates: string[];
 };
 
-const DEFAULT_PREFS: MemberPrefs = { goLiveColor: 'charcoal', liveDuration: 60, filters: DEFAULT_FILTERS, tipsDone: {}, meetings: {}, privacy: DEFAULT_PRIVACY, contactNotes: {} };
+const DEFAULT_PREFS: MemberPrefs = { goLiveColor: 'charcoal', liveDuration: 60, filters: DEFAULT_FILTERS, tipsDone: {}, meetings: {}, privacy: DEFAULT_PRIVACY, contactNotes: {}, seenUpdates: [] };
 const ASK_AGAIN_MS = 24 * 3600 * 1000;
 
 type PrefsState = {
@@ -83,6 +85,7 @@ type PrefsState = {
   saveMeeting: (memberId: string, answer: MeetingAnswer) => void;
   setPrivacy: (change: Partial<Privacy>) => void;
   setContactNote: (linkId: string, change: Partial<ContactNote>) => void;
+  markUpdatesSeen: (keys: string[]) => void;
 };
 
 const PrefsContext = createContext<PrefsState | undefined>(undefined);
@@ -108,6 +111,7 @@ function withDefaults(stored?: Partial<MemberPrefs>): MemberPrefs {
     meetings: { ...stored?.meetings },
     privacy: { ...DEFAULT_PRIVACY, ...stored?.privacy },
     contactNotes: stored?.contactNotes ?? {},
+    seenUpdates: stored?.seenUpdates ?? [],
   };
 }
 
@@ -170,6 +174,12 @@ export function PrefsProvider({ children }: { children: React.ReactNode }) {
       setPrivacy: (change: Partial<Privacy>) => update((p) => ({ ...p, privacy: { ...p.privacy, ...change } })),
       setContactNote: (linkId: string, change: Partial<ContactNote>) =>
         update((p) => ({ ...p, contactNotes: { ...p.contactNotes, [linkId]: { ...p.contactNotes[linkId], ...change } } })),
+      // Unchanged prefs (nothing new) save nothing. Keeps the newest 300.
+      markUpdatesSeen: (keys: string[]) =>
+        update((p) => {
+          const fresh = keys.filter((k) => !p.seenUpdates.includes(k));
+          return fresh.length ? { ...p, seenUpdates: [...p.seenUpdates, ...fresh].slice(-300) } : p;
+        }),
     }),
     [update]
   );
