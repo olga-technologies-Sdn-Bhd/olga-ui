@@ -1,7 +1,7 @@
 // Ol-ga places: venues where members meet. They come from Core
-// (GET /v1/venues). Until a dev server has that API, the app shows sample
-// places instead, marked as a preview. Venues don't have a category or perks
-// yet, so real ones show as "Venue".
+// (GET /v1/venues), with the details admins enter (type, cuisine, area,
+// description, address, map position). Until a dev server has that API, the
+// app shows sample places instead, marked as a preview.
 
 import { ApiError } from './client';
 import { coreApi } from './core';
@@ -23,7 +23,34 @@ export type Place = {
   events_here: { name: string; when: string; event_id?: string }[];
   // Two warm tones for the picture placeholder, for venues without a photo.
   tones: [string, string];
+  // From the venue's details, when an admin entered them.
+  type?: string; // e.g. "Restaurant", as entered
+  cuisines?: string[];
+  description?: string;
+  address?: string;
+  country?: string;
+  latitude?: number;
+  longitude?: number;
 };
+
+// "Restaurant · Italian, Japanese": the venue's own type (or the sample's category) and cuisine.
+// The venue page lists every cuisine itself, so it asks without them.
+export function placeKind(p: Place, withCuisine = true): string {
+  const type = p.type || (p.category === 'VENUE' ? '' : categoryLabel(p.category));
+  const cuisine = withCuisine ? (p.cuisines ?? []).slice(0, 2).join(', ') : '';
+  return [type, cuisine].filter(Boolean).join(' · ') || categoryLabel(p.category);
+}
+
+// "Bukit Damansara, Kuala Lumpur" (the city once when the area is the city).
+export function placeWhere(p: Place): string {
+  return [p.area, p.city].filter((x, i, all) => !!x && all.findIndex((y) => y?.toLowerCase() === x.toLowerCase()) === i).join(', ');
+}
+
+// A map pin needs both coordinates, finite and in range (0 is a real coordinate).
+export function placeHasPosition(p: Place): boolean {
+  const { latitude: lat, longitude: lng } = p;
+  return typeof lat === 'number' && typeof lng === 'number' && Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180;
+}
 
 export const PLACE_CATEGORIES: { key: PlaceCategory | 'ALL'; label: string }[] = [
   { key: 'ALL', label: 'All' },
@@ -157,8 +184,11 @@ function taglineFor(events: EventSummary[]) {
   return [on ? 'Event on now' : '', later ? `${later} ${later === 1 ? 'event' : 'events'} coming up` : ''].filter(Boolean).join(' · ') || 'No events coming up';
 }
 
+const clean = (s?: string | null) => (s ?? '').trim() || undefined;
+
 function fromVenue(v: VenueSummary | VenueDetail, events: EventSummary[]): Place {
-  const area = v.city || v.region || '';
+  const d = v.details ?? {};
+  const area = clean(d.locality) || v.city || v.region || '';
   return {
     place_id: v.venue_id,
     name: v.name,
@@ -172,6 +202,13 @@ function fromVenue(v: VenueSummary | VenueDetail, events: EventSummary[]): Place
     perks: [],
     events_here: events.map((e) => ({ name: e.name, when: when(e), event_id: e.event_id })),
     tones: tonesFor(v.venue_id),
+    type: clean(d.venue_type),
+    cuisines: (d.cuisines ?? []).map((c) => c.trim()).filter(Boolean),
+    description: clean(d.description),
+    address: clean(d.address),
+    country: v.country_code,
+    latitude: d.latitude ?? undefined,
+    longitude: d.longitude ?? undefined,
   };
 }
 

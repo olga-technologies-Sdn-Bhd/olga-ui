@@ -206,7 +206,8 @@ export function HostEventScreen({ navigation, route }: Props) {
       <BottomSheet visible={sheet === 'venue'} onClose={() => setSheet(null)} title="Venue">
         <SheetChoices
           options={[
-            ...venues.map((v) => ({ value: v.venue_id, label: [v.name, v.city].filter(Boolean).join(' · ') })),
+            // Branches of one venue differ by area: "Name · Bangsar, Kuala Lumpur".
+            ...venues.map((v) => ({ value: v.venue_id, label: [v.name, [v.details?.locality?.trim(), v.city].filter((x, i, all) => !!x && all.findIndex((y) => y?.toLowerCase() === x.toLowerCase()) === i).join(', ')].filter(Boolean).join(' · ') })),
             { value: ELSEWHERE, label: 'Somewhere else' },
           ]}
           value={form.venueId ?? (form.customVenue ? ELSEWHERE : null)}

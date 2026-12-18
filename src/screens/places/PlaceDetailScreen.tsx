@@ -1,8 +1,8 @@
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { CalendarClock, ChevronLeft, CircleCheck, Star, UtensilsCrossed } from 'lucide-react-native';
+import { CalendarClock, ChevronLeft, CircleCheck, MapPin, Star, UtensilsCrossed } from 'lucide-react-native';
 import { useEffect, useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
-import { categoryLabel, Place, placesApi } from '../../api/places';
+import { Place, placeKind, placesApi, placeWhere } from '../../api/places';
 import { showDialog } from '../../components/DialogHost';
 import { VenuePicture } from '../../components/VenuePicture';
 import { Pressable } from '../../components/Pressable';
@@ -16,8 +16,8 @@ type Props = NativeStackScreenProps<EventsStackParamList, 'PlaceDetail'>;
 
 const PERK_ICONS = [UtensilsCrossed, Star, CircleCheck];
 
-// A place: who's there now, what members get, events held there, and
-// (once bookings open) reserving a table or hosting an event.
+// A place: what it is, where it is, who's there now, events held there, and
+// hosting an event. (No table reservations until Ol-ga has a booking flow.)
 export function PlaceDetailScreen({ navigation, route }: Props) {
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
@@ -65,7 +65,8 @@ export function PlaceDetailScreen({ navigation, route }: Props) {
             </View>
           )}
           <Text style={styles.title}>{place.name}</Text>
-          <Text style={styles.sub}>{[place.tagline, place.area].filter(Boolean).join(' · ')}</Text>
+          <Text style={styles.sub}>{[placeKind(place, false), placeWhere(place)].filter(Boolean).join(' · ')}</Text>
+          {!!place.description && <Text style={styles.description}>{place.description}</Text>}
 
           {place.members_here > 0 ? (
             <View style={styles.here}>
@@ -89,9 +90,31 @@ export function PlaceDetailScreen({ navigation, route }: Props) {
             );
           })}
 
+          {(!!place.address || (place.cuisines?.length ?? 0) > 0) && (
+            <>
+              <Text style={styles.label}>ABOUT</Text>
+              {(place.cuisines?.length ?? 0) > 0 && (
+                <View style={styles.perk}>
+                  <UtensilsCrossed size={17} color={colors.text} strokeWidth={1.9} />
+                  <Text style={styles.perkText}>{place.cuisines!.join(', ')}</Text>
+                </View>
+              )}
+              {!!place.address && (
+                <View style={styles.perk}>
+                  <MapPin size={17} color={colors.text} strokeWidth={1.9} />
+                  <Text style={styles.perkText} selectable>
+                    {[place.address, placeWhere(place)].filter(Boolean).join(', ')}
+                  </Text>
+                </View>
+              )}
+            </>
+          )}
+
+          {!place.place_id.startsWith('plc_') && <Text style={styles.label}>EVENTS HERE</Text>}
+          {!place.place_id.startsWith('plc_') && place.events_here.length === 0 && <Text style={styles.quiet}>No events coming up here yet.</Text>}
           {place.events_here.length > 0 && (
             <>
-              <Text style={styles.label}>EVENTS HERE</Text>
+              {place.place_id.startsWith('plc_') && <Text style={styles.label}>EVENTS HERE</Text>}
               {place.events_here.map((e) =>
                 e.event_id ? (
                   <Pressable track="place_event_open" key={e.event_id} onPress={() => navigation.navigate('EventDetail', { eventId: e.event_id! })} accessibilityRole="button" hitSlop={4}>
@@ -107,17 +130,11 @@ export function PlaceDetailScreen({ navigation, route }: Props) {
               )}
             </>
           )}
-          <Text style={styles.meta}>
-            {[categoryLabel(place.category), place.city].filter(Boolean).join(' · ')}
-            {place.place_id.startsWith('plc_') ? ' · Sample place for preview' : ''}
-          </Text>
+          {place.place_id.startsWith('plc_') && <Text style={styles.meta}>Sample place for preview</Text>}
         </View>
       </ScrollView>
 
       <View style={[styles.actions, { bottom: paddingBottom - 8 }]}>
-        <Pressable track="place_reserve" onPress={() => soon('Reserving a table')} accessibilityRole="button" style={({ pressed }) => [styles.btn, styles.btnOutline, pressed && styles.pressed]}>
-          <Text style={styles.btnOutlineText}>Reserve a table</Text>
-        </Pressable>
         <Pressable track="place_host" onPress={() => (!place.place_id.startsWith('plc_') ? navigation.navigate('HostEvent', { venueId: place.place_id }) : soon('Hosting'))} accessibilityRole="button" style={({ pressed }) => [styles.btn, styles.btnInk, pressed && styles.pressed]}>
           <Text style={styles.btnInkText}>Host here</Text>
         </Pressable>
@@ -140,6 +157,7 @@ const makeStyles = (colors: ThemeColors) =>
     badgeText: { fontFamily: fonts.bodyBold, fontSize: 10.5, fontWeight: semibold, color: '#0F1419' },
     title: { fontFamily: fonts.headingExtraBold, fontSize: 22, fontWeight: semibold, color: colors.text, marginTop: 6 },
     sub: { fontSize: 13, color: colors.muted, marginTop: -6 },
+    description: { fontSize: 14, lineHeight: 20, color: colors.text },
     here: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderRadius: 12, backgroundColor: colors.positiveSoft, marginVertical: 4 },
     hereTitle: { fontFamily: fonts.bodyBold, fontSize: 13.5, fontWeight: semibold, color: colors.positive },
     hereSub: { fontSize: 12, color: colors.positive, opacity: 0.85 },
@@ -153,8 +171,6 @@ const makeStyles = (colors: ThemeColors) =>
     meta: { fontSize: 11.5, color: colors.muted, marginTop: 6 },
     actions: { position: 'absolute', left: 16, right: 16, flexDirection: 'row', gap: 10 },
     btn: { flex: 1, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center' },
-    btnOutline: { borderWidth: StyleSheet.hairlineWidth, borderColor: colors.outline, backgroundColor: colors.bg },
-    btnOutlineText: { fontFamily: fonts.bodyBold, fontSize: 14, fontWeight: semibold, color: colors.text },
     btnInk: { backgroundColor: colors.ink },
     btnInkText: { fontFamily: fonts.bodyBold, fontSize: 14, fontWeight: semibold, color: colors.onInk },
     pressed: { opacity: 0.7 },

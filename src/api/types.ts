@@ -407,6 +407,17 @@ export type MemberUpdate = {
 };
 
 // A venue as members see it (GET /v1/venues): members live there now and its events still to come.
+// Admin-entered venue details (Core omits empty ones; older venues may have none).
+export type VenueDetails = {
+  venue_type?: string | null;
+  cuisines?: string[] | null;
+  description?: string | null;
+  locality?: string | null;
+  address?: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
+};
+
 export type VenueSummary = {
   venue_id: string;
   name: string;
@@ -416,6 +427,7 @@ export type VenueSummary = {
   members_here_now: number;
   upcoming_event_count: number;
   next_event?: EventSummary;
+  details?: VenueDetails | null;
 };
 // GET /v1/venues/{venue_id}: its events that haven't ended, happening now first.
 export type VenueDetail = Omit<VenueSummary, 'upcoming_event_count' | 'next_event'> & { events: EventSummary[] };
@@ -1110,7 +1122,7 @@ export type HostedEventRequest = {
   theme?: string;
 };
 
-export type HostingVenueOption = { venue_id: string; name: string; city?: string; timezone_id: string };
+export type HostingVenueOption = { venue_id: string; name: string; city?: string; timezone_id: string; details?: VenueDetails | null };
 
 // INVITED until the guest answers, then REGISTERED or DECLINED.
 export type EventInvitation = { event_id: string; member_id: string; status: string; e_tag: string };
