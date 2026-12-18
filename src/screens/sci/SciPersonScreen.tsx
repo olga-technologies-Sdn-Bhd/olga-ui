@@ -372,7 +372,7 @@ const makeStyles = (colors: ThemeColors) =>
     why: { marginTop: 12, padding: 14, borderRadius: 14, backgroundColor: '#0F1419', gap: 4 },
     whyLabel: { fontFamily: fonts.bodyBold, fontSize: 10.5, letterSpacing: 0.8, textTransform: 'uppercase', fontWeight: semibold, color: '#8B98A5' },
     whyText: { fontSize: 13.5, lineHeight: 19, color: '#FFFFFF' },
-    label: { fontFamily: fonts.bodyBold, fontSize: 10.5, letterSpacing: 0.8, textTransform: 'uppercase', fontWeight: semibold, color: colors.muted, marginTop: 14 },
+    label: { fontFamily: fonts.bodyBold, fontSize: 10.5, letterSpacing: 0.8, textTransform: 'uppercase', fontWeight: semibold, color: colors.text, marginTop: 14 },
     value: { fontSize: 13.5, color: colors.text, marginTop: 2 },
     valueEmpty: { color: colors.muted },
     notes: { marginTop: 4, minHeight: 56, padding: 12, borderRadius: 12, backgroundColor: colors.accentFill, fontSize: 13.5, lineHeight: 19, color: colors.text, textAlignVertical: 'top' },
