@@ -226,6 +226,10 @@ export const coreApi = {
   getNotifications: (params?: { limit?: number; cursor?: string | null }, options?: RequestOptions) =>
     client.get<InAppNotificationPage>(pagedPath('/v1/notifications', { limit: 20, ...params }), options),
 
+  // Saved choices only: a purpose with no entry is on.
+  getNotificationPreferences: (options?: RequestOptions) =>
+    client.get<NotificationPreference[]>('/v1/me/notification-preferences', options),
+
   updateNotificationPreference: async (body: NotificationPreferenceRequest, options?: RequestOptions) =>
     withEtag(await client.send<NotificationPreference>('PATCH', '/v1/me/notification-preferences', body, options)),
 

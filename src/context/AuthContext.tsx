@@ -6,7 +6,8 @@ import { forgetAllSources } from '../sci/contactSources';
 import { coreApi } from '../api/core';
 import { clearNearby } from '../nearby/store';
 import { registerDevice, removeDevice } from '../chat/device';
-import { onPushTokenChange, pushRegistration } from '../push/push';
+import { pushOnSignIn } from '../push/askPush';
+import { onPushTokenChange } from '../push/push';
 import { clearPendingText } from '../chat/textOutbox';
 import {
   AccountDeletionPendingError,
@@ -168,7 +169,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const failed = (e: unknown) => {
       if (__DEV__) console.warn(`Device registration failed (${e instanceof ApiError ? e.code : 'unknown'})`);
     };
-    pushRegistration(true)
+    pushOnSignIn()
       .catch(() => null)
       .then((push) => registerDevice(push))
       .catch(failed);
