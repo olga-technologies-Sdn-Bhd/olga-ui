@@ -77,15 +77,14 @@ export function PlacesView({ onOpen, paddingBottom }: { onOpen: (place: Place) =
             <Text style={styles.name}>{p.name}</Text>
             <Text style={styles.sub}>{placeKind(p)}</Text>
             {!!placeWhere(p) && <Text style={styles.sub}>{placeWhere(p)}</Text>}
-            <View style={styles.metaRow}>
-              {p.members_here > 0 && (
-                <>
-                  <View style={styles.dot} />
-                  <Text style={styles.here}>{p.members_here} {p.members_here === 1 ? 'member' : 'members'} here</Text>
-                </>
-              )}
-              {!!p.offer && <Text style={[styles.offer, p.members_here === 0 && styles.offerOnly]} numberOfLines={1}>{p.offer}</Text>}
-            </View>
+            {p.members_here > 0 && (
+              <View style={styles.metaRow}>
+                <View style={styles.dot} />
+                <Text style={styles.here}>{p.members_here} {p.members_here === 1 ? 'member' : 'members'} here</Text>
+              </View>
+            )}
+            {/* Its own line, so it lines up with the rest when the name is long. */}
+            {!!p.offer && <Text style={styles.sub}>{p.offer}</Text>}
           </View>
         </Pressable>
       ))}
@@ -111,6 +110,4 @@ const makeStyles = (colors: ThemeColors) =>
     metaRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 5, marginTop: 1 },
     dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.positive },
     here: { fontFamily: fonts.bodyBold, fontSize: 12, fontWeight: semibold, color: colors.positive },
-    offer: { flexShrink: 1, fontSize: 12, color: colors.muted, marginLeft: 6 },
-    offerOnly: { marginLeft: 0 },
   });
