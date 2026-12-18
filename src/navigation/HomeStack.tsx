@@ -3,6 +3,7 @@ import { screenErrorLayout } from '../errors/ErrorBoundary';
 import { HomeScreen } from '../screens/home/HomeScreen';
 import { UpdatesScreen } from '../screens/home/UpdatesScreen';
 import { OlgaAgentScreen } from '../screens/home/OlgaAgentScreen';
+import { NotificationsScreen } from '../screens/profile/NotificationsScreen';
 import { BlockedMembersScreen } from '../screens/profile/BlockedMembersScreen';
 import { DiscoveryScreen } from '../screens/profile/DiscoveryScreen';
 import { DeleteAccountScreen } from '../screens/profile/DeleteAccountScreen';
@@ -38,6 +39,7 @@ export function HomeStack() {
       <Stack.Screen name="DeleteAccount" component={DeleteAccountScreen} />
       <Stack.Screen name="HowYouAppear" component={HowYouAppearScreen} />
       <Stack.Screen name="BlockedMembers" component={BlockedMembersScreen} />
+      <Stack.Screen name="Notifications" component={NotificationsScreen} />
       <Stack.Screen name="Discovery" component={DiscoveryScreen} />
       <Stack.Screen name="Business" component={BusinessScreen} />
       <Stack.Screen name="OfferWant" component={OfferWantScreen} />

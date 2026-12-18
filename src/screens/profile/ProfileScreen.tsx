@@ -1,6 +1,6 @@
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useEffect, useMemo, useState } from 'react';
-import { Ban, BriefcaseBusiness, Camera, ChevronRight, Download, Eye, FileText, Hash, LogOut, LucideIcon, Mail, Phone, Search, Server, ShieldCheck } from 'lucide-react-native';
+import { Ban, Bell, BriefcaseBusiness, Camera, ChevronRight, Download, Eye, FileText, Hash, LogOut, LucideIcon, Mail, Phone, Search, Server, ShieldCheck } from 'lucide-react-native';
 import { Platform, StyleSheet, Text, View } from 'react-native';
 import { Pressable } from '../../components/Pressable';
 import { coreApi } from '../../api/core';
@@ -214,6 +214,18 @@ export function ProfileScreen({ navigation }: Props) {
 
       <Text style={styles.sectionTitle}>Privacy and safety</Text>
       <Card style={styles.list}>
+        <Pressable track="notifications"
+          onPress={() => navigation.navigate('Notifications')}
+          accessibilityRole="button"
+          style={({ pressed }) => [styles.row, pressed && styles.pressed]}
+        >
+          <RowIcon icon={Bell} styles={styles} colors={colors} />
+          <View style={styles.rowText}>
+            <Text style={styles.label}>Notifications</Text>
+          </View>
+          <ChevronRight size={18} color={colors.muted} />
+        </Pressable>
+        <View style={styles.divider} />
         <Pressable track="blocked_members"
           onPress={() => navigation.navigate('BlockedMembers')}
           accessibilityRole="button"

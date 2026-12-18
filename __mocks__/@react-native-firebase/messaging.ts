@@ -9,3 +9,4 @@ export const registerDeviceForRemoteMessages = jest.fn(async () => {});
 export const getInitialNotification = jest.fn(async () => null);
 export const onNotificationOpenedApp = jest.fn(() => () => {});
 export const onTokenRefresh = jest.fn(() => () => {});
+export const onMessage = jest.fn(() => () => {});

@@ -5,6 +5,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { warmUpApis } from './src/api/warmup';
 import { DialogHost } from './src/components/DialogHost';
 import { CommitToast } from './src/components/CommitToast';
+import { PushBanner } from './src/components/PushBanner';
 import { ErrorBoundary } from './src/errors/ErrorBoundary';
 import { markAppShown } from './src/errors/unexpectedError';
 import { flushEventLinks, startEventLinks } from './src/navigation/eventLinks';
@@ -71,6 +72,7 @@ function ThemedApp() {
                 <DialogHost />
                 {/* New Commits drop in from the top, over any screen. */}
                 <CommitToast />
+                <PushBanner />
               </NearbyProvider>
             </LiveProvider>
           </EventsProvider>

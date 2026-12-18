@@ -57,6 +57,7 @@
       <!-- Push notifications: the white Ol-ga mark in the status bar (Android tints it), ink accent. -->
       <meta-data android:name="com.google.firebase.messaging.default_notification_icon" android:resource="@drawable/ic_notification" />
       <meta-data android:name="com.google.firebase.messaging.default_notification_color" android:resource="@color/olga_ink" tools:replace="android:resource" />
+      <meta-data android:name="com.google.firebase.messaging.default_notification_channel_id" android:value="general" tools:replace="android:value" />
       <activity
         android:name=".MainActivity"
         android:label="${appLabel}"
