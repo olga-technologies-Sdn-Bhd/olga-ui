@@ -6,6 +6,7 @@ import {
   getMessaging,
   getToken,
   hasPermission,
+  onMessage,
   onNotificationOpenedApp,
   onTokenRefresh,
   registerDeviceForRemoteMessages,
@@ -44,6 +45,23 @@ async function apnsToken(m: NonNullable<ReturnType<typeof messaging>>): Promise<
     await new Promise<void>((resolve) => setTimeout(() => resolve(), 1000));
   }
   return null;
+}
+
+// Whether this phone lets Ol-ga show notifications right now.
+export async function pushAllowed(): Promise<boolean> {
+  const m = messaging();
+  if (!m) return false;
+  if (Platform.OS === 'android') return androidAllowed(false);
+  const status = await hasPermission(m);
+  return status === AuthorizationStatus.AUTHORIZED || status === AuthorizationStatus.PROVISIONAL;
+}
+
+// Whether the phone would still show its own permission prompt (not yet answered).
+export async function pushUndecided(): Promise<boolean> {
+  const m = messaging();
+  if (!m) return false;
+  if (Platform.OS === 'android') return Number(Platform.Version) >= 33 && !(await androidAllowed(false));
+  return (await hasPermission(m)) === AuthorizationStatus.NOT_DETERMINED;
 }
 
 // This phone's push token for Core, or null when push is off or not allowed.
@@ -113,4 +131,15 @@ export function startPushTaps() {
 export function setPushOpener(open: ((data: PushData) => boolean) | null) {
   opener = open;
   flush();
+}
+
+// A push that arrives while the app is open (Android and iOS show nothing then).
+export type ForegroundPush = { title?: string; body?: string; data: PushData };
+
+export function onForegroundPush(listener: (push: ForegroundPush) => void): () => void {
+  const m = messaging();
+  if (!m) return () => {};
+  return onMessage(m, (message) =>
+    listener({ title: message.notification?.title, body: message.notification?.body, data: (message.data ?? {}) as PushData })
+  );
 }

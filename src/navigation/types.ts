@@ -30,6 +30,8 @@ export type HomeStackParamList = {
   BlockedMembers: undefined;
   // Who can find the member by phone or email (off by default).
   Discovery: undefined;
+  // What Ol-ga sends push notifications about.
+  Notifications: undefined;
   // The member's Business or Project, the start of their Social Capital Index.
   Business: undefined;
   // What the business offers and wants (OFFER and WANT).
