@@ -13,7 +13,7 @@ import type { Meeting, SciSummary } from '../../api/types';
 import { Avatar } from '../../components/Avatar';
 import { DateBlock } from '../../components/DateBlock';
 import { VenuePicture } from '../../components/VenuePicture';
-import { categoryLabel, Place, placesApi } from '../../api/places';
+import { Place, placeKind, placesApi, placeWhere } from '../../api/places';
 import { NetworkMark } from '../../components/NetworkMark';
 import { AskOlgaIcon } from '../../components/ProductTabIcons';
 import { countOrNull, formatCount, isRecalculating } from '../../sci/score';
@@ -413,7 +413,7 @@ export function HomeScreen({ navigation }: Props) {
                     key={p.place_id}
                     style={({ pressed }) => [styles.placeCard, pressed && styles.pressed]}
                     accessibilityRole="button"
-                    accessibilityLabel={`${p.name}, ${categoryLabel(p.category)}, ${p.area}`}
+                    accessibilityLabel={`${p.name}, ${placeKind(p)}, ${placeWhere(p)}`}
                     onPress={() => navigation.navigate('EventsTab', { screen: 'PlaceDetail', params: { placeId: p.place_id }, initial: false })}
                   >
                     <View>
@@ -425,7 +425,8 @@ export function HomeScreen({ navigation }: Props) {
                       )}
                     </View>
                     <Text style={styles.weekTitle} numberOfLines={1}>{p.name}</Text>
-                    <Text style={styles.weekSub} numberOfLines={1}>{[categoryLabel(p.category), p.area].filter(Boolean).join(' · ')}</Text>
+                    <Text style={styles.weekSub} numberOfLines={1}>{placeKind(p)}</Text>
+                    {!!placeWhere(p) && <Text style={styles.weekSub} numberOfLines={1}>{placeWhere(p)}</Text>}
                     {p.members_here > 0 ? (
                       <Text style={styles.weekFit}>● {p.members_here} {p.members_here === 1 ? 'member' : 'members'} here</Text>
                     ) : (

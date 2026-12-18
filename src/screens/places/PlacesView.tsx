@@ -1,19 +1,21 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
-import { categoryLabel, Place, PLACE_CATEGORIES, PlaceCategory, placesApi, placesAreSample } from '../../api/places';
+import { Place, PLACE_CATEGORIES, placeKind, placesApi, placesAreSample, placeWhere } from '../../api/places';
 import { VenuePicture } from '../../components/VenuePicture';
 import { Pressable } from '../../components/Pressable';
 import { ThemeColors } from '../../theme/colors';
 import { useTheme } from '../../theme/ThemeContext';
 import { fonts, semibold } from '../../theme/typography';
 
-// Events → Places: venues where members meet (by category for the sample).
+// Events → Places: venues where members meet, filtered by type (the venues'
+// own types; the sample's categories in the preview).
 export function PlacesView({ onOpen, paddingBottom }: { onOpen: (place: Place) => void; paddingBottom: number }) {
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const [places, setPlaces] = useState<Place[] | null>(null);
   const [failed, setFailed] = useState(false);
-  const [category, setCategory] = useState<PlaceCategory | 'ALL'>('ALL');
+  // 'ALL', a sample category key, or a venue type in lower case.
+  const [category, setCategory] = useState<string>('ALL');
 
   useEffect(() => {
     let live = true;
@@ -27,14 +29,18 @@ export function PlacesView({ onOpen, paddingBottom }: { onOpen: (place: Place) =
   }, []);
 
   const sample = placesAreSample();
-  const shown = (places ?? []).filter((p) => category === 'ALL' || p.category === category);
+  // Real venues: one chip per type admins entered (as first written), shown once there are two.
+  const types = sample
+    ? []
+    : (places ?? []).map((p) => p.type).filter((t, i, all): t is string => !!t && all.findIndex((x) => x?.toLowerCase() === t.toLowerCase()) === i);
+  const chips = sample ? PLACE_CATEGORIES : types.length > 1 ? [{ key: 'ALL', label: 'All' }, ...types.map((t) => ({ key: t.toLowerCase(), label: t }))] : [];
+  const shown = (places ?? []).filter((p) => category === 'ALL' || (sample ? p.category === category : p.type?.toLowerCase() === category));
 
   return (
     <ScrollView contentContainerStyle={{ paddingBottom }}>
-      {/* Real venues have no category yet, so the chips only show for the sample. */}
-      {sample && (
+      {chips.length > 0 && (
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
-        {PLACE_CATEGORIES.map((c) => {
+        {chips.map((c) => {
           const on = c.key === category;
           return (
             <Pressable
@@ -63,15 +69,14 @@ export function PlacesView({ onOpen, paddingBottom }: { onOpen: (place: Place) =
           track="place_open"
           onPress={() => onOpen(p)}
           accessibilityRole="button"
-          accessibilityLabel={`${p.name}, ${categoryLabel(p.category)}, ${p.area}. ${p.members_here} members here`}
+          accessibilityLabel={`${p.name}, ${placeKind(p)}, ${placeWhere(p)}. ${p.members_here} members here`}
           style={({ pressed }) => [styles.row, pressed && styles.pressed]}
         >
           <VenuePicture venueId={p.place_id} tones={p.tones} style={styles.pic} />
           <View style={styles.body}>
             <Text style={styles.name}>{p.name}</Text>
-            <Text style={styles.sub}>
-              {[categoryLabel(p.category), p.area].filter(Boolean).join(' · ')}
-            </Text>
+            <Text style={styles.sub}>{placeKind(p)}</Text>
+            {!!placeWhere(p) && <Text style={styles.sub}>{placeWhere(p)}</Text>}
             <View style={styles.metaRow}>
               {p.members_here > 0 && (
                 <>

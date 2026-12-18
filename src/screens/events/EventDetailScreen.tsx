@@ -262,7 +262,16 @@ export function EventDetailScreen({ route, navigation }: Props) {
           </View>
         )}
         <Text style={styles.h2}>{event.name}</Text>
-        <Text style={styles.sub}>{[longDate(event.starts_at), event.venue].filter(Boolean).join(' · ')}</Text>
+        <Text style={styles.sub}>
+          {longDate(event.starts_at)}
+          {!!event.venue && ' · '}
+          {/* An Ol-ga venue opens its place page; a custom venue is just its name. */}
+          {!!event.venue && (event.venue_id ? (
+            <Text style={styles.venueLink} onPress={() => navigation.navigate('PlaceDetail', { placeId: event.venue_id! })} accessibilityRole="link" suppressHighlighting>
+              {event.venue}
+            </Text>
+          ) : event.venue)}
+        </Text>
         {registered && (
           <Text style={styles.status}>
             {checkedIn ? '✓ Checked in' : '✓ Registered'}
@@ -426,6 +435,7 @@ const makeStyles = (colors: ThemeColors) =>
     space: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
     h2: { fontFamily: fonts.headingExtraBold, fontSize: 22, lineHeight: 28, fontWeight: semibold, color: colors.text },
     sub: { fontSize: 13, lineHeight: 18, color: colors.muted },
+    venueLink: { fontFamily: fonts.bodyBold, fontWeight: semibold, color: '#1D9BF0' },
     section: { gap: 6, marginTop: 4 },
     sectionTitle: { fontFamily: fonts.bodyBold, fontSize: 14, fontWeight: semibold, color: colors.text },
     link: { fontFamily: fonts.bodyBold, fontSize: 13, fontWeight: semibold, color: '#1D9BF0' },
