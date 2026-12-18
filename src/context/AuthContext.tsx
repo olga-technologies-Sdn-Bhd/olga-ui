@@ -6,6 +6,7 @@ import { forgetAllSources } from '../sci/contactSources';
 import { coreApi } from '../api/core';
 import { clearNearby } from '../nearby/store';
 import { registerDevice, removeDevice } from '../chat/device';
+import { onPushTokenChange, pushRegistration } from '../push/push';
 import { clearPendingText } from '../chat/textOutbox';
 import {
   AccountDeletionPendingError,
@@ -159,12 +160,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setAccessTokenProvider(() => accessTokenRef.current);
   }, []);
 
-  // This phone, for Ol-ga's device list (and push later). Best effort.
+  // This phone, for Ol-ga's device list and push notifications. Asks for
+  // notification permission once; registers the phone either way. Best effort.
   const signedInMemberId = member?.member_id;
   useEffect(() => {
     if (!signedInMemberId) return;
-    registerDevice().catch((e) => {
+    const failed = (e: unknown) => {
       if (__DEV__) console.warn(`Device registration failed (${e instanceof ApiError ? e.code : 'unknown'})`);
+    };
+    pushRegistration(true)
+      .catch(() => null)
+      .then((push) => registerDevice(push))
+      .catch(failed);
+    return onPushTokenChange((push) => {
+      registerDevice(push).catch(failed);
     });
   }, [signedInMemberId]);
 

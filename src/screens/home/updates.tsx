@@ -38,6 +38,11 @@ export type Update = {
   actions?: { label: string; track: string; primary?: boolean; onPress: () => void }[];
 };
 
+// Updates the member hasn't seen on the Updates screen yet (tips never count).
+export function unseenUpdates(updates: Update[], seen: string[]): Update[] {
+  return updates.filter((u) => u.kind !== 'tip' && !seen.includes(u.key));
+}
+
 // Each tip disappears once the member does the action (not on tap) and never returns.
 const TIPS: { key: TipKey; title: string; body: string }[] = [
   {

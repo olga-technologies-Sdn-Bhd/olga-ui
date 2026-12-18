@@ -15,6 +15,7 @@ import { EventsStack } from './EventsStack';
 import { GlassTab, GlassTabBar } from './GlassTabBar';
 import { setEventOpener } from './eventLinks';
 import { setInviteOpener } from './inviteLinks';
+import { PushData, setPushOpener } from '../push/push';
 import { GoLiveStack } from './GoLiveStack';
 import { navigationRef } from './navigationRef';
 import { MainTabParamList } from './types';
@@ -53,6 +54,30 @@ function MainTabsContent() {
       return true;
     });
     return () => setInviteOpener(null);
+  }, []);
+
+  // A tapped notification (now or held from app start) opens what it's about.
+  useEffect(() => {
+    setPushOpener((data: PushData) => {
+      if (!navigationRef.isReady()) return false;
+      const eventId = data.event_id ?? (data.resource_type === 'EVENT' ? data.resource_id : undefined);
+      if ((data.type === 'chat_message' || data.type === 'connection_accepted') && data.conversation_id) {
+        // A new message, or a Commit accepted: the chat with that person.
+        navigationRef.navigate('ChatTab', { screen: 'Conversation', params: { conversationId: data.conversation_id }, initial: false });
+      } else if (data.type === 'connection_accepted' && data.member_id) {
+        navigationRef.navigate('ChatTab', { screen: 'Conversation', params: { memberId: data.member_id }, initial: false });
+      } else if (data.type === 'connection_request' || data.type === 'introduction_request') {
+        navigationRef.navigate('ChatTab', { screen: 'ChatHome', params: { tab: 'commits' }, initial: false });
+      } else if (data.type?.startsWith('event_') || data.type === 'hosted_event_invitation') {
+        // Reminder, happening now, cancelled, changed, invited.
+        if (eventId) navigationRef.navigate('EventsTab', { screen: 'EventDetail', params: { eventId }, initial: false });
+        else navigationRef.navigate('EventsTab', { screen: 'Events', initial: false });
+      } else {
+        navigationRef.navigate('ChatTab', { screen: 'ChatHome', params: { tab: 'chats' }, initial: false });
+      }
+      return true;
+    });
+    return () => setPushOpener(null);
   }, []);
 
   // While live (or available nearby) Go Live stays bold in the theme's main
