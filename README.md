@@ -17,19 +17,20 @@ This repo is the iOS and Android app, built with **React Native CLI** (not Expo)
 1. [Where things stand](#where-things-stand)
 2. [Architecture](#architecture)
 3. [Environments](#environments-read-this-first)
-4. [Run the app](#run-the-app)
-5. [Before you push](#before-you-push)
-6. [Release: Firebase App Distribution (Android dev)](#release-firebase-app-distribution-android-dev)
-7. [Release: TestFlight (iOS)](#release-testflight-ios)
-8. [Release: production](#release-production)
-9. [What's next](#whats-next)
-10. [Troubleshooting](#troubleshooting)
+4. [Push notifications](#push-notifications)
+5. [Run the app](#run-the-app)
+6. [Before you push](#before-you-push)
+7. [Release: Firebase App Distribution (Android dev)](#release-firebase-app-distribution-android-dev)
+8. [Release: TestFlight (iOS)](#release-testflight-ios)
+9. [Release: production](#release-production)
+10. [What's next](#whats-next)
+11. [Troubleshooting](#troubleshooting)
 
 ---
 
 ## Where things stand
 
-As of 18 Dec 2026. `develop` is build **19** (`versionCode` / `CURRENT_PROJECT_VERSION`).
+As of 18 Dec 2026. `develop` is build **22** (`versionCode` / `CURRENT_PROJECT_VERSION`).
 
 **Built and running on dev servers**
 
@@ -39,9 +40,10 @@ As of 18 Dec 2026. `develop` is build **19** (`versionCode` / `CURRENT_PROJECT_V
 | Home | Social Capital card, Updates from `GET /v1/me/updates` (Commits waiting, new connections, events), Ol-ga places, This week |
 | Network | SCI ring and list, person page with private notes and next step, contact import (phone, Google), invitations by link and QR |
 | Go Live | Live at an event or Anywhere, matches with fit %, filters, Commits left, Extend and End live session, nearby (Bluetooth) |
-| Events | Events list, event page with description, Who's going, register, check-in by QR, Places from `GET /v1/venues` with venue photos, hosting (create, invite, manage guests) |
+| Events | Events list, event page with description and a link to its venue, Who's going, register, check-in by QR, Places from `GET /v1/venues` with venue type, cuisine, area, description, address and photos, hosting (create, invite, manage guests) |
 | Chat | Messages and Commit requests, realtime (SignalR), read ticks, attachments and voice, offline outbox |
-| Account | Profile, who can see me, blocked people, download my data, delete account, theme |
+| Account | Profile, who can see me, blocked people, download my data, delete account, theme, notification settings |
+| Push notifications | Chat, Commits, event reminders and changes, Go Live matches, time to meet, did you meet; tap opens the right screen; in-app banner while the app is open; unread dot on the bell |
 
 **Still on the phone or a preview (no backend yet)**
 
@@ -136,6 +138,26 @@ How it works:
 | Run on a device | `npm run ios:dev`, `npm run android:dev` | `npm run ios:prod`, `npm run android:prod` |
 
 On dev, Core accepts the `X-Member-Id` header without a token (APIs stay open until auth is switched on). Production always needs the Entra token.
+
+---
+
+## Push notifications
+
+**How it flows:** the app registers the phone with Core (`PUT /v1/me/devices/{id}`, FCM token on Android, APNs token on iPhone). Core's Worker sends through Azure Notification Hubs to Firebase or Apple. Each push carries `type` plus ids (`conversation_id`, `event_id`, `request_id`) that `src/push/openPush.ts` turns into a screen.
+
+| Where | What |
+| --- | --- |
+| `src/push/push.ts` | Permission, token, token refresh, taps (background and cold start), foreground messages |
+| `src/push/askPush.ts` | Explain-first prompt, once per install, before the system prompt |
+| `src/push/openPush.ts` | Which screen each push type opens |
+| `src/components/PushBanner.tsx` | Banner for a push that arrives while the app is open; skipped when that screen is already showing |
+| `src/screens/profile/NotificationsScreen.tsx` | Account › Notifications: Messages, Commits and meetings, Go Live matches, Events (`/v1/me/notification-preferences`) |
+| `MainApplication.kt` | Android categories: `messages`, `commits`, `golive`, `events`, `general` |
+| `ios/OlgaMobile/OlgaMobile.entitlements`, `Info.plist` | `aps-environment`, `remote-notification` background mode |
+
+**Server side (not in this repo):** Core sends; the Notification Hub holds the Firebase (FCM v1) service-account key and the Apple APNs key (.p8, Team `Y3X4KPFWM9`). Each kind of push also needs an ACTIVE PUSH policy in `notification.notification_policy`. Those keys are secrets: never commit them or post them in chat.
+
+**Test a push without the server:** send one straight to the phone's FCM token with the Firebase Cloud Messaging v1 API (project `olga-dev`), with data such as `{"type":"chat_message","conversation_id":"…"}`. A force-stopped Android app gets no pushes until it is opened again; that's Android, not a bug.
 
 ---
 
@@ -451,4 +473,6 @@ The live work list, with owners and status, is in the team doc "Ol-ga app end to
 - **"Access blocked: Ol-ga has not completed the Google verification process":** the Google account isn't a test user. Add it in Google Cloud → `olga-dev` → APIs & Services → OAuth consent screen → Audience → Test users.
 - **App feels frozen after opening a screen:** check CPU with `adb shell top -p $(adb shell pidof com.olga.connect.dev)`. Constant high CPU usually means an effect re-running in a loop; `adb logcat | grep RNKeychainManager` shows if it is saving settings over and over.
 - **iOS build fails after pulling:** `cd ios && bundle exec pod install`, then build again.
+- **No push arrives:** check the phone's settings allow notifications for Ol-ga Dev (Android 12 and older can have them switched off by hand). Then check the Core Worker log: `Push notifications are on: hub …` at start, and one line per send with the hub's outcome or its reason for refusing.
+- **iOS push export fails or the app has no `aps-environment`:** Push Notifications must be ticked for the App ID (`com.olga.dev.connect`) in the Apple developer portal, and Xcode must be signed in (Settings › Accounts).
 - More: React Native's [Troubleshooting](https://reactnative.dev/docs/troubleshooting) page.
