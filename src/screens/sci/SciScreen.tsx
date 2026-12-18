@@ -273,7 +273,7 @@ function PersonRow({ c, role, onPress, styles, colors }: { c: SciContact; role?:
 
 const makeStyles = (colors: ThemeColors) =>
   StyleSheet.create({
-    content: { paddingBottom: 24, gap: 0 },
+    content: { gap: 0 },
     header: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 40 },
     back: { width: 36, height: 40, justifyContent: 'center', marginLeft: -4 },
     title: { flex: 1, fontFamily: fonts.headingBold, fontSize: 22, fontWeight: semibold, color: colors.text, letterSpacing: -0.3 },

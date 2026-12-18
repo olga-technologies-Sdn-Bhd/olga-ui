@@ -133,6 +133,8 @@ export function PrefsProvider({ children }: { children: React.ReactNode }) {
     (change: (current: MemberPrefs) => MemberPrefs) => {
       setPrefs((current) => {
         const next = change(current);
+        // Nothing changed: no save, and no new prefs object to re-render with.
+        if (next === current || JSON.stringify(next) === JSON.stringify(current)) return current;
         if (memberId) {
           all.current = { ...all.current, [memberId]: next };
           Keychain.setGenericPassword(SERVICE, JSON.stringify(all.current), {
@@ -146,9 +148,11 @@ export function PrefsProvider({ children }: { children: React.ReactNode }) {
     [memberId]
   );
 
-  const value = useMemo(
+  // The setters stay the same between renders (they only change with the
+  // member), so screens can list them in effect dependencies without the
+  // effect running again after every save.
+  const actions = useMemo(
     () => ({
-      prefs,
       setGoLiveColor: (goLiveColor: GoLiveColorKey) => update((p) => ({ ...p, goLiveColor })),
       setLiveDuration: (liveDuration: LiveDuration) => update((p) => ({ ...p, liveDuration })),
       setFilters: (filters: MatchFilters) =>
@@ -167,8 +171,9 @@ export function PrefsProvider({ children }: { children: React.ReactNode }) {
       setContactNote: (linkId: string, change: Partial<ContactNote>) =>
         update((p) => ({ ...p, contactNotes: { ...p.contactNotes, [linkId]: { ...p.contactNotes[linkId], ...change } } })),
     }),
-    [prefs, update]
+    [update]
   );
+  const value = useMemo(() => ({ prefs, ...actions }), [prefs, actions]);
 
   return <PrefsContext.Provider value={value}>{children}</PrefsContext.Provider>;
 }
