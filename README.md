@@ -30,7 +30,7 @@ This repo is the iOS and Android app, built with **React Native CLI** (not Expo)
 
 ## Where things stand
 
-As of 18 Dec 2026. `develop` is build **23** (`versionCode` / `CURRENT_PROJECT_VERSION`).
+As of 18 Dec 2026. `develop` is build **24** (iPhone **23**) (`versionCode` / `CURRENT_PROJECT_VERSION`).
 
 **Built and running on dev servers**
 
