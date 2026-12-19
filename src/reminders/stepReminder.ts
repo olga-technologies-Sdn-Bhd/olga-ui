@@ -23,7 +23,10 @@ export const allowExactReminders = () => notifee.openAlarmPermissionSettings().c
 
 export async function setStepReminder(contact: SciContact, step: string, due: string, role?: string) {
   const at = new Date(due).getTime();
-  if (!step || !(at > Date.now())) return clearStepReminder(contact.link_id);
+  if (!step) return clearStepReminder(contact.link_id);
+  // Past: leave it. The phone may still be holding it back (battery saving);
+  // cancelling here would lose a reminder that hasn't arrived yet.
+  if (!(at > Date.now())) return;
   try {
     await notifee.requestPermission();
     await notifee.createTriggerNotification(
@@ -42,13 +45,15 @@ export async function setStepReminder(contact: SciContact, step: string, due: st
           pressAction: { id: 'default' },
         },
       },
-      // On the minute when allowed; otherwise within a few minutes. Both go
-      // off while the phone is idle.
+      // On the minute when allowed: an alarm-clock alarm, which phone makers'
+      // battery savers don't move (OnePlus moved plain exact alarms minutes
+      // early or late). Shows the alarm icon until it goes off. Otherwise
+      // within a few minutes. Both go off while the phone is idle.
       {
         type: TriggerType.TIMESTAMP,
         timestamp: at,
         alarmManager: {
-          type: (await exactRemindersAllowed()) ? AlarmType.SET_EXACT_AND_ALLOW_WHILE_IDLE : AlarmType.SET_AND_ALLOW_WHILE_IDLE,
+          type: (await exactRemindersAllowed()) ? AlarmType.SET_ALARM_CLOCK : AlarmType.SET_AND_ALLOW_WHILE_IDLE,
         },
       },
     );

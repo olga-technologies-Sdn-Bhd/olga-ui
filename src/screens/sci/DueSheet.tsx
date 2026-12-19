@@ -5,6 +5,7 @@ import { CalendarDays, Clock } from 'lucide-react-native';
 import { BottomSheet } from '../../components/BottomSheet';
 import { Button } from '../../components/Button';
 import { Pressable } from '../../components/Pressable';
+import { timeOf } from '../../reminders/due';
 import { allowExactReminders, exactRemindersAllowed } from '../../reminders/stepReminder';
 import { ThemeColors } from '../../theme/colors';
 import { useTheme } from '../../theme/ThemeContext';
@@ -48,7 +49,8 @@ export function DueSheet({ visible, due, onClose, onSave }: Props) {
     DateTimePickerAndroid.open({
       value: at,
       mode,
-      is24Hour: true,
+      // 12-hour with AM/PM: the 24-hour dial's inner ring (13-24) is easy to tap by mistake.
+      is24Hour: false,
       minimumDate: mode === 'date' ? new Date() : undefined,
       onChange: (event, value) => {
         if (event.type !== 'set' || !value) return;
@@ -79,7 +81,7 @@ export function DueSheet({ visible, due, onClose, onSave }: Props) {
           </Pressable>
           <Pressable track="sci_due_time" onPress={() => pick('time')} accessibilityRole="button" style={styles.row}>
             <Clock size={18} color={colors.muted} />
-            <Text style={styles.rowText}>{at.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}</Text>
+            <Text style={styles.rowText}>{timeOf(at)}</Text>
           </Pressable>
         </View>
       )}
