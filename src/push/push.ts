@@ -1,3 +1,4 @@
+import notifee, { EventType } from '@notifee/react-native';
 import { getApps } from '@react-native-firebase/app';
 import {
   AuthorizationStatus,
@@ -98,6 +99,9 @@ export type PushData = {
   member_id?: string;
   event_id?: string;
   request_id?: string;
+  // A next-step reminder set on this phone: the person, as JSON.
+  contact?: string;
+  role?: string;
 };
 
 // A tapped notification is held until the signed-in app can open it.
@@ -125,6 +129,14 @@ export function startPushTaps() {
     .then((message) => capture(message?.data))
     .catch(() => {});
   onNotificationOpenedApp(m, (message) => capture(message.data));
+  // Reminders set on this phone (next steps) come through notifee.
+  notifee
+    .getInitialNotification()
+    .then((opened) => capture(opened?.notification.data))
+    .catch(() => {});
+  notifee.onForegroundEvent(({ type, detail }) => {
+    if (type === EventType.PRESS) capture(detail.notification?.data);
+  });
 }
 
 // The signed-in app says how to open a tapped notification (null when it goes away).

@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import * as Keychain from 'react-native-keychain';
+import type { SciContact } from '../api/types';
 import { useAuth } from './AuthContext';
 
 // Per-member settings that only live on this phone: the Go Live colour
@@ -57,7 +58,8 @@ export type CommitFrom = 'fits' | 'above70' | 'sci';
 export type Privacy = { paused: boolean; commitFrom: CommitFrom; showIntent: boolean };
 export const DEFAULT_PRIVACY: Privacy = { paused: false, commitFrom: 'above70', showIntent: true };
 // Your own notes on someone in your network (this phone only, never sent).
-export type ContactNote = { note?: string; step?: string; stepDone?: boolean; due?: string };
+// `who`: kept with a dated step, so Updates can name the person and open their page.
+export type ContactNote = { note?: string; step?: string; stepDone?: boolean; due?: string; who?: { contact: SciContact; role?: string } };
 
 export type MemberPrefs = {
   goLiveColor: GoLiveColorKey;

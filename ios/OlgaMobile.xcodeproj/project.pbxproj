@@ -9,12 +9,14 @@
 /* Begin PBXBuildFile section */
 		0B1E00000000000000000003 /* RCTOlgaBle.mm in Sources */ = {isa = PBXBuildFile; fileRef = 0B1E00000000000000000002 /* RCTOlgaBle.mm */; };
 		0C80B921A6F3F58F76C31292 /* libPods-OlgaMobile.a in Frameworks */ = {isa = PBXBuildFile; fileRef = 5DCACB8F33CDC322A6C60F78 /* libPods-OlgaMobile.a */; };
+		0FA1F47149956D3B3B7E9930 /* olga_commit.caf in Resources */ = {isa = PBXBuildFile; fileRef = BBABA6C78ED84369ABA1A990 /* olga_commit.caf */; };
 		13B07FBF1A68108700A75B9A /* Images.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 13B07FB51A68108700A75B9A /* Images.xcassets */; };
 		25485D12F4494B61B47CFF22 /* Inter-Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = D2D15DE27C8447A0B90A924C /* Inter-Regular.ttf */; };
 		761780ED2CA45674006654EE /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 761780EC2CA45674006654EE /* AppDelegate.swift */; };
 		7ED9E4E627C84011881F27F0 /* Inter-SemiBold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 970D0EEFAE964DDB8A37DA06 /* Inter-SemiBold.ttf */; };
 		81AB9BB82411601600AC10FF /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 81AB9BB72411601600AC10FF /* LaunchScreen.storyboard */; };
 		B5695371BF363002A1D4082B /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 13B07FB81A68108700A75B9A /* PrivacyInfo.xcprivacy */; };
+		D02D0CB5B96DB5488ECEABCC /* olga_reminder.caf in Resources */ = {isa = PBXBuildFile; fileRef = 76B33572D00FA95F37F8475C /* olga_reminder.caf */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -28,9 +30,11 @@
 		5709B34CF0A7D63546082F79 /* Pods-OlgaMobile.release.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-OlgaMobile.release.xcconfig"; path = "Target Support Files/Pods-OlgaMobile/Pods-OlgaMobile.release.xcconfig"; sourceTree = "<group>"; };
 		5DCACB8F33CDC322A6C60F78 /* libPods-OlgaMobile.a */ = {isa = PBXFileReference; explicitFileType = archive.ar; includeInIndex = 0; path = "libPods-OlgaMobile.a"; sourceTree = BUILT_PRODUCTS_DIR; };
 		761780EC2CA45674006654EE /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = AppDelegate.swift; path = OlgaMobile/AppDelegate.swift; sourceTree = "<group>"; };
+		76B33572D00FA95F37F8475C /* olga_reminder.caf */ = {isa = PBXFileReference; includeInIndex = 1; name = olga_reminder.caf; path = OlgaMobile/olga_reminder.caf; sourceTree = "<group>"; };
 		81AB9BB72411601600AC10FF /* LaunchScreen.storyboard */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = file.storyboard; name = LaunchScreen.storyboard; path = OlgaMobile/LaunchScreen.storyboard; sourceTree = "<group>"; };
 		970D0EEFAE964DDB8A37DA06 /* Inter-SemiBold.ttf */ = {isa = PBXFileReference; explicitFileType = undefined; fileEncoding = 9; includeInIndex = 0; lastKnownFileType = unknown; name = "Inter-SemiBold.ttf"; path = "../src/assets/fonts/Inter-SemiBold.ttf"; sourceTree = "<group>"; };
 		996A42AE4C94C9FCF2E514F2 /* Pods-OlgaMobile.release-dev.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-OlgaMobile.release-dev.xcconfig"; path = "Target Support Files/Pods-OlgaMobile/Pods-OlgaMobile.release-dev.xcconfig"; sourceTree = "<group>"; };
+		BBABA6C78ED84369ABA1A990 /* olga_commit.caf */ = {isa = PBXFileReference; includeInIndex = 1; name = olga_commit.caf; path = OlgaMobile/olga_commit.caf; sourceTree = "<group>"; };
 		D2D15DE27C8447A0B90A924C /* Inter-Regular.ttf */ = {isa = PBXFileReference; explicitFileType = undefined; fileEncoding = 9; includeInIndex = 0; lastKnownFileType = unknown; name = "Inter-Regular.ttf"; path = "../src/assets/fonts/Inter-Regular.ttf"; sourceTree = "<group>"; };
 		ED297162215061F000B7C4FE /* JavaScriptCore.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = JavaScriptCore.framework; path = System/Library/Frameworks/JavaScriptCore.framework; sourceTree = SDKROOT; };
 /* End PBXFileReference section */
@@ -57,6 +61,8 @@
 				13B07FB61A68108700A75B9A /* Info.plist */,
 				81AB9BB72411601600AC10FF /* LaunchScreen.storyboard */,
 				13B07FB81A68108700A75B9A /* PrivacyInfo.xcprivacy */,
+				76B33572D00FA95F37F8475C /* olga_reminder.caf */,
+				BBABA6C78ED84369ABA1A990 /* olga_commit.caf */,
 			);
 			name = OlgaMobile;
 			sourceTree = "<group>";
@@ -186,6 +192,8 @@
 				B5695371BF363002A1D4082B /* PrivacyInfo.xcprivacy in Resources */,
 				7ED9E4E627C84011881F27F0 /* Inter-SemiBold.ttf in Resources */,
 				25485D12F4494B61B47CFF22 /* Inter-Regular.ttf in Resources */,
+				D02D0CB5B96DB5488ECEABCC /* olga_reminder.caf in Resources */,
+				0FA1F47149956D3B3B7E9930 /* olga_commit.caf in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

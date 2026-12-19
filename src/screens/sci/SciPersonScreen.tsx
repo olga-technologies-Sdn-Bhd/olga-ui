@@ -11,6 +11,9 @@ import { useEvents } from '../../context/EventsContext';
 import { useKeyboardReveal } from '../../utils/useKeyboardReveal';
 import { haptics } from '../../utils/haptics';
 import { usePrefs } from '../../context/PrefsContext';
+import { clearStepReminder, setStepReminder } from '../../reminders/stepReminder';
+import { DueSheet } from './DueSheet';
+import { dueLabel, isLate } from '../../reminders/due';
 import type { SciContact } from '../../api/types';
 import { HomeStackParamList } from '../../navigation/types';
 import { layerColor, layerOf, statusTag } from '../../sci/layers';
@@ -124,6 +127,15 @@ export function PersonPage({
   );
   const saveNote = () => setContactNote(c.link_id, { note: note.trim() });
   const saveStep = () => setContactNote(c.link_id, { step: step.trim() });
+  const [picking, setPicking] = useState(false);
+  // The reminder follows the saved step: set while it has a date and isn't
+  // done, moved when the date or the text changes, removed otherwise.
+  const remindStep = saved.step && !saved.stepDone ? saved.step : '';
+  useEffect(() => {
+    if (remindStep && saved.due) setStepReminder(c, remindStep, saved.due, role);
+    else clearStepReminder(c.link_id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- c changes identity on every visit, link_id doesn't
+  }, [c.link_id, remindStep, saved.due, role]);
   const stepInput = useRef<ComponentRef<typeof TextInput>>(null);
   // Keeps the field you're typing in above the keyboard.
   const keyboard = useKeyboardReveal<ComponentRef<typeof ScrollView>>();
@@ -257,7 +269,12 @@ export function PersonPage({
             {!!step.trim() && (
               <Pressable
                 track="sci_step_due"
-                onPress={() => setContactNote(c.link_id, { due: nextDue(saved.due) })}
+                onPress={() => {
+                  saveStep();
+                  // Close the keyboard, or it comes back when the sheet closes.
+                  stepInput.current?.blur();
+                  setPicking(true);
+                }}
                 hitSlop={8}
                 accessibilityRole="button"
                 accessibilityLabel={saved.due ? `Due ${dueLabel(saved.due)}. Change` : 'Add a due date'}
@@ -284,6 +301,15 @@ export function PersonPage({
             </Text>
           )}
           <Text style={styles.private}>Notes and next steps stay on this phone.</Text>
+          <DueSheet
+            visible={picking}
+            due={saved.due}
+            onClose={() => setPicking(false)}
+            onSave={(due) => {
+              setPicking(false);
+              setContactNote(c.link_id, { due, who: { contact: c, role } });
+            }}
+          />
 
           <View style={styles.actions}>
             {onCommit && !met ? (
@@ -324,30 +350,6 @@ export function PersonPage({
     </KeyboardAvoidingView>
   );
 }
-
-// Due dates cycle with one tap: tomorrow, Friday, next week, none.
-function dayAt(addDays: number) {
-  const d = new Date();
-  d.setHours(23, 59, 0, 0);
-  d.setDate(d.getDate() + addDays);
-  return d.toISOString();
-}
-function nextDue(current?: string) {
-  const friday = ((5 - new Date().getDay() + 7) % 7) || 7;
-  const options = [dayAt(1), dayAt(friday), dayAt(7)];
-  const i = current ? options.findIndex((o) => o.slice(0, 10) === current.slice(0, 10)) : -1;
-  return i === -1 ? (current ? undefined : options[0]) : options[i + 1];
-}
-function dueLabel(iso: string) {
-  const d = new Date(iso);
-  const days = Math.round((new Date(d.toDateString()).getTime() - new Date(new Date().toDateString()).getTime()) / 86400000);
-  if (days < 0) return 'overdue';
-  if (days === 0) return 'today';
-  if (days === 1) return 'tomorrow';
-  if (days < 7) return d.toLocaleDateString('en-GB', { weekday: 'short' });
-  return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
-}
-const isLate = (iso?: string, done?: boolean) => !!iso && !done && new Date(iso).getTime() < Date.now();
 
 const makeStyles = (colors: ThemeColors) =>
   StyleSheet.create({

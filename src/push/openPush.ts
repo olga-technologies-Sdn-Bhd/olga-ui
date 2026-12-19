@@ -4,6 +4,15 @@ import type { PushData } from './push';
 // Opens the screen a notification is about. False until navigation is ready.
 export function openPush(data: PushData): boolean {
   if (!navigationRef.isReady()) return false;
+  if (data.type === 'step_reminder' && data.contact) {
+    // A next step that's due: that person's page.
+    try {
+      navigationRef.navigate('HomeTab', { screen: 'SciPerson', params: { contact: JSON.parse(data.contact), role: data.role }, initial: false });
+      return true;
+    } catch {
+      // Unreadable: fall through to the chats list.
+    }
+  }
   const eventId = data.event_id ?? (data.resource_type === 'EVENT' ? data.resource_id : undefined);
   if ((data.type === 'chat_message' || data.type === 'connection_accepted' || data.type === 'meeting_time') && data.conversation_id) {
     // A new message, a Commit accepted, or time to meet: the chat with that person.
