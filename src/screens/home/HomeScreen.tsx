@@ -242,7 +242,13 @@ export function HomeScreen({ navigation }: Props) {
     if (recentMembers.length === 3) break;
   }
 
-  const updates = useUpdates(meetings, feed, notices);
+  const activeRegistration = events?.find((event) =>
+    isRegistered(event) && new Date(event.starts_at).getTime() <= now && new Date(event.ends_at).getTime() > now
+  );
+  // The event on now already has the Happening now card, so Home's list skips it.
+  const updates = useUpdates(meetings, feed, notices).filter(
+    update => !activeRegistration || update.eventId !== activeRegistration.event_id,
+  );
   // New since the member last opened Updates: the dot on the bell and the "N new".
   const { prefs } = usePrefs();
   const unseen = unseenUpdates(updates, prefs.seenUpdates).length;
@@ -255,9 +261,6 @@ export function HomeScreen({ navigation }: Props) {
     return start >= now && start < weekEnd.getTime();
   });
   const headerHeight = topInset + HEADER_H;
-  const activeRegistration = events?.find((event) =>
-    isRegistered(event) && new Date(event.starts_at).getTime() <= now && new Date(event.ends_at).getTime() > now
-  );
   const findMatches = () => {
     setGoLiveMode('anywhere');
     navigation.navigate('GoLiveTab', { screen: 'GoLive' });
