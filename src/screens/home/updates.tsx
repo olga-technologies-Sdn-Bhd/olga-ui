@@ -16,6 +16,8 @@ import { EventNotice, eventNotices } from '../../events/notices';
 import { useNearby } from '../../context/NearbyContext';
 import { TipKey, usePrefs } from '../../context/PrefsContext';
 import { HomeStackParamList, MainTabParamList } from '../../navigation/types';
+import { dueByToday, dueLabel } from '../../reminders/due';
+import { clearStepReminder, setStepReminder } from '../../reminders/stepReminder';
 import { ThemeColors } from '../../theme/colors';
 import { useTheme } from '../../theme/ThemeContext';
 import { fonts, semibold } from '../../theme/typography';
@@ -34,6 +36,8 @@ export type Update = {
   body: string;
   icon: React.ReactNode;
   onPress?: () => void;
+  // The event an event update is about.
+  eventId?: string;
   // Buttons under the text (e.g. "Not yet" / "Yes, we met").
   actions?: { label: string; track: string; primary?: boolean; onPress: () => void }[];
 };
@@ -98,7 +102,7 @@ function eventDay(iso: string, now: number) {
 // The kind label's colour, as in the reference: confirm amber, network blue,
 // events green, tips muted.
 function kindColor(u: { kind: string }, label: string) {
-  if (label === 'Confirm') return '#B7791F';
+  if (label === 'Confirm' || label === 'Next step') return '#B7791F';
   if (label === 'Event cancelled') return '#D92D20';
   if (u.kind === 'event') return '#00875A';
   if (u.kind === 'tip') return '#71767B';
@@ -128,7 +132,7 @@ export function useUpdatesFeed() {
 export function useUpdates(meetings: Meeting[], feed: MemberUpdate[] | null = null, notices: EventNotice[] = []): Update[] {
   const navigation = useNavigation<Nav>();
   const { colors } = useTheme();
-  const { prefs, snoozeMeeting } = usePrefs();
+  const { prefs, snoozeMeeting, setContactNote } = usePrefs();
   const { events, refresh: refreshEvents } = useEvents();
   const { requests: nearbyRequests } = useNearby();
   const now = Date.now();
@@ -189,6 +193,48 @@ export function useUpdates(meetings: Meeting[], feed: MemberUpdate[] | null = nu
     };
   });
 
+  // Next steps due today or late (set on a person's page), oldest first:
+  // only the member can do them, so they lead. Done ticks the step off;
+  // Tomorrow moves it to 9:00 tomorrow.
+  const steps = Object.entries(prefs.contactNotes)
+    .filter(([, n]) => n.step && !n.stepDone && n.due && n.who && dueByToday(n.due))
+    .sort(([, a], [, b]) => new Date(a.due!).getTime() - new Date(b.due!).getTime())
+    .map(([linkId, n]): Update => {
+      const { contact, role } = n.who!;
+      const when = dueLabel(n.due!);
+      return {
+        key: `step-${linkId}-${n.due}`,
+        kind: 'network',
+        meta: `Next step · ${when === 'overdue' ? 'Overdue' : `Due ${when}`}`,
+        title: n.step!,
+        body: [contact.label, role].filter(Boolean).join(' · '),
+        icon: <Avatar memberId={contact.contact_member_id ?? undefined} initials={initialsOf(contact.label)} size="sm" />,
+        onPress: () => navigation.navigate('SciPerson', { contact, role }),
+        actions: [
+          {
+            label: 'Tomorrow',
+            track: 'home_step_tomorrow',
+            onPress: () => {
+              const due = new Date();
+              due.setDate(due.getDate() + 1);
+              due.setHours(9, 0, 0, 0);
+              setContactNote(linkId, { due: due.toISOString() });
+              setStepReminder(contact, n.step!, due.toISOString(), role);
+            },
+          },
+          {
+            label: 'Done',
+            track: 'home_step_done',
+            primary: true,
+            onPress: () => {
+              setContactNote(linkId, { stepDone: true });
+              clearStepReminder(linkId);
+            },
+          },
+        ],
+      };
+    });
+
   const tipIcon = (key: TipKey) => {
     if (key === 'wentLive') return <GoLiveMark size={17} color={colors.accent} />;
     if (key === 'savedFilter') return <SlidersHorizontal size={15} color={colors.accent} />;
@@ -234,6 +280,7 @@ export function useUpdates(meetings: Meeting[], feed: MemberUpdate[] | null = nu
           title: f.title,
           body: f.detail ?? '',
           icon: <Ticket size={15} color={colors.accent} />,
+          eventId,
           onPress: () => navigation.navigate('EventsTab', { screen: 'EventDetail', params: { eventId }, initial: false }),
         };
       }
@@ -273,10 +320,11 @@ export function useUpdates(meetings: Meeting[], feed: MemberUpdate[] | null = nu
 
   if (feed) {
     const invitationKeys = new Set((feed ?? []).filter(f => f.event_id && invitedIds.has(f.event_id)).map(f => f.update_id));
-    return [...invitations, ...eventChanges, ...confirm, ...nearby, ...fromFeed.filter(u => !invitationKeys.has(u.key)), ...tips()];
+    return [...steps, ...invitations, ...eventChanges, ...confirm, ...nearby, ...fromFeed.filter(u => !invitationKeys.has(u.key)), ...tips()];
   }
 
   return [
+    ...steps,
     ...invitations,
     ...eventChanges,
     ...confirm,
@@ -304,6 +352,7 @@ export function useUpdates(meetings: Meeting[], feed: MemberUpdate[] | null = nu
           title: e.name,
           body: [e.venue, isRegistered(e) ? 'Registered' : 'Open for registration', going].filter(Boolean).join(' · '),
           icon: <Ticket size={15} color={colors.accent} />,
+          eventId: e.event_id,
           onPress: () => navigation.navigate('EventsTab', { screen: 'EventDetail', params: { eventId: e.event_id }, initial: false }),
         };
       }),

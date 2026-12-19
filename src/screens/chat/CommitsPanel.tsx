@@ -311,15 +311,6 @@ export function CommitsPanel() {
         target={{ commitRequestId: reporting?.request_id ?? '' }}
         who={reporting?.sender.headline}
       />
-      <View>
-        <Pressable track="commits_filters"
-          onPress={() => navigation.getParent()?.navigate('GoLiveTab', { screen: 'Filters' })}
-          accessibilityRole="link"
-          style={styles.filterLine}
-        >
-          <Text style={styles.link}>Go Live match filters</Text>
-        </Pressable>
-      </View>
     </Screen>
   );
 }
@@ -334,8 +325,6 @@ const makeStyles = (colors: ThemeColors) =>
     sub: { fontSize: 13, lineHeight: 18, color: colors.muted },
     note: { fontSize: 13, lineHeight: 18, color: colors.text, marginTop: 4, marginLeft: 46 },
     small: { fontSize: 11, lineHeight: 16, color: colors.muted, marginTop: 8 },
-    link: { fontSize: 13, color: colors.muted, textDecorationLine: 'underline' },
-    filterLine: { alignSelf: 'center', marginTop: 8 },
     sectionTitle: { fontFamily: fonts.bodyBold, fontSize: 13, color: colors.muted, fontWeight: semibold, marginBottom: 2 },
     error: { fontSize: 12, color: colors.danger, marginTop: 6 },
     meta: { fontSize: 12, lineHeight: 16, color: colors.muted },
