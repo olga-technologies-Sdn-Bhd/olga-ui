@@ -4,20 +4,22 @@ import { Check, ChevronLeft, User } from 'lucide-react-native';
 import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import LinearGradient from 'react-native-linear-gradient';
 import { coreApi } from '../../api/core';
+import { newIdempotencyKey } from '../../api/client';
 import { Avatar } from '../../components/Avatar';
 import { Pressable } from '../../components/Pressable';
 import { useTopInset, useTabContentBottom } from '../../components/Screen';
 import { useEvents } from '../../context/EventsContext';
+import { useLive } from '../../context/LiveContext';
 import { useKeyboardReveal } from '../../utils/useKeyboardReveal';
 import { haptics } from '../../utils/haptics';
 import { usePrefs } from '../../context/PrefsContext';
 import { clearStepReminder, setStepReminder } from '../../reminders/stepReminder';
 import { DueSheet } from './DueSheet';
 import { dueLabel, isLate } from '../../reminders/due';
-import type { SciContact } from '../../api/types';
+import type { RelationshipInteraction, SciContact } from '../../api/types';
 import { HomeStackParamList } from '../../navigation/types';
 import { layerColor, layerOf, statusTag } from '../../sci/layers';
-import { displayScore, humanize } from '../../sci/score';
+import { displayScore, humanize, interactionLabel } from '../../sci/score';
 import { useQuickInvite } from '../../sci/useQuickInvite';
 import { initialsOf } from '../../sci/visual';
 import { ThemeColors } from '../../theme/colors';
@@ -79,6 +81,24 @@ export function PersonPage({
   const [step, setStep] = useState(saved.step ?? '');
   const { inviteState, invite } = useQuickInvite(ventureId);
   const { events } = useEvents();
+  const { isLive, activeEvent } = useLive();
+  const [history, setHistory] = useState<RelationshipInteraction[]>(c.last_interaction ? [c.last_interaction] : []);
+  const [historyCursor, setHistoryCursor] = useState<string | null>(null);
+  useEffect(() => {
+    if (anonymous || c.lifecycle_state !== 'CONNECTED' || !c.contact_member_id) return;
+    setHistory(c.last_interaction ? [c.last_interaction] : []);
+    setHistoryCursor(null);
+    let current = true;
+    coreApi.getContactInteractions(c.contact_member_id, { limit: 5 }).then(page => {
+      if (current) { setHistory(page.items); setHistoryCursor(page.next_cursor ?? null); }
+    }).catch(() => undefined);
+    return () => { current = false; };
+  }, [anonymous, c.contact_member_id, c.lifecycle_state, c.last_interaction]);
+  const loadHistory = async () => {
+    if (!c.contact_member_id || !historyCursor) return;
+    const page = await coreApi.getContactInteractions(c.contact_member_id, { cursor: historyCursor, limit: 5 }).catch(() => null);
+    if (page) { setHistory(old => [...old, ...page.items.filter(item => !old.some(x => x.interaction_id === item.interaction_id))]); setHistoryCursor(page.next_cursor ?? null); }
+  };
 
   const layer = layerOf(c);
   const ring = layer ? layerColor(layer.key, colors) : colors.line;
@@ -93,9 +113,15 @@ export function PersonPage({
     let live = true;
     coreApi
       .getMeetings()
-      .then((page) => {
+      .then(async (page) => {
         const m = page?.items?.find((x) => x.member_id === c.contact_member_id);
-        if (!live || !m) return;
+        if (!live) return;
+        if (!m && c.lifecycle_state === 'CONNECTED') {
+          const connection = (await coreApi.getConnectionsFresh()).find(x => x.member_id === c.contact_member_id && x.status === 'ACTIVE');
+          if (live && connection) setMet({ conversationId: connection.conversation_id });
+          return;
+        }
+        if (!m) return;
         const e = m.plan?.event_id ? (events ?? []).find((x) => x.event_id === m.plan?.event_id) : undefined;
         setMet({ conversationId: m.conversation_id, event: e ? [e.name, e.venue].filter(Boolean).join(' · ') : undefined });
       })
@@ -103,7 +129,7 @@ export function PersonPage({
     return () => {
       live = false;
     };
-  }, [c.contact_member_id, events]);
+  }, [c.contact_member_id, c.lifecycle_state, events]);
 
   const howMet = howMetGiven ?? met?.event ?? (met || c.lifecycle_state === 'CONNECTED' ? 'Connected on Ol-ga' : 'From your contacts');
   const why = whyGiven
@@ -216,6 +242,18 @@ export function PersonPage({
 
           <Text style={styles.label}>How you met</Text>
           <Text style={styles.value}>{howMet}</Text>
+          {history.length > 0 && !anonymous && (
+            <>
+              <Text style={styles.label}>Last interaction and history</Text>
+              {history.map(item => (
+                <View key={item.interaction_id}>
+                  <Text style={styles.value}>{interactionLabel(item)}</Text>
+                  <Text style={styles.private}>{new Date(item.occurred_at).toLocaleDateString()}{item.event_name ? ` · ${item.event_name}` : ''}</Text>
+                </View>
+              ))}
+              {historyCursor && <Text accessibilityRole="button" onPress={loadHistory} style={styles.value}>View more history</Text>}
+            </>
+          )}
 
           <Text style={styles.label}>Your private notes</Text>
           <TextInput
@@ -312,6 +350,11 @@ export function PersonPage({
           />
 
           <View style={styles.actions}>
+            {met && c.lifecycle_state === 'CONNECTED' && c.contact_member_id && isLive && activeEvent && !anonymous && (
+              <Pressable track="sci_meet_again" onPress={() => navigation.getParent()?.navigate('GoLiveTab', { screen: 'Commit', params: { memberId: c.contact_member_id, meetAgain: true, displayName: c.label, attemptId: newIdempotencyKey() } })} accessibilityRole="button" style={[styles.btn, styles.btnOutline]}>
+                <Text style={styles.btnOutlineText}>Meet again</Text>
+              </Pressable>
+            )}
             {onCommit && !met ? (
               <Pressable track="person_commit" onPress={onCommit} accessibilityRole="button" style={({ pressed }) => [styles.btn, styles.btnInk, pressed && styles.pressed]}>
                 <Text style={styles.btnInkText}>Commit</Text>

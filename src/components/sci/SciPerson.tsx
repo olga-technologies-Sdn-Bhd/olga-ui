@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import type { SciContact } from '../../api/types';
-import { bandLabel, displayScore, humanize, lifecycleLabel } from '../../sci/score';
+import { bandLabel, displayScore, humanize, lifecycleLabel, interactionLabel } from '../../sci/score';
 import { sciColors } from '../../sci/palette';
 import { initialsOf } from '../../sci/visual';
 import { ThemeColors } from '../../theme/colors';
@@ -49,6 +49,7 @@ export function SciPersonRow({ c, muted, compact, onPress }: { c: SciContact; mu
           {detail}
           {when ? ` · ${when}` : ''}
         </Text>
+        {!!c.last_interaction && <Text style={styles.sub} numberOfLines={1}>{interactionLabel(c.last_interaction)}</Text>}
       </View>
       {compact ? (
         <View style={styles.compactScore}>

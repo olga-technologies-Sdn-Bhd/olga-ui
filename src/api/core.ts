@@ -35,6 +35,9 @@ import type {
   NotificationPreferenceRequest,
   OutcomeDecision,
   RelationshipOutcome,
+  RelationshipInteraction,
+  RelationshipInteractionPage,
+  MeetingResultCode,
   SciPage,
   VentureBody,
   MemberReportRequest,
@@ -197,8 +200,8 @@ export const coreApi = {
   // flags that say what counts. Reach-out: who to contact next, in rank order.
   getSciSummary: (options?: RequestOptions) => client.get<SciSummary>('/v1/sci/summary', options),
 
-  getSciContacts: (params?: { limit?: number; cursor?: string | null }, options?: RequestOptions) =>
-    client.get<SciPage>(pagedPath('/v1/sci/contacts', params), options),
+  getSciContacts: (params?: { limit?: number; cursor?: string | null; band?: 'NETWORK' | 'WAITLIST' | 'REPOSITORY' }, options?: RequestOptions) =>
+    client.get<SciPage>(pagedPath('/v1/sci/contacts', params) + (params?.band ? `&band=${params.band}` : ''), options),
 
   getSciHistory: (range: SciHistoryRange = '30d', options?: RequestOptions) =>
     client.get<SciHistory>(`/v1/sci/history?range=${range}`, options),
@@ -221,6 +224,15 @@ export const coreApi = {
         options
       )
     ),
+
+  getPendingMeetings: (params?: { limit?: number; cursor?: string | null }) =>
+    client.get<RelationshipInteractionPage>(pagedPath('/v1/meeting-confirmations', { limit: 100, ...params })),
+
+  respondToMeeting: (commitId: string, decision: 'CONFIRM' | 'DENY', result?: MeetingResultCode, options?: RequestOptions) =>
+    client.post<RelationshipInteraction>(`/v1/meeting-confirmations/${encodeURIComponent(commitId)}/responses`, { decision, ...(result ? { meeting_result_code: result } : {}) }, options),
+
+  getContactInteractions: (memberId: string, params?: { limit?: number; cursor?: string | null }) =>
+    client.get<RelationshipInteractionPage>(pagedPath(`/v1/contacts/${encodeURIComponent(memberId)}/interactions`, { limit: 20, ...params })),
 
   // In-app notifications (metadata only) and their preferences.
   getNotifications: (params?: { limit?: number; cursor?: string | null }, options?: RequestOptions) =>

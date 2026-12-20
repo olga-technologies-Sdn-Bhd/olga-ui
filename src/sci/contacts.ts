@@ -1,7 +1,8 @@
-import type { CreateInviteBatchRequest, ImportContact, ImportContactsRequest } from '../api/types';
+import type { CreateInviteBatchRequest, ImportContactsRequest } from '../api/types';
 import { normalizePhone } from '../auth/phone';
 import { newIdempotencyKey } from '../api/client';
 import { newId } from './ids';
+import { sha256 } from '@noble/hashes/sha2';
 
 // Inviting people the member knows. Contact details are sensitive: they stay
 // in memory, are sent only to Core (never NLP), and are never logged.
@@ -105,23 +106,21 @@ export type InviteAttempt = {
 export const attemptSignature = (ventureId: string | undefined, people: DeviceContact[]) =>
   `${ventureId ?? ''}|${people.map((p) => p.id).sort().join(',')}`;
 
-export function buildInviteAttempt(ventureId: string | undefined, people: DeviceContact[], now = Date.now()): InviteAttempt {
-  const contacts: ImportContact[] = [];
+export function buildContactImport(people: DeviceContact[], memberId?: string, now = Date.now()): ImportContactsRequest {
+  return { contacts: people.map((p) => {
+    const stable = memberId ? Array.from(sha256(Uint8Array.from(encodeURIComponent(JSON.stringify([memberId, p.id])), c => c.charCodeAt(0))), b => b.toString(16).padStart(2, '0')).join('').slice(0, 32) : null;
+    return {
+      contact_record_id: stable ? `contact_${stable}` : newId('contact', now),
+      link_id: stable ? `link_${stable}` : newId('link', now),
+      label: p.name, email: p.email, phone: p.phone, job_title: p.jobTitle, company: p.company, city: p.city,
+    };
+  }) };
+}
+
+export function buildInviteAttempt(ventureId: string | undefined, people: DeviceContact[], now = Date.now(), memberId?: string): InviteAttempt {
+  const { contacts } = buildContactImport(people, memberId, now);
   const names: Record<string, string> = {};
-  for (const p of people) {
-    const link_id = newId('link', now);
-    names[link_id] = p.name;
-    contacts.push({
-      contact_record_id: newId('contact', now),
-      link_id,
-      label: p.name,
-      email: p.email,
-      phone: p.phone,
-      job_title: p.jobTitle,
-      company: p.company,
-      city: p.city,
-    });
-  }
+  contacts.forEach((contact, index) => { names[contact.link_id] = people[index].name; });
   return {
     signature: attemptSignature(ventureId, people),
     importRequest: { contacts },

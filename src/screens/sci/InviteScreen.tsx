@@ -41,6 +41,7 @@ import {
   withdrawProblem,
 } from '../../sci/invitations';
 import { useConnectedContacts } from '../../sci/connectedContacts';
+import { useAuth } from '../../context/AuthContext';
 import { inviteUrl } from '../../sci/inviteLink';
 import { safeLogLine } from '../../sci/problems';
 import { radius, ThemeColors } from '../../theme/colors';
@@ -58,6 +59,7 @@ type Person = { link_id: string; invitation_id?: string | null; name: string; st
 // those people and makes an invitation link for each, and the member sends each
 // link themselves. Contact details stay in memory and are never logged.
 export function InviteScreen({ navigation, route }: Props) {
+  const { memberId } = useAuth();
   const { ventureId, manage: manageOnly } = route.params;
   const { all: connected } = useConnectedContacts();
   const { colors } = useTheme();
@@ -214,7 +216,7 @@ export function InviteScreen({ navigation, route }: Props) {
   const send = async () => {
     const people = contacts.filter((c) => selected.has(c.id));
     if (!people.length || busy) return;
-    if (attempt.current?.signature !== attemptSignature(ventureId, people)) attempt.current = buildInviteAttempt(ventureId, people);
+    if (attempt.current?.signature !== attemptSignature(ventureId, people)) attempt.current = buildInviteAttempt(ventureId, people, Date.now(), memberId ?? undefined);
     const a = attempt.current;
     setBusy(true);
     try {

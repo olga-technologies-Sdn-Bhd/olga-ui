@@ -134,7 +134,7 @@ export function ConnectContactsScreen({ navigation, route }: Props) {
             </View>
             <View>
               <Text style={styles.olgaName}>Ol-ga</Text>
-              <Text style={styles.olgaSub}>Building your network</Text>
+              <Text style={styles.olgaSub}>Building your SCI</Text>
             </View>
           </View>
         }

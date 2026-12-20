@@ -27,7 +27,7 @@ type Sort = 'fit' | 'name';
 
 const FILTERS: { key: BandKey | null; label: string }[] = [
   { key: null, label: 'All' },
-  { key: 'NETWORK', label: 'Network' },
+  { key: 'NETWORK', label: 'High match' },
   { key: 'WAITLIST', label: 'Waitlist' },
   { key: 'REPOSITORY', label: 'Repository' },
 ];
@@ -41,6 +41,9 @@ export function SciPeopleScreen({ navigation, route }: Props) {
   const palette = useMemo(() => sciColors(colors), [colors]);
   const bandColor: Record<BandKey, string> = { NETWORK: palette.network, WAITLIST: palette.waitlist, REPOSITORY: palette.repository };
   const [band, setBandRaw] = useState<BandKey | null>(route.params?.band ?? null);
+  const currentBand = useRef(band);
+  currentBand.current = band;
+  useEffect(() => setBandRaw(route.params?.band ?? null), [route.params]);
   const reduceMotion = useReduceMotion();
   // Rows slide and fade into their new places when the filter or sort changes.
   const smooth = () => {
@@ -78,19 +81,25 @@ export function SciPeopleScreen({ navigation, route }: Props) {
     // page of people has loaded.
     coreApi.getSciSummary().then(setSummary).catch((e) => report('Load SCI summary', e));
     try {
-      const page = await coreApi.getSciContacts();
+      const page = await coreApi.getSciContacts({ band: band ?? undefined });
+      if (currentBand.current !== band) return;
       show(refreshFirstPage(itemsRef.current, Array.isArray(page.items) ? page.items : []));
       if (!pagedOn.current) setCursor(page.next_cursor ?? null);
       setProblem(null);
     } catch (e) {
       report('Load SCI people', e);
-      if (itemsRef.current.length === 0) setProblem(connectionProblem(e) ?? GENERIC_PROBLEM);
+      if (currentBand.current === band && itemsRef.current.length === 0) setProblem(connectionProblem(e) ?? GENERIC_PROBLEM);
     } finally {
-      setLooked(true);
+      if (currentBand.current === band) setLooked(true);
     }
-  }, []);
+  }, [band]);
 
   useEffect(() => {
+    pagedOn.current = false;
+    show([]);
+    setCursor(null);
+    setLooked(false);
+    setLoadingMore(false);
     load();
   }, [load]);
 
@@ -98,15 +107,16 @@ export function SciPeopleScreen({ navigation, route }: Props) {
     if (!cursor || loadingMore) return;
     setLoadingMore(true);
     try {
-      const page = await coreApi.getSciContacts({ cursor });
+      const page = await coreApi.getSciContacts({ cursor, band: band ?? undefined });
+      if (currentBand.current !== band) return;
       pagedOn.current = true;
       show(appendPage(itemsRef.current, page.items));
       setCursor(page.next_cursor ?? null);
     } catch (e) {
       report('Load more SCI people', e);
-      setProblem(connectionProblem(e) ?? GENERIC_PROBLEM);
+      if (currentBand.current === band) setProblem(connectionProblem(e) ?? GENERIC_PROBLEM);
     } finally {
-      setLoadingMore(false);
+      if (currentBand.current === band) setLoadingMore(false);
     }
   };
 

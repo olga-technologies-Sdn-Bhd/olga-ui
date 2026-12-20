@@ -3,6 +3,19 @@ import { ComponentRef, useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Easing, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { coreApi } from '../../api/core';
+import { nlpApi } from '../../api/nlp';
+import { newIdempotencyKey, withRetries } from '../../api/client';
+import type { VentureIntentSetRequest } from '../../api/types';
+import { buildContactImport, deviceContactsFrom, DIAL_CODES, IMPORT_MAX } from '../../sci/contacts';
+import { askForContactsAccess, readDeviceContacts } from '../../sci/deviceContacts';
+import { setPhoneContacts } from '../../sci/connectedContacts';
+import { rememberPhone } from '../../sci/contactSources';
+import { businessesFrom } from '../../sci/business';
+import { saveBusiness } from '../../sci/businessStore';
+import { buildIntentSet, cleanTags } from '../../sci/intents';
+import { saveIntentSet } from '../../sci/intentStore';
+import { expectNewScores } from '../../sci/pendingScores';
+import { newId } from '../../sci/ids';
 import { saveIntentText } from '../../api/matching';
 import { IntentTextInput } from '../../components/IntentTextInput';
 import { cleanIntentText } from '../../utils/intentText';
@@ -126,7 +139,7 @@ export function WorkSetupScreen() {
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const { top, bottom } = useSafeAreaInsets();
-  const { name, finishWorkSetup } = useAuth();
+  const { name, memberId, mobile, finishWorkSetup } = useAuth();
   const { setIntentText } = useLive();
   const first = name?.trim().split(/\s+/)[0] || 'there';
 
@@ -138,7 +151,12 @@ export function WorkSetupScreen() {
   const [phase, setPhase] = useState<Phase>('ask');
   const [draft, setDraft] = useState<{ text: string; tags: string[] }>({ text: '', tags: [] });
   const [draftEdit, setDraftEdit] = useState('');
+  const [offer, setOffer] = useState('');
+  const [contactsSkipped, setContactsSkipped] = useState(false);
   const [saveError, setSaveError] = useState(false);
+  const ventureAttempt = useRef(newId('venture'));
+  const intentAttempt = useRef<{ signature: string; request: VentureIntentSetRequest } | null>(null);
+  const importedPhone = useRef(false);
   const scroller = useRef<ComponentRef<typeof ScrollView>>(null);
 
   const q = QUESTIONS[index];
@@ -180,12 +198,15 @@ export function WorkSetupScreen() {
     setPhase('confirm');
   }
 
-  async function save() {
-    if (!cleanIntentText(draft.text)) {
+  async function save(importPhone: boolean) {
+    const wantText = cleanIntentText(draft.text);
+    const offerText = cleanIntentText(offer);
+    if (!wantText) {
       setDraftEdit(draft.text);
       setPhase('editDraft');
       return;
     }
+    if (!offerText || !memberId || phase === 'saving') return;
     setPhase('saving');
     setSaveError(false);
     const headline = [answers.role, answers.company].filter(Boolean).join(', ').slice(0, 240);
@@ -210,10 +231,49 @@ export function WorkSetupScreen() {
         },
         profile.etag
       );
-      // Who they want to meet: kept on the matching server (not shared
-      // until they Go Live) and used as their intent from now on.
-      await saveIntentText(draft.text);
-      setIntentText(draft.text);
+      // Import before submitting the primary intents so the initial scoring job includes these contacts.
+      if (importPhone && !importedPhone.current) {
+        if (await askForContactsAccess()) {
+          const raw = await readDeviceContacts();
+          const code = DIAL_CODES.find(d => mobile?.startsWith(d.code))?.code;
+          const people = deviceContactsFrom(raw, code);
+          const seen = new Set<string>();
+          const unique = people.filter(p => {
+            const keys = [p.email?.toLowerCase(), p.phone].filter((v): v is string => !!v);
+            const duplicate = keys.some(k => seen.has(k));
+            keys.forEach(k => seen.add(k));
+            return !duplicate;
+          });
+          for (let i = 0; i < unique.length; i += IMPORT_MAX) {
+            const request = buildContactImport(unique.slice(i, i + IMPORT_MAX), memberId);
+            const key = newIdempotencyKey();
+            await withRetries(timeoutMs => coreApi.importContacts(request, { idempotencyKey: key, timeoutMs }));
+          }
+          setPhoneContacts(raw);
+          await rememberPhone(memberId);
+          importedPhone.current = true;
+        } else setContactsSkipped(true);
+      }
+
+      let business = businessesFrom(await coreApi.listVentures())[0];
+      if (!business) {
+        const venture = await coreApi.createVenture({ venture_id: ventureAttempt.current, name: (answers.company || name || 'My business').slice(0, 250) }, { idempotencyKey: ventureAttempt.current });
+        business = { venture_id: venture.venture_id, name: venture.name };
+      }
+      await saveBusiness(memberId, business);
+      await saveIntentText(wantText);
+      setIntentText(wantText);
+      const signature = JSON.stringify([business.venture_id, offerText, wantText, draft.tags]);
+      if (intentAttempt.current?.signature !== signature) {
+        const tags = cleanTags([answers.industry ?? '', ...draft.tags]);
+        const preview = await nlpApi.previewPrimaryIntent({ offer_text: offerText, want_text: wantText, tags });
+        intentAttempt.current = { signature, request: buildIntentSet(business.venture_id, offerText, wantText, preview) };
+      }
+      const request = intentAttempt.current.request;
+      const version = await coreApi.getSciSummary().then(s => s.projection_version).catch(() => null);
+      await withRetries(timeoutMs => nlpApi.submitVentureIntentSet(request, { timeoutMs }));
+      if (version != null) expectNewScores(memberId, version);
+      await saveIntentSet(memberId, { venture_id: business.venture_id, offer_text: offerText, want_text: wantText, tags: request.tags }).catch(() => undefined);
       haptics.success();
       setPhase('welcome');
     } catch {
@@ -346,17 +406,23 @@ export function WorkSetupScreen() {
             <Row label="Industry" value={[answers.industry, answers.stage].filter(Boolean).join(' · ')} styles={styles} />
             <Row label="Based in" value={answers.based} styles={styles} />
             <Row label="Markets" value={answers.marketList?.join(', ')} styles={styles} />
-            <Row label="Intent" value={draft.text} styles={styles} />
+            <IntentTextInput kind="offer" value={offer} onChangeText={setOffer} editable={phase !== 'saving'} />
+            <Row label="What you want" value={draft.text} styles={styles} />
+            <Text style={styles.never}>Import your phone contacts into SCI to score them against your goals. No invitations are sent.</Text>
+            {contactsSkipped && <Text style={styles.never}>Contacts permission was declined. You can import contacts later.</Text>}
             <Text style={styles.never}>Ol-ga never reads your messages. You can change all of this later in Account.</Text>
             {saveError && <Text style={styles.error}>Couldn't save your profile. Check your connection and try again.</Text>}
             <Pressable
               track="work_setup_save"
-              onPress={save}
-              disabled={phase === 'saving'}
+              onPress={() => save(true)}
+              disabled={phase === 'saving' || !cleanIntentText(offer)}
               accessibilityRole="button"
               style={({ pressed }) => [styles.btn, styles.btnInk, styles.btnWide, (pressed || phase === 'saving') && styles.pressed]}
             >
-              <Text style={styles.btnInkText}>{phase === 'saving' ? 'Saving…' : saveError ? 'Try again' : 'Save my profile'}</Text>
+              <Text style={styles.btnInkText}>{phase === 'saving' ? 'Saving…' : 'Save & import contacts'}</Text>
+            </Pressable>
+            <Pressable track="work_setup_save_no_contacts" onPress={() => save(false)} disabled={phase === 'saving' || !cleanIntentText(offer)} accessibilityRole="button" style={[styles.btn, styles.btnOutline, styles.btnWide]}>
+              <Text style={styles.btnOutlineText}>Save without contacts</Text>
             </Pressable>
           </View>
         )}

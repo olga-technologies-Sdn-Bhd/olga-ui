@@ -896,7 +896,26 @@ export type SciContact = {
   projection_version: number;
   as_of: string;
   e_tag?: string;
+  last_interaction?: RelationshipInteraction | null;
 };
+
+export type MeetingResultCode = 'GOT_TO_KNOW' | 'FOLLOW_UP' | 'BUSINESS_OPPORTUNITY' | 'INTRODUCTION' | 'COLLABORATION' | 'NO_FURTHER_ACTION' | 'STRONG_FIT' | 'USEFUL' | 'NOT_A_FIT';
+export type RelationshipInteraction = {
+  interaction_id: string;
+  contact_member_id: string;
+  contact_name?: string | null;
+  outcome_id?: string | null;
+  commit_id?: string | null;
+  event_name?: string | null;
+  outcome_type: 'MEETING' | 'INTRODUCTION' | 'RESULT';
+  status: string;
+  occurred_at: string;
+  verified_at?: string | null;
+  own_decision?: string | null;
+  meeting_result_code?: MeetingResultCode | null;
+  can_respond: boolean;
+};
+export type RelationshipInteractionPage = { items: RelationshipInteraction[]; next_cursor?: string | null };
 
 export type SciPage = {
   items: SciContact[];
@@ -1055,6 +1074,7 @@ export type InAppNotification = {
   // EVENT_DETAILS_CHANGED and EVENT_CANCELLED only; the reason only when cancelled.
   event_name?: string | null;
   cancellation_reason?: string | null;
+  contact_label?: string | null;
 };
 
 export type InAppNotificationPage = {

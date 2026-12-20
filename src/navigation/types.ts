@@ -54,7 +54,7 @@ export type HomeStackParamList = {
   // The Olga agent (a preview); prompt: sent as the first message.
   OlgaAgent: { prompt?: string } | undefined;
   // "How did it go with Nora?" after "Yes, we met" on Home.
-  MeetingOutcome: { memberId: string; name: string; occurredAt?: string };
+  MeetingOutcome: { memberId: string; name: string; occurredAt?: string; commitId?: string; decision?: 'CONFIRM' | 'DENY' };
 };
 
 export type GoLiveStackParamList = {
@@ -62,7 +62,7 @@ export type GoLiveStackParamList = {
   Filters: { draftGoal?: string } | undefined;
   LiveMatches: undefined;
   EmptyRoom: undefined;
-  Commit: { memberId: string };
+  Commit: { memberId: string; meetAgain?: boolean; displayName?: string; attemptId?: string };
   // Nearby: Go Live without an event (src/context/NearbyContext.tsx).
   NearbyPeople: undefined;
   NearbyCommit: { memberId: string };

@@ -6,7 +6,7 @@ import { useCallback, useMemo, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { ApiError } from '../../api/client';
 import { coreApi } from '../../api/core';
-import type { Meeting, MemberUpdate } from '../../api/types';
+import type { InAppNotification, Meeting, MemberUpdate, RelationshipInteraction } from '../../api/types';
 import { Avatar } from '../../components/Avatar';
 import { GoLiveMark } from '../../components/GoLiveMark';
 import { Pressable } from '../../components/Pressable';
@@ -60,8 +60,6 @@ const TIPS: { key: TipKey; title: string; body: string }[] = [
 
 // Ask "Did you meet…?" an hour after the connection was last active, for at
 // most this many people at a time.
-const ASK_AFTER_MS = 3600 * 1000;
-const MAX_ASKS = 2;
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
@@ -114,25 +112,31 @@ function kindColor(u: { kind: string }, label: string) {
 export function useUpdatesFeed() {
   const [feed, setFeed] = useState<MemberUpdate[] | null>(null);
   const [notices, setNotices] = useState<EventNotice[]>([]);
+  const [waitlistNotices, setWaitlistNotices] = useState<InAppNotification[]>([]);
+  const [pendingMeetings, setPendingMeetings] = useState<RelationshipInteraction[]>([]);
   const load = useCallback(async () => {
     await Promise.all([
       coreApi.getUpdates().then(setFeed, (e) => {
         if (e instanceof ApiError && e.status === 404) setFeed(null);
       }),
       // Changed and cancelled events. A failure keeps what's already shown.
-      coreApi.getNotifications().then((page) => setNotices(eventNotices(page.items ?? [])), () => undefined),
+      coreApi.getNotifications().then((page) => {
+        setNotices(eventNotices(page.items ?? []));
+        setWaitlistNotices((page.items ?? []).filter(n => n.purpose_code === 'SCI_WAITLIST_ENTERED' || n.purpose_code === 'SCI_WAITLIST_EXITED'));
+      }, () => undefined),
+      coreApi.getPendingMeetings().then(page => setPendingMeetings(page.items), () => undefined),
     ]);
   }, []);
-  return { feed, notices, load };
+  return { feed, notices, waitlistNotices, pendingMeetings, load };
 }
 
 // The member's updates. Commits, new connections and events come from the
 // server feed when there is one; "Did you meet…?", nearby and tips stay on
 // the phone (their answers are kept there).
-export function useUpdates(meetings: Meeting[], feed: MemberUpdate[] | null = null, notices: EventNotice[] = []): Update[] {
+export function useUpdates(meetings: Meeting[], feed: MemberUpdate[] | null = null, notices: EventNotice[] = [], waitlistNotices: InAppNotification[] = [], pendingMeetings: RelationshipInteraction[] = []): Update[] {
   const navigation = useNavigation<Nav>();
   const { colors } = useTheme();
-  const { prefs, snoozeMeeting, setContactNote } = usePrefs();
+  const { prefs, setContactNote } = usePrefs();
   const { events, refresh: refreshEvents } = useEvents();
   const { requests: nearbyRequests } = useNearby();
   const now = Date.now();
@@ -160,34 +164,26 @@ export function useUpdates(meetings: Meeting[], feed: MemberUpdate[] | null = nu
     .sort((a, b) => b.at - a.at)
     .map(x => x.update);
 
-  // People to ask "Did you meet…?": not answered, not put off, quiet for an hour.
-  const ask: Meeting[] = [];
-  for (const m of recent) {
-    const answer = prefs.meetings[m.member_id];
-    if (answer?.answeredAt || (answer?.snoozedUntil ?? 0) > now) continue;
-    if (now - new Date(m.last_activity_at).getTime() < ASK_AFTER_MS) continue;
-    if (ask.some(a => a.member_id === m.member_id)) continue;
-    ask.push(m);
-    if (ask.length === MAX_ASKS) break;
-  }
-  const asking = new Set(ask.map(m => m.member_id));
+  // Accepted Commits are the server's independent meeting confirmations.
+  const ask = pendingMeetings.filter(m => m.can_respond && !!m.commit_id);
+  const asking = new Set(ask.map(m => m.contact_member_id));
   const confirm = ask.map((m): Update => {
-    const who = m.display_name ?? 'your contact';
+    const who = m.contact_name ?? 'your contact';
     const first = who.split(' ')[0] || who;
     return {
-      key: `confirm-${m.member_id}`,
+      key: `confirm-${m.commit_id}`,
       kind: 'network',
       meta: 'Confirm',
-      title: `Did you meet ${first}${meetingDay(m.last_activity_at, now)}?`,
+      title: `Did you meet ${first}${meetingDay(m.occurred_at, now)}?`,
       body: 'Confirmed meetings move people inward',
-      icon: <Avatar memberId={m.member_id} initials={m.display_name ? initialsOf(m.display_name) : '?'} size="sm" />,
+      icon: <Avatar memberId={m.contact_member_id} initials={m.contact_name ? initialsOf(m.contact_name) : '?'} size="sm" />,
       actions: [
-        { label: 'Not yet', track: 'home_meeting_not_yet', onPress: () => snoozeMeeting(m.member_id) },
+        { label: "No, we didn't", track: 'home_meeting_not_yet', onPress: () => navigation.navigate('MeetingOutcome', { memberId: m.contact_member_id, name: who, commitId: m.commit_id!, decision: 'DENY' }) },
         {
           label: 'Yes, we met',
           track: 'home_meeting_yes',
           primary: true,
-          onPress: () => navigation.navigate('MeetingOutcome', { memberId: m.member_id, name: who, occurredAt: m.last_activity_at }),
+          onPress: () => navigation.navigate('MeetingOutcome', { memberId: m.contact_member_id, name: who, commitId: m.commit_id!, decision: 'CONFIRM' }),
         },
       ],
     };
@@ -264,7 +260,7 @@ export function useUpdates(meetings: Meeting[], feed: MemberUpdate[] | null = nu
         return {
           key: f.update_id,
           kind: 'network',
-          meta: ['Network', ago(f.occurred_at, now)].filter(Boolean).join(' · '),
+          meta: ['Connections', ago(f.occurred_at, now)].filter(Boolean).join(' · '),
           title: f.title,
           body: f.detail ?? '',
           icon: <Avatar memberId={memberId} initials={initialsOf(f.title)} size="sm" />,
@@ -287,6 +283,16 @@ export function useUpdates(meetings: Meeting[], feed: MemberUpdate[] | null = nu
       return null;
     })
     .filter((u): u is Update => u !== null);
+
+  const waitlistChanges = waitlistNotices.map((n): Update => ({
+    key: `waitlist-${n.notification_id}`,
+    kind: 'network',
+    meta: ['SCI · Waitlist', ago(n.created_at, now)].filter(Boolean).join(' · '),
+    title: `${n.contact_label || 'A contact'} ${n.purpose_code === 'SCI_WAITLIST_ENTERED' ? 'moved into' : 'moved out of'} your Waitlist`,
+    body: 'Their fit score has changed.',
+    icon: <SlidersHorizontal size={15} color={colors.accent} />,
+    onPress: () => navigation.navigate('NetworkTab', { screen: 'SciPeople', params: n.purpose_code === 'SCI_WAITLIST_ENTERED' ? { band: 'WAITLIST' } : {} }),
+  }));
 
   // First in the list: the member may otherwise turn up to the wrong place.
   const eventChanges = notices.map((n): Update => {
@@ -320,13 +326,14 @@ export function useUpdates(meetings: Meeting[], feed: MemberUpdate[] | null = nu
 
   if (feed) {
     const invitationKeys = new Set((feed ?? []).filter(f => f.event_id && invitedIds.has(f.event_id)).map(f => f.update_id));
-    return [...steps, ...invitations, ...eventChanges, ...confirm, ...nearby, ...fromFeed.filter(u => !invitationKeys.has(u.key)), ...tips()];
+    return [...steps, ...invitations, ...eventChanges, ...waitlistChanges, ...confirm, ...nearby, ...fromFeed.filter(u => !invitationKeys.has(u.key)), ...tips()];
   }
 
   return [
     ...steps,
     ...invitations,
     ...eventChanges,
+    ...waitlistChanges,
     ...confirm,
     ...nearby,
     ...recent
@@ -334,7 +341,7 @@ export function useUpdates(meetings: Meeting[], feed: MemberUpdate[] | null = nu
       .map((m): Update => ({
         key: `network-${m.conversation_id}`,
         kind: 'network',
-        meta: ['Network', ago(m.last_activity_at, now)].filter(Boolean).join(' · '),
+        meta: ['Connections', ago(m.last_activity_at, now)].filter(Boolean).join(' · '),
         title: m.display_name ?? 'A new contact',
         body: m.headline || 'In your network',
         icon: <Avatar memberId={m.member_id} initials={m.display_name ? initialsOf(m.display_name) : '?'} size="sm" />,

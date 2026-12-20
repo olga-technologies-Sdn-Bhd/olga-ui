@@ -20,7 +20,7 @@ import { HomeStackParamList } from '../../navigation/types';
 import { LayerKey, LAYERS, layerColor, layerOf, statusTag } from '../../sci/layers';
 import { isUpdatingScores } from '../../sci/pendingScores';
 import { connectionProblem, GENERIC_PROBLEM, safeLogLine } from '../../sci/problems';
-import { countOrNull, displayScore, isHistory } from '../../sci/score';
+import { countOrNull, displayScore, formatCount, interactionLabel, isHistory } from '../../sci/score';
 import { useBackoffPoll } from '../../sci/useBackoffPoll';
 import { useBusiness } from '../../sci/useBusiness';
 import { useDesignations } from '../../sci/useDesignations';
@@ -137,7 +137,7 @@ export function SciScreen({ navigation, route }: Props) {
   // The ring shows the closest people: inner circles first, then best scores.
   const closest = useMemo(
     () =>
-      [...people].sort((a, b) => (a.layer_ordinal ?? 99) - (b.layer_ordinal ?? 99) || (displayScore(b.score) ?? -1) - (displayScore(a.score) ?? -1)),
+      people.filter(c => c.counts_in_sci).sort((a, b) => (a.layer_ordinal ?? 99) - (b.layer_ordinal ?? 99) || (displayScore(b.score) ?? -1) - (displayScore(a.score) ?? -1)),
     [people]
   );
   const empty = looked && items.length === 0 && !problem;
@@ -151,9 +151,9 @@ export function SciScreen({ navigation, route }: Props) {
         </Pressable>
       )}
       <Text style={styles.title} accessibilityRole="header">
-        {isTabRoot ? 'Network' : 'Your network'}
+        {'SCI'}
       </Text>
-      <Pressable track="sci_search" onPress={openSearch} hitSlop={8} style={styles.headerIcon} accessibilityRole="button" accessibilityLabel="Search your network">
+      <Pressable track="sci_search" onPress={openSearch} hitSlop={8} style={styles.headerIcon} accessibilityRole="button" accessibilityLabel="Search SCI contacts">
         <Search size={22} color={colors.text} strokeWidth={2} />
       </Pressable>
       <Pressable track="sci_add" onPress={invite} hitSlop={8} style={styles.headerIcon} accessibilityRole="button" accessibilityLabel="Add people">
@@ -187,6 +187,14 @@ export function SciScreen({ navigation, route }: Props) {
           </View>
         </>
       )}
+
+      <Pressable track="sci_waitlist" onPress={() => navigation.navigate('SciPeople', { band: 'WAITLIST', ventureId: ventureId || undefined })} style={styles.linkRow} accessibilityRole="button">
+        <View style={styles.rowText}>
+          <Text style={styles.name}>Waitlist</Text>
+          <Text style={styles.sub}>{summary ? `${formatCount(summary.waitlist_count)} contacts` : 'View contacts'}</Text>
+        </View>
+        <ChevronRight size={18} color={colors.muted} />
+      </Pressable>
 
       {empty && (
         <Card style={styles.startCard}>
@@ -288,6 +296,7 @@ function PersonRow({ c, role, onPress, styles, colors }: { c: SciContact; role?:
         <Text style={styles.name}>{c.label}</Text>
         {!!role && <Text style={styles.role}>{role}</Text>}
         {!!tag && <Text style={[styles.tag, layer && { color: layerColor(layer.key, colors) }]}>{tag}</Text>}
+        {!!c.last_interaction && <Text style={styles.sub} numberOfLines={1}>{interactionLabel(c.last_interaction)}</Text>}
       </View>
       {score !== null && <Text style={[styles.score, c.is_estimated && styles.scoreEstimated]}>{score}%</Text>}
     </Pressable>

@@ -32,7 +32,7 @@ export function CommitScreen({ route, navigation }: Props) {
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const { activeEvent, matches, committedIds, markCommitted } = useLive();
-  const { memberId } = route.params;
+  const { memberId, meetAgain, displayName, attemptId } = route.params;
   const [reporting, setReporting] = useState(false);
   const card = matches?.find((m) => m.match.member_id === memberId);
   const eventId = activeEvent?.eventId;
@@ -43,9 +43,16 @@ export function CommitScreen({ route, navigation }: Props) {
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notLive, setNotLive] = useState(false);
-  const [sent, setSent] = useState(committedIds.includes(memberId));
+  const [sent, setSent] = useState(!meetAgain && committedIds.includes(memberId));
   // One key per Commit: reused if the same send is retried.
   const sendKey = useRef(newIdempotencyKey());
+  useEffect(() => {
+    if (!attemptId) return;
+    sendKey.current = attemptId;
+    setSent(false);
+    setError(null);
+    setNotLive(false);
+  }, [attemptId]);
 
   useEffect(() => {
     if (!eventId) return;
@@ -99,7 +106,7 @@ export function CommitScreen({ route, navigation }: Props) {
         <View style={styles.confirmation}>
           <ClosingOlgaMark size={104} color={colors.text} dotColor="#1D9BF0" />
           <Text style={styles.h2} accessibilityRole="header">Commit sent</Text>
-          <Text style={[styles.sub, styles.center]}>If they accept, you both see names and can chat.</Text>
+          <Text style={[styles.sub, styles.center]}>{meetAgain ? 'Your existing chat stays available.' : 'If they accept, you both see names and can chat.'}</Text>
           {!!activeEvent && <Text style={[styles.sub, styles.center]}>Unanswered requests expire when the event ends.</Text>}
         </View>
       ) : (
@@ -109,7 +116,7 @@ export function CommitScreen({ route, navigation }: Props) {
               <MatchSummary card={card} />
               <ReportMemberLink track="report" onPress={() => setReporting(true)} />
             </Card>
-          ) : <Text style={styles.sub}>This person is no longer available.</Text>}
+          ) : <Text style={styles.sub}>{meetAgain ? `Meet again with ${displayName || 'your contact'}` : 'This person is no longer available.'}</Text>}
           <Text style={styles.sectionTitle}>Where</Text>
           <View style={styles.tags}>
             {spots.map((s) => (
@@ -127,8 +134,7 @@ export function CommitScreen({ route, navigation }: Props) {
 
           <View style={styles.consequence}>
             <Text style={styles.consequenceText}>
-              They’ll see your role, what you’re looking for, and your meeting plan.
-              Your name is shared only if they <Text style={styles.bold}>accept</Text>.
+              {meetAgain ? 'This is another meeting with your existing contact.' : <>They’ll see your role, what you’re looking for, and your meeting plan. Your name is shared only if they <Text style={styles.bold}>accept</Text>.</>}
               {activeEvent ? ' Unanswered requests expire when the event ends.' : ''}
             </Text>
           </View>
@@ -152,7 +158,7 @@ export function CommitScreen({ route, navigation }: Props) {
             label="Send Commit"
             variant="charcoal"
             loading={sending}
-            disabled={!card || !eventId || noneLeft}
+            disabled={(!card && !meetAgain) || !eventId || noneLeft}
             onPress={send}
           />
         </>

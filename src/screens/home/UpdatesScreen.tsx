@@ -23,7 +23,7 @@ export function UpdatesScreen({ navigation }: Props) {
   const { refresh: refreshEvents } = useEvents();
   const [meetings, setMeetings] = useState<Meeting[]>([]);
   const [loaded, setLoaded] = useState(false);
-  const { feed, notices, load: loadFeed } = useUpdatesFeed();
+  const { feed, notices, waitlistNotices, pendingMeetings, load: loadFeed } = useUpdatesFeed();
 
   const load = useCallback(async () => {
     const [page] = await Promise.all([coreApi.getMeetings().catch(() => null), loadFeed()]);
@@ -35,7 +35,7 @@ export function UpdatesScreen({ navigation }: Props) {
       load();
     }, [load]),
   );
-  const updates = useUpdates(meetings, feed, notices);
+  const updates = useUpdates(meetings, feed, notices, waitlistNotices, pendingMeetings);
 
   // Everything shown here counts as seen: the bell's dot goes away.
   const { prefs, markUpdatesSeen } = usePrefs();

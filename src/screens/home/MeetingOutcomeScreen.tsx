@@ -31,7 +31,7 @@ const NOTE_MAX = 500;
 // meeting. It counts in the SCI once both members confirm. The rating and
 // note stay on this device until Core can keep them.
 export function MeetingOutcomeScreen({ navigation, route }: Props) {
-  const { memberId, name, occurredAt } = route.params;
+  const { memberId, name, occurredAt, commitId, decision = 'CONFIRM' } = route.params;
   const first = name.split(' ')[0] || name;
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
@@ -53,10 +53,19 @@ export function MeetingOutcomeScreen({ navigation, route }: Props) {
   }, [done, pop]);
 
   const save = async () => {
-    if (!rating || saving) return;
+    if ((!commitId && !rating) || saving) return;
     setSaving(true);
     setError(null);
     try {
+      if (commitId) {
+        const result = decision === 'CONFIRM' && rating ? ({ strong: 'STRONG_FIT', useful: 'USEFUL', not_fit: 'NOT_A_FIT' } as const)[rating] : undefined;
+        const saved = await coreApi.respondToMeeting(commitId, decision, result, { idempotencyKey: outcomeId });
+        const verified = saved.status === 'VERIFIED';
+        if (decision === 'CONFIRM') saveMeeting(memberId, { ...(rating ? { rating } : {}), note: note.trim() || undefined, outcomeId: saved.outcome_id ?? undefined, verified });
+        setDone({ verified, counted: saved.status === 'PENDING' || verified });
+        return;
+      }
+      if (!rating) return;
       const outcome = await coreApi.createRelationshipOutcome(
         { outcome_id: outcomeId, contact_member_id: memberId, outcome_type: 'MEETING', occurred_at: occurredAt ?? new Date().toISOString() },
         { idempotencyKey: outcomeId },
@@ -65,10 +74,10 @@ export function MeetingOutcomeScreen({ navigation, route }: Props) {
       saveMeeting(memberId, { rating, note: note.trim() || undefined, outcomeId: outcome.outcome_id, verified });
       setDone({ verified, counted: true });
     } catch (e) {
-      if (e instanceof ApiError && e.code === 'RELATIONSHIP_OUTCOME_NOT_ALLOWED') {
+      if (!commitId && e instanceof ApiError && e.code === 'RELATIONSHIP_OUTCOME_NOT_ALLOWED') {
         // Core counts meetings only with people already in the SCI network;
         // keep the answer here so the member isn't asked again.
-        saveMeeting(memberId, { rating, note: note.trim() || undefined });
+        saveMeeting(memberId, { rating: rating ?? undefined, note: note.trim() || undefined });
         setDone({ verified: false, counted: false });
       } else {
         setError("Couldn't save this. Check your connection and try again.");
@@ -91,14 +100,14 @@ export function MeetingOutcomeScreen({ navigation, route }: Props) {
             </View>
           </View>
           <Text style={styles.doneTitle} accessibilityRole="header">
-            {done.verified ? 'Meeting verified' : 'Meeting saved'}
+            {decision === 'DENY' ? 'Meeting did not happen' : done.verified ? 'Meeting verified' : 'Meeting saved'}
           </Text>
           <Text style={styles.doneSub}>
-            {done.verified
-              ? `${first} joins your Verified 50`
+            {decision === 'DENY' ? 'Your response is saved.' : done.verified
+              ? 'Your meeting is confirmed by both members.'
               : done.counted
               ? `It counts in your SCI once ${first} confirms too.`
-              : `Ol-ga will remember this. It counts in your SCI once ${first} is in your network.`}
+              : commitId ? 'Your response is saved. This meeting has not been mutually confirmed.' : `Ol-ga will remember this. It counts in your SCI once ${first} is in your network.`}
           </Text>
         </Animated.View>
         {sci && done.verified && (
@@ -113,6 +122,15 @@ export function MeetingOutcomeScreen({ navigation, route }: Props) {
       </Screen>
     );
   }
+
+  if (decision === 'DENY') return (
+    <Screen>
+      <BackHeader onBack={() => navigation.goBack()} title="Meeting response" chevron />
+      <Text style={styles.title}>You didn't meet {first}?</Text>
+      {error && <Text style={styles.error}>{error}</Text>}
+      <Button track="meeting_outcome_save" label="Confirm no meeting" onPress={save} loading={saving} />
+    </Screen>
+  );
 
   return (
     <Screen>
@@ -153,7 +171,7 @@ export function MeetingOutcomeScreen({ navigation, route }: Props) {
         label="Save to my SCI"
         onPress={save}
         loading={saving}
-        disabled={!rating}
+        disabled={!commitId && !rating}
         style={styles.save}
       />
     </Screen>

@@ -112,7 +112,7 @@ export function HomeScreen({ navigation }: Props) {
   }, []);
   const goalTarget = countOrNull(sci?.goal?.goal_value);
 
-  const { feed, notices, load: loadFeed } = useUpdatesFeed();
+  const { feed, notices, waitlistNotices, pendingMeetings, load: loadFeed } = useUpdatesFeed();
   const loadNetwork = useCallback(async () => {
     loadFeed();
     const page = await coreApi.getMeetings().catch(() => null);
@@ -246,7 +246,7 @@ export function HomeScreen({ navigation }: Props) {
     isRegistered(event) && new Date(event.starts_at).getTime() <= now && new Date(event.ends_at).getTime() > now
   );
   // The event on now already has the Happening now card, so Home's list skips it.
-  const updates = useUpdates(meetings, feed, notices).filter(
+  const updates = useUpdates(meetings, feed, notices, waitlistNotices, pendingMeetings).filter(
     update => !activeRegistration || update.eventId !== activeRegistration.event_id,
   );
   // New since the member last opened Updates: the dot on the bell and the "N new".

@@ -174,10 +174,10 @@ export function OfferWantScreen({ navigation, route }: Props) {
             <Card>
               <Text style={styles.title}>Saved</Text>
               <Text style={styles.body}>Ol-ga is updating your scores. Your current numbers stay on screen until they are ready.</Text>
-              <Button track="see_your_network" label="See your network" small onPress={seeNetwork} style={styles.action} />
+              <Button track="see_your_network" label="See your SCI" small onPress={seeNetwork} style={styles.action} />
             </Card>
           )}
-          {saved && !justSaved && !preview && <Button track="see_your_network" label="See your network" variant="secondary" onPress={seeNetwork} />}
+          {saved && !justSaved && !preview && <Button track="see_your_network" label="See your SCI" variant="secondary" onPress={seeNetwork} />}
         </>
       )}
     </Screen>

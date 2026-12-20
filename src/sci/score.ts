@@ -1,4 +1,4 @@
-import type { SciContact, SciLifecycle, SciReachOut, SciSummary } from '../api/types';
+import type { RelationshipInteraction, SciContact, SciLifecycle, SciReachOut, SciSummary } from '../api/types';
 
 // Scores, bands, lifecycle states and counts are the server's, shown as sent.
 // Nothing here works out a score or a band; it only words what the server says.
@@ -8,8 +8,19 @@ export function displayScore(score: number | null | undefined): number | null {
   return typeof score === 'number' && Number.isFinite(score) ? Math.min(100, Math.max(0, Math.round(score))) : null;
 }
 
+export function interactionLabel(item: RelationshipInteraction): string {
+  let state = humanize(item.status);
+  if (item.status === 'VERIFIED') state = 'Confirmed';
+  else if (item.status === 'EXPIRED' && item.verified_at) state = 'Previously confirmed';
+  else if (item.own_decision === 'DENY') state = 'Did not meet';
+  else if (item.can_respond) state = 'Awaiting your response';
+  else if (item.status === 'PENDING') state = 'Awaiting confirmation';
+  else if (item.status === 'DENIED') state = 'Confirmation unsuccessful';
+  return [humanize(item.outcome_type), state, item.meeting_result_code && humanize(item.meeting_result_code)].filter(Boolean).join(' · ');
+}
+
 // The server's band: REPOSITORY (under 10), WAITLIST (10-29), NETWORK (30+).
-const BAND_LABEL: Record<string, string> = { REPOSITORY: 'Repository', WAITLIST: 'Waitlist', NETWORK: 'Network' };
+const BAND_LABEL: Record<string, string> = { REPOSITORY: 'Repository', WAITLIST: 'Waitlist', NETWORK: 'High match' };
 export const bandLabel = (band: string): string | null => BAND_LABEL[band] ?? null;
 
 const LIFECYCLE_LABEL: Record<string, string> = {
