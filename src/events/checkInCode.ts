@@ -1,11 +1,26 @@
-// The venue's check-in QR (Core): olga://check-in?event_id=...&token=...
+import { environment } from '../config/environments/selected';
+
+// The venue's check-in QR (Core). Two forms:
+//   <inviteLinkBase>/c/<eventId>#<token>          the https link: a phone's camera opens it in
+//                                                 the app, or in Core's check-in page (store
+//                                                 links) when Ol-ga isn't installed
+//   olga://check-in?event_id=...&token=...        older codes, and the page's "Open Ol-ga" button
 // Read without URL(), which Hermes only partly supports. Any scheme is
-// accepted (dev and prod apps use different ones); the path must be
-// check-in and both values present. Anything else is not a check-in code.
+// accepted for the second form (dev and prod apps use different ones). Anything
+// else is not a check-in code.
 export type CheckInCode = { eventId: string; token: string };
 
-export function readCheckInCode(raw: string | null | undefined): CheckInCode | null {
+const EVENT_ID = /^[A-Za-z0-9_-]{1,64}$/;
+const TOKEN = /^[A-Za-z0-9_-]{16,64}$/;
+
+const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+export function readCheckInCode(raw: string | null | undefined, linkBase = environment.inviteLinkBase): CheckInCode | null {
   const text = (raw ?? '').trim();
+  if (linkBase) {
+    const link = new RegExp(`^${escape(linkBase.replace(/\/+$/, ''))}/c/([^/?#]+)/?#(.+)$`, 'i').exec(text);
+    if (link) return EVENT_ID.test(link[1]) && TOKEN.test(link[2]) ? { eventId: link[1], token: link[2] } : null;
+  }
   const m = /^[a-z][a-z0-9+.-]*:\/\/check-in\/?\?(.+)$/i.exec(text);
   if (!m) return null;
   const params: Record<string, string> = {};

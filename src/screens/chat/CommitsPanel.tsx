@@ -185,7 +185,7 @@ export function CommitsPanel() {
       {incoming === null && !loadError && <OlgaSpinner color={colors.brand} />}
       {loadError && <Text style={styles.error}>{loadError}</Text>}
       {notice && <Text style={styles.sub}>{notice}</Text>}
-      {incoming?.length === 0 && <Text style={styles.sub}>No requests right now. Commits from people at your events appear here.</Text>}
+      {incoming?.length === 0 && <Text style={styles.sub}>No Commits right now. Commits from people at your events appear here.</Text>}
 
       {!!incoming?.length && (
         <View>

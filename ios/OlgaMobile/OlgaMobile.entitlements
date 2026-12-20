@@ -4,5 +4,11 @@
 <dict>
 	<key>aps-environment</key>
 	<string>development</string>
+	<!-- Invite (/i) and venue check-in (/c/<eventId>) links open the app; Core serves
+	     apple-app-site-association for this host. -->
+	<key>com.apple.developer.associated-domains</key>
+	<array>
+		<string>applinks:$(OLGA_LINK_HOST)</string>
+	</array>
 </dict>
 </plist>

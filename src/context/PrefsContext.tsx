@@ -33,7 +33,8 @@ export const DEFAULT_FILTERS: MatchFilters = {
 
 // Home tips (board 01): each disappears once the member does the action and
 // never comes back.
-export type TipKey = 'wentLive' | 'savedFilter' | 'confirmedMeeting';
+// eventGuide: the one-time "How Ol-ga events work" sheet on an event page.
+export type TipKey = 'wentLive' | 'savedFilter' | 'confirmedMeeting' | 'eventGuide';
 
 // How long Go Live lasts (GOL-02): minutes, or until the event ends.
 export type LiveDuration = 30 | 60 | 90 | 120 | 'event';

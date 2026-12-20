@@ -15,6 +15,7 @@ import { EventsStack } from './EventsStack';
 import { GlassTab, GlassTabBar } from './GlassTabBar';
 import { setEventOpener } from './eventLinks';
 import { setInviteOpener } from './inviteLinks';
+import { setCheckInOpener } from './checkInLinks';
 import { setPushOpener } from '../push/push';
 import { openPush } from '../push/openPush';
 import { GoLiveStack } from './GoLiveStack';
@@ -45,6 +46,17 @@ function MainTabsContent() {
       return true;
     });
     return () => setEventOpener(null);
+  }, []);
+
+  // A venue check-in code from the phone's camera (now or held from before
+  // sign-in) goes straight to checking in, no second scan.
+  useEffect(() => {
+    setCheckInOpener(({ eventId, token }) => {
+      if (!navigationRef.isReady()) return false;
+      navigationRef.navigate('EventsTab', { screen: 'CheckInScan', params: { eventId, token }, initial: false });
+      return true;
+    });
+    return () => setCheckInOpener(null);
   }, []);
 
   // An invitation link (now or held from before sign-in) opens the Accept screen.

@@ -10,6 +10,7 @@ import { ErrorBoundary } from './src/errors/ErrorBoundary';
 import { markAppShown } from './src/errors/unexpectedError';
 import { flushEventLinks, startEventLinks } from './src/navigation/eventLinks';
 import { flushInviteLinks, startInviteLinks } from './src/navigation/inviteLinks';
+import { flushCheckInLinks, startCheckInLinks } from './src/navigation/checkInLinks';
 import { AuthProvider } from './src/context/AuthContext';
 import { EventsProvider } from './src/context/EventsContext';
 import { LiveProvider } from './src/context/LiveContext';
@@ -41,6 +42,8 @@ function ThemedApp() {
     // Event links (QR codes, shares) can open the app before sign-in.
     startEventLinks();
     startInviteLinks();
+    // So can a venue's check-in QR, scanned with the phone's camera.
+    startCheckInLinks();
     // A tapped notification can open the app too.
     startPushTaps();
   }, []);
@@ -63,7 +66,7 @@ function ThemedApp() {
               <NearbyProvider>
                 <OfflineChatProvider>
                   <ChatRealtimeProvider>
-                    <NavigationContainer ref={navigationRef} theme={navTheme} onReady={() => { trackScreen(navigationRef.getCurrentRoute()?.name); flushEventLinks(); flushInviteLinks(); }} onStateChange={() => { trackScreen(navigationRef.getCurrentRoute()?.name); trackTabOrigin(); }}>
+                    <NavigationContainer ref={navigationRef} theme={navTheme} onReady={() => { trackScreen(navigationRef.getCurrentRoute()?.name); flushEventLinks(); flushInviteLinks(); flushCheckInLinks(); }} onStateChange={() => { trackScreen(navigationRef.getCurrentRoute()?.name); trackTabOrigin(); }}>
                       <RootNavigator />
                     </NavigationContainer>
                   </ChatRealtimeProvider>

@@ -9,6 +9,7 @@ import { coreApi } from '../../api/core';
 import { intentIdFor, nlpApi } from '../../api/nlp';
 import { BackHeader } from '../../components/BackHeader';
 import { Button } from '../../components/Button';
+import { EventGuideSheet, EventJourney, JourneyStep } from '../../components/events/EventGuide';
 import { VenuePicture } from '../../components/VenuePicture';
 import { Screen, useTabContentBottom, useTopInset } from '../../components/Screen';
 import { Silhouette } from '../../components/Silhouette';
@@ -97,8 +98,23 @@ export function EventDetailScreen({ route, navigation }: Props) {
   const [answering, setAnswering] = useState<'accept' | 'decline' | null>(null);
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(intentText);
-  const { prefs } = usePrefs();
+  const { prefs, completeTip } = usePrefs();
   const minMatch = prefs.filters.minMatch;
+  // "How Ol-ga events work": once, the first time a member opens an event they
+  // could attend; any time after from "How it works".
+  const [guideOpen, setGuideOpen] = useState(false);
+  const firstGuide = Boolean(
+    event && !prefs.tipsDone.eventGuide && new Date(event.ends_at).getTime() > Date.now() && !(memberId && event.host_member_id === memberId),
+  );
+  useEffect(() => {
+    if (!firstGuide) return;
+    const t = setTimeout(() => setGuideOpen(true), 600);
+    return () => clearTimeout(t);
+  }, [firstGuide]);
+  const closeGuide = () => {
+    setGuideOpen(false);
+    completeTip('eventGuide');
+  };
   // People live in this room who match the member's saved intent at their
   // minimum match. null until known: no intent yet, still processing, or the
   // call failed.
@@ -238,6 +254,46 @@ export function EventDetailScreen({ route, navigation }: Props) {
   const fewSeats = fewSeatsLabel(event);
   const going = typeof event.attendee_count === 'number' ? event.attendee_count : null;
   const fits = open && matchCount !== null && matchCount > 0 ? matchCount : null;
+  const openScan = () => navigation.navigate('CheckInScan', { eventId });
+  // Where the member is in the event: register, check in, Go Live.
+  const checkInDetail = checkedIn
+    ? 'You’re checked in.'
+    : checkInState === 'closed'
+      ? 'Check-in has closed.'
+      : checkInState === 'before'
+        ? `Opens ${opensAt}. Scan the QR at the entrance.`
+        : event.check_in_required
+          ? 'Scan the QR at the entrance. Needed to appear in matches here.'
+          : 'Scan the QR at the entrance.';
+  const journey: JourneyStep[] = [
+    {
+      key: 'register',
+      title: registered ? 'Registered' : invited ? 'Accept your invitation' : 'Register',
+      detail: registered ? 'Your seat is saved.' : full ? 'This event is full.' : 'Save your seat. Takes a second.',
+      state: registered ? 'done' : 'now',
+      onPress: !registered && !invited && !full ? handleRegister : undefined,
+    },
+    {
+      key: 'check_in',
+      title: checkedIn ? 'Checked in' : 'Check in at the door',
+      detail: checkInDetail,
+      state: checkedIn ? 'done' : scanAvailable ? 'now' : 'later',
+      onPress: scanAvailable ? openScan : undefined,
+    },
+    {
+      key: 'go_live',
+      title: 'Go Live',
+      detail: !event.live_mode_enabled
+        ? 'Matching is off at this event.'
+        : liveAvailable
+          ? 'Hold Go Live to see who in the room fits your goals.'
+          : 'When the event starts, see who in the room fits your goals.',
+      state: liveAvailable && (!awaitingCheckIn || !scanAvailable) ? 'now' : 'later',
+      onPress: liveAvailable ? handleGoLive : undefined,
+    },
+  ];
+  const showJourney = !ended && !hosting && (!full || registered);
+
   // The pinned bar: what to do next, or (registered, nothing to do yet) a quiet confirmation.
   const actions = [
     hosting && !ended && { key: 'manage_event', label: 'Manage event', primary: true, onPress: () => navigation.navigate('HostedEvent', { eventId }) },
@@ -283,6 +339,8 @@ export function EventDetailScreen({ route, navigation }: Props) {
         {eventsError && <Text style={styles.sub} accessibilityLiveRegion="polite">{eventsError}</Text>}
         {error && <Text style={styles.error} accessibilityLiveRegion="polite">{error}</Text>}
       </View>
+
+      {showJourney && <EventJourney steps={journey} onHowItWorks={() => setGuideOpen(true)} />}
 
       {/* Who's going: a dark card, as in the reference; opens the list. */}
       <Pressable track="whos_going"
@@ -395,6 +453,8 @@ export function EventDetailScreen({ route, navigation }: Props) {
           </View>
         </View>
       ) : null}
+
+      <EventGuideSheet visible={guideOpen} onClose={closeGuide} />
 
       <Pressable track="back" onPress={() => navigation.goBack()} hitSlop={8} accessibilityRole="button" accessibilityLabel="Back" style={[styles.back, { top: topInset + 8 }]}>
         <ChevronLeft size={26} color="#FFFFFF" strokeWidth={2.4} />

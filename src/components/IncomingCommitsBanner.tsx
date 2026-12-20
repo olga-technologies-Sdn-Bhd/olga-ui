@@ -12,7 +12,7 @@ import { Silhouette } from './Silhouette';
 const EVERY_MS = 20 * 1000;
 
 // "2 people sent you a Commit · Review" (prototype), while live at an event.
-// Opens Chat > Requests, where they are accepted or declined.
+// Opens Chat > Commits, where they are accepted or declined.
 export function IncomingCommitsBanner({ eventId }: { eventId: string }) {
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);

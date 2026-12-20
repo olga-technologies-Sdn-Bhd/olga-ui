@@ -45,7 +45,7 @@ export function CommitToast() {
     seen.current = new Set();
     if (!memberId) return;
     let live = true;
-    // Requests already waiting when the app opens show only as the Requests
+    // Requests already waiting when the app opens show only as the Commits
     // badge: the toast is for ones that arrive while the member is using it.
     let baseline = true;
     const look = async () => {

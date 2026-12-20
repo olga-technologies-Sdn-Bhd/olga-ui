@@ -84,8 +84,10 @@ export type EventsStackParamList = {
   WhosGoing: { eventId: string };
   // An Ol-ga place (Events → Places).
   PlaceDetail: { placeId: string };
-  // Scan the venue's QR to check in to this event.
-  CheckInScan: { eventId: string };
+  // Check in at the venue. eventId: the event page's scanner (any event's code
+  // is still taken). token too: a code from outside the app (the phone's camera
+  // on the venue QR), so no scan is needed. Neither: the Events tab's scanner.
+  CheckInScan: { eventId?: string; token?: string } | undefined;
   // Create an event to host, or edit one (eventId). venueId: "Host here" on a place.
   HostEvent: { eventId?: string; venueId?: string } | undefined;
   // An event the member hosts.

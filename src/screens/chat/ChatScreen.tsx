@@ -21,7 +21,7 @@ type Props = NativeStackScreenProps<ChatStackParamList, 'ChatHome'>;
 
 const TABS: { key: ChatTabKey; label: string }[] = [
   { key: 'chats', label: 'Messages' },
-  { key: 'commits', label: 'Requests' },
+  { key: 'commits', label: 'Commits' },
 ];
 
 // The Chat tab: Commits (requests to meet) and Chats (connected members).
@@ -36,7 +36,7 @@ export function ChatScreen({ navigation, route }: Props) {
   const [searching, setSearching] = useState(false);
   const [query, setQuery] = useState('');
 
-  // Requests waiting for an answer, for the badge on the Requests tab.
+  // Commits waiting for an answer, for the badge on the Commits tab.
   const [incoming, setIncoming] = useState(0);
   useFocusEffect(
     useCallback(() => {
@@ -100,7 +100,7 @@ export function ChatScreen({ navigation, route }: Props) {
                 style={styles.tab}
                 onPress={() => setTab(key)}
                 accessibilityRole="tab"
-                accessibilityLabel={inviteCount ? `Requests, ${inviteCount} waiting` : label}
+                accessibilityLabel={inviteCount ? `Commits, ${inviteCount} waiting` : label}
                 accessibilityState={{ selected: active }}
               >
                 <View style={styles.tabLabel}>

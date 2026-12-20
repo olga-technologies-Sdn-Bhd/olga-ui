@@ -95,6 +95,21 @@
             <category android:name="android.intent.category.BROWSABLE" />
             <data android:scheme="https" android:host="${inviteHost}" android:path="/i" />
         </intent-filter>
+        <!-- Venue check-in QR codes: https://<inviteHost>/c/<eventId>#<token>, opened by the
+             phone's camera (same verified host), and <linkScheme>://check-in?... from the
+             check-in page's "Open Ol-ga" button. -->
+        <intent-filter android:autoVerify="true">
+            <action android:name="android.intent.action.VIEW" />
+            <category android:name="android.intent.category.DEFAULT" />
+            <category android:name="android.intent.category.BROWSABLE" />
+            <data android:scheme="https" android:host="${inviteHost}" android:pathPrefix="/c/" />
+        </intent-filter>
+        <intent-filter>
+            <action android:name="android.intent.action.VIEW" />
+            <category android:name="android.intent.category.DEFAULT" />
+            <category android:name="android.intent.category.BROWSABLE" />
+            <data android:scheme="${linkScheme}" android:host="check-in" />
+        </intent-filter>
       </activity>
       <!-- Back from Google's sign-in page when importing Google contacts
            (src/sci/googleContacts.ts): <applicationId>:/google. -->
