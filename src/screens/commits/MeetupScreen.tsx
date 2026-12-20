@@ -1,5 +1,5 @@
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { Check, Clock } from 'lucide-react-native';
+import { Check, ChevronRight, Clock } from 'lucide-react-native';
 import { useMemo } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Avatar } from '../../components/Avatar';
@@ -64,7 +64,9 @@ export function MeetupScreen({ route, navigation }: Props) {
           <Text style={styles.name}>{who}</Text>
           {!!headline && <Text style={styles.headline}>{headline}</Text>}
           {typeof score === 'number' && <Text style={styles.relevant}>{Math.round(score * 100)}% relevant</Text>}
+          {!!memberId && <Text style={styles.profileLink}>View full profile</Text>}
         </View>
+        {!!memberId && <ChevronRight size={20} color={colors.muted} />}
       </Pressable>
 
       <View style={styles.plan}>
@@ -97,6 +99,7 @@ const makeStyles = (colors: ThemeColors) =>
     ring: { borderRadius: 34, borderWidth: 2.5, borderColor: colors.positive, padding: 2 },
     name: { fontFamily: fonts.bodyBold, fontSize: 17, fontWeight: semibold, color: colors.text },
     headline: { fontSize: 13.5, lineHeight: 18, color: colors.muted },
+    profileLink: { fontFamily: fonts.bodyBold, fontSize: 13, fontWeight: semibold, color: '#1D9BF0', marginTop: 4 },
     relevant: { fontFamily: fonts.bodyBold, fontSize: 13, fontWeight: semibold, color: colors.positive, marginTop: 2 },
     plan: { marginTop: 10, padding: 14, borderRadius: 16, backgroundColor: colors.accentFill, gap: 4 },
     planRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },

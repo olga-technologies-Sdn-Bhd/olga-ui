@@ -1,11 +1,12 @@
 import { useFocusEffect } from '@react-navigation/native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { ArrowLeft, Briefcase, ChevronRight, Plus, Search } from 'lucide-react-native';
+import { ArrowLeft, Briefcase, ChevronRight, Info, Search, UserPlus } from 'lucide-react-native';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { coreApi } from '../../api/core';
 import type { SciContact, SciSummary } from '../../api/types';
 import { Avatar } from '../../components/Avatar';
+import { BottomSheet } from '../../components/BottomSheet';
 import { Button } from '../../components/Button';
 import { Card } from '../../components/Card';
 import { Pressable } from '../../components/Pressable';
@@ -55,6 +56,7 @@ export function SciScreen({ navigation, route }: Props) {
   const [looked, setLooked] = useState(false);
   const [person, setPerson] = useState<SciContact | null>(null);
   const [filter, setFilter] = useState<Filter>('ALL');
+  const [explain, setExplain] = useState(false);
   const isTabRoot = navigation.getState().routes[0]?.key === route.key;
   const itemsRef = useRef<SciContact[]>([]);
 
@@ -155,7 +157,7 @@ export function SciScreen({ navigation, route }: Props) {
         <Search size={22} color={colors.text} strokeWidth={2} />
       </Pressable>
       <Pressable track="sci_add" onPress={invite} hitSlop={8} style={styles.headerIcon} accessibilityRole="button" accessibilityLabel="Add people">
-        <Plus size={24} color={colors.text} strokeWidth={2} />
+        <UserPlus size={22} color={colors.text} strokeWidth={2} />
       </Pressable>
     </View>
   );
@@ -167,7 +169,12 @@ export function SciScreen({ navigation, route }: Props) {
         <SciPageSkeleton />
       ) : (
         <>
-          <NetworkRing count={sciCount} people={closest} meInitials={initialsOf(name ?? '')} />
+          {/* What the number is: tap for how it works. */}
+          <Pressable track="sci_explain" onPress={() => setExplain(true)} hitSlop={8} accessibilityRole="button" style={styles.sciLabel}>
+            <Text style={styles.sciLabelText}>Social Capital Index</Text>
+            <Info size={14} color={colors.muted} strokeWidth={2.2} />
+          </Pressable>
+          <NetworkRing count={sciCount} goal={countOrNull(summary?.goal?.goal_value)} people={closest} meInitials={initialsOf(name ?? '')} />
           {updating && <Text style={styles.updating}>Updating your scores…</Text>}
 
           <View style={styles.legend}>
@@ -238,6 +245,22 @@ export function SciScreen({ navigation, route }: Props) {
         </>
       )}
 
+      <BottomSheet visible={explain} onClose={() => setExplain(false)} title="Your Social Capital Index" subtitle="How many people in your network can really help with your goals.">
+        <View style={styles.explain}>
+          <Text style={styles.explainText}>
+            <Text style={styles.explainStrong}>The number</Text> counts people you’re connected with on Ol-ga who fit your goals 30% or more.
+            {countOrNull(summary?.goal?.goal_value) ? ` Your goal is ${countOrNull(summary?.goal?.goal_value)!.toLocaleString('en-US')}.` : ''}
+          </Text>
+          <Text style={styles.explainText}>
+            <Text style={styles.explainStrong}>The % by each person</Text> is how well they fit your business and what you’re looking for. Estimated: worked out before they join Ol-ga.
+          </Text>
+          <Text style={styles.explainText}>
+            <Text style={styles.explainStrong}>The circles</Text> (Strategic 5, Deal 15, Verified 50, Active 150) are your closest people. Meetings you both confirm move people inward.
+          </Text>
+          <Button track="sci_explain_done" label="Got it" onPress={() => setExplain(false)} />
+        </View>
+      </BottomSheet>
+
       <SciPersonSheet person={person} onClose={() => setPerson(null)} onInvite={inviteFromSheet} inviteState={person ? inviteState[person.link_id] : undefined} />
     </Screen>
   );
@@ -278,6 +301,11 @@ const makeStyles = (colors: ThemeColors) =>
     back: { width: 36, height: 40, justifyContent: 'center', marginLeft: -4 },
     title: { flex: 1, fontFamily: fonts.headingBold, fontSize: 22, fontWeight: semibold, color: colors.text, letterSpacing: -0.3 },
     headerIcon: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
+    sciLabel: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, alignSelf: 'center', marginBottom: 2 },
+    sciLabelText: { fontFamily: fonts.bodyBold, fontSize: 13, fontWeight: semibold, color: colors.muted, letterSpacing: 0.2 },
+    explain: { gap: 12, paddingTop: 4 },
+    explainText: { fontSize: 14, lineHeight: 20, color: colors.muted },
+    explainStrong: { fontFamily: fonts.bodyBold, fontWeight: semibold, color: colors.text },
     updating: { textAlign: 'center', fontSize: 13, color: colors.muted, marginTop: 2 },
     legend: { flexDirection: 'row', justifyContent: 'center', gap: 14, marginTop: 6 },
     legendItem: { flexDirection: 'row', alignItems: 'center', gap: 5 },

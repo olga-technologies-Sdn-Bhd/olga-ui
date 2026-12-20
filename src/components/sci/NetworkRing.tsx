@@ -14,16 +14,19 @@ const R = 92;
 const STROKE = 7;
 const C = SIZE / 2;
 const AROUND = 5;
-const GOAL = 150;
+// Without a goal from Ol-ga (company or organiser accounts): the 150.
+const DEFAULT_GOAL = 150;
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 
-// The member in the middle of their 150: the count, an arc that fills towards
-// 150, and the closest people placed round the circle in their circle's colour.
-export function NetworkRing({ count, people, meInitials }: { count: number | null; people: SciContact[]; meInitials: string }) {
+// The member in the middle: their Social Capital Index, an arc that fills
+// towards their goal (the same one Home shows), and the closest people placed
+// round the circle in their circle's colour.
+export function NetworkRing({ count, goal, people, meInitials }: { count: number | null; goal?: number | null; people: SciContact[]; meInitials: string }) {
+  const target = goal && goal > 0 ? goal : DEFAULT_GOAL;
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const fill = useRef(new Animated.Value(0)).current;
-  const share = Math.min(1, (count ?? 0) / GOAL);
+  const share = Math.min(1, (count ?? 0) / target);
   const length = 2 * Math.PI * R;
 
   useEffect(() => {
@@ -32,7 +35,7 @@ export function NetworkRing({ count, people, meInitials }: { count: number | nul
 
   const around = people.slice(0, AROUND);
   return (
-    <View style={styles.box} accessible accessibilityLabel={`${count ?? 0} of your 150`}>
+    <View style={styles.box} accessible accessibilityLabel={`Social Capital Index ${count ?? 0} of ${target.toLocaleString('en-US')}`}>
       <Svg width={SIZE} height={SIZE} style={StyleSheet.absoluteFill}>
         <Circle cx={C} cy={C} r={R} stroke={colors.tint2} strokeWidth={STROKE} fill="none" />
         <AnimatedCircle
@@ -50,8 +53,8 @@ export function NetworkRing({ count, people, meInitials }: { count: number | nul
       </Svg>
       <View style={styles.middle}>
         <Avatar own initials={meInitials} size="lg" />
-        <Text style={styles.count}>{count ?? '–'}</Text>
-        <Text style={styles.of}>of 150</Text>
+        <Text style={styles.count}>{count === null ? '–' : count.toLocaleString('en-US')}</Text>
+        <Text style={styles.of}>SCI · of {target.toLocaleString('en-US')}</Text>
       </View>
       {around.map((p, i) => {
         const angle = (-90 + 36 + (i * 360) / AROUND) * (Math.PI / 180);

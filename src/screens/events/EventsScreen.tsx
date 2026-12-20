@@ -1,7 +1,7 @@
 import { BottomTabScreenProps } from '@react-navigation/bottom-tabs';
 import { CompositeScreenProps, useFocusEffect } from '@react-navigation/native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { Check, ChevronDown, Plus } from 'lucide-react-native';
+import { Check, ChevronDown, Plus, ScanLine } from 'lucide-react-native';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Modal, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { PlacesView } from '../places/PlacesView';
@@ -180,6 +180,16 @@ export function EventsScreen({ navigation, route }: Props) {
       <View style={[styles.top, { paddingTop: 12 + topInset }]}>
         <View style={styles.header}>
           <Text style={styles.title}>Events</Text>
+          {/* At the venue: scan its check-in QR, whichever event it is. */}
+          <Pressable track="events_scan"
+            onPress={() => navigation.navigate('CheckInScan')}
+            hitSlop={8}
+            accessibilityRole="button"
+            accessibilityLabel="Scan an event's check-in code"
+            style={({ pressed }) => [styles.scan, pressed && styles.rowPressed]}
+          >
+            <ScanLine size={22} color={colors.text} strokeWidth={2} />
+          </Pressable>
           <Pressable track="olgo_host"
             onPress={() => navigation.navigate('HostEvent')}
             accessibilityRole="button"
@@ -368,6 +378,7 @@ const makeStyles = (colors: ThemeColors) =>
     top: { marginBottom: 8 },
     header: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 20 },
     title: { flex: 1, fontFamily: fonts.bodyBold, fontSize: typeSize.title, fontWeight: semibold, color: colors.text },
+    scan: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
     locationButton: {
       flexDirection: 'row',
       alignItems: 'center',

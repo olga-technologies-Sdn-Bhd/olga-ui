@@ -1,4 +1,4 @@
-import { ChevronRight } from 'lucide-react-native';
+import { ChevronDown, ChevronRight, ChevronUp } from 'lucide-react-native';
 import { useEffect, useMemo, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { coreApi } from '../api/core';
@@ -14,6 +14,7 @@ import { Avatar } from './Avatar';
 import { Button } from './Button';
 import { DateBlock } from './DateBlock';
 import { Pressable } from './Pressable';
+import { Silhouette } from './Silhouette';
 
 // A little slack for clocks: Commits made just before the phone saw the start.
 const CLOCK_SLACK_MS = 60 * 1000;
@@ -35,6 +36,8 @@ export function LiveSummary({ ended, onDone }: { ended: EndedSession; onDone: ()
   const [sent, setSent] = useState<OutgoingCommit[] | null>(null);
   const [met, setMet] = useState<Meeting[]>([]);
   const [next, setNext] = useState<EventSummary | null>(null);
+  // Commits sent or Accepted, opened to show who.
+  const [open, setOpen] = useState<'sent' | 'accepted' | null>(null);
 
   useEffect(() => {
     let live = true;
@@ -63,16 +66,20 @@ export function LiveSummary({ ended, onDone }: { ended: EndedSession; onDone: ()
     };
   }, [ended]);
 
-  const accepted = sent?.filter((c) => c.status === 'ACCEPTED').length ?? 0;
+  const acceptedList = sent?.filter((c) => c.status === 'ACCEPTED') ?? [];
+  const accepted = acceptedList.length;
   const stats = [
-    { n: sent?.length ?? 0, label: sent?.length === 1 ? 'Commit sent' : 'Commits sent' },
-    { n: accepted, label: 'Accepted' },
-    { n: met.length, label: met.length === 1 ? 'Meeting planned' : 'Meetings planned' },
+    { key: 'sent' as const, n: sent?.length ?? 0, label: sent?.length === 1 ? 'Commit sent' : 'Commits sent' },
+    { key: 'accepted' as const, n: accepted, label: 'Accepted' },
+    { key: null, n: met.length, label: met.length === 1 ? 'Meeting planned' : 'Meetings planned' },
   ];
+  const listed = open === 'sent' ? sent ?? [] : open === 'accepted' ? acceptedList : [];
   const subtitle = [ended.eventName, ended.startedAt ? duration(ended.endedAt - ended.startedAt) : null].filter(Boolean).join(' · ');
 
   const openChat = (m: Meeting) =>
     navigationRef.isReady() && navigationRef.navigate('ChatTab', { screen: 'Conversation', params: { conversationId: m.conversation_id }, initial: false });
+  const openSent = (c: OutgoingCommit) =>
+    c.conversation_id && navigationRef.isReady() && navigationRef.navigate('ChatTab', { screen: 'Conversation', params: { conversationId: c.conversation_id }, initial: false });
   const openEvent = (e: EventSummary) =>
     navigationRef.isReady() && navigationRef.navigate('EventsTab', { screen: 'EventDetail', params: { eventId: e.event_id }, initial: false });
 
@@ -87,13 +94,56 @@ export function LiveSummary({ ended, onDone }: { ended: EndedSession; onDone: ()
       {!!subtitle && <Text style={styles.subtitle}>{subtitle}</Text>}
 
       <View style={styles.stats}>
-        {stats.map((s) => (
-          <View key={s.label} style={styles.stat} accessible accessibilityLabel={`${s.n} ${s.label}`}>
-            <Text style={styles.statN}>{sent ? s.n : '–'}</Text>
-            <Text style={styles.statLabel}>{s.label}</Text>
-          </View>
-        ))}
+        {stats.map((s) => {
+          // Sent and Accepted open the list of who; meetings are listed below anyway.
+          const key = s.key;
+          const can = !!key && s.n > 0;
+          const on = can && open === key;
+          const Chevron = on ? ChevronUp : ChevronDown;
+          return (
+            <Pressable
+              track={key ? `live_summary_${key}` : null}
+              key={s.label}
+              disabled={!can}
+              onPress={() => key && setOpen(on ? null : key)}
+              accessibilityRole={can ? 'button' : undefined}
+              accessibilityState={can ? { expanded: on } : undefined}
+              accessibilityLabel={`${s.n} ${s.label}`}
+              style={({ pressed }) => [styles.stat, on && styles.statOn, pressed && styles.pressed]}
+            >
+              <Text style={styles.statN}>{sent ? s.n : '–'}</Text>
+              <View style={styles.statRow}>
+                <Text style={styles.statLabel}>{s.label}</Text>
+                {can && <Chevron size={12} color={colors.muted} strokeWidth={2.4} />}
+              </View>
+            </Pressable>
+          );
+        })}
       </View>
+
+      {listed.map((c) => {
+        const ok = c.status === 'ACCEPTED';
+        // The name appears only once they accept.
+        const name = ok && c.recipient.display_name ? c.recipient.display_name : null;
+        const status = ok ? 'Accepted · open chat' : c.status === 'EXPIRED' ? 'Expired' : 'Waiting for their answer';
+        return (
+          <Pressable
+            track="live_summary_commit"
+            key={c.request_id}
+            disabled={!ok || !c.conversation_id}
+            onPress={() => openSent(c)}
+            accessibilityRole={ok && c.conversation_id ? 'button' : undefined}
+            style={({ pressed }) => [styles.card, pressed && styles.pressed]}
+          >
+            {name ? <Avatar initials={initialsOf(name)} size="md" /> : <Silhouette />}
+            <View style={styles.cardText}>
+              <Text style={styles.cardTitle}>{name ?? (c.recipient.headline || 'Attendee')}</Text>
+              <Text style={[styles.cardSub, ok && styles.cardOk]}>{[name ? c.recipient.headline : null, status].filter(Boolean).join(' · ')}</Text>
+            </View>
+            {ok && !!c.conversation_id && <ChevronRight size={18} color={colors.muted} />}
+          </Pressable>
+        );
+      })}
 
       {met.map((m) => {
         const name = m.display_name || 'Your match';
@@ -134,9 +184,12 @@ const makeStyles = (colors: ThemeColors) =>
     title: { fontFamily: fonts.headingBold, fontSize: 22, fontWeight: semibold, color: colors.text, textAlign: 'center', marginTop: 22, letterSpacing: -0.3 },
     subtitle: { fontSize: 14, color: colors.muted, textAlign: 'center', marginTop: 4 },
     stats: { flexDirection: 'row', gap: 8, marginTop: 20, marginBottom: 12 },
-    stat: { flex: 1, backgroundColor: colors.accentFill, borderRadius: 14, paddingVertical: 12, alignItems: 'center' },
+    stat: { flex: 1, backgroundColor: colors.accentFill, borderRadius: 14, paddingVertical: 12, alignItems: 'center', borderWidth: 1.5, borderColor: 'transparent' },
     statN: { fontFamily: fonts.headingBold, fontSize: 22, fontWeight: semibold, color: colors.text, fontVariant: ['tabular-nums'] },
-    statLabel: { fontSize: 12, color: colors.muted, marginTop: 1, textAlign: 'center' },
+    statLabel: { fontSize: 12, color: colors.muted, textAlign: 'center' },
+    statRow: { flexDirection: 'row', alignItems: 'center', gap: 3, marginTop: 1 },
+    statOn: { borderWidth: 1.5, borderColor: colors.text },
+    cardOk: { color: colors.positive },
     card: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, borderRadius: 14, borderWidth: 1, borderColor: colors.line, marginBottom: 8 },
     nextCard: { backgroundColor: colors.accentFill, borderColor: colors.accentFill },
     pressed: { opacity: 0.6 },

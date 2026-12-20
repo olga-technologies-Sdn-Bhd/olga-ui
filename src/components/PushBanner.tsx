@@ -72,7 +72,7 @@ function alreadyOnScreen({ data }: ForegroundPush): boolean {
       // The chat list and the open chat already update live.
       return route?.name === 'ChatHome' || (route?.name === 'Conversation' && params.conversationId === data.conversation_id);
     case 'connection_request':
-      // The Commit banner covers Go Live and Network; Chat > Requests lists it live.
+      // The Commit banner covers Go Live and Network; Chat > Commits lists it live.
       return ['GoLive', 'NearbyPeople', 'LiveMatches', 'Sci', 'ChatHome'].includes(route?.name ?? '');
     case 'match':
       // Go Live shows new matches itself.
