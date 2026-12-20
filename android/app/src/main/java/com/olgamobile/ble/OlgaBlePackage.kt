@@ -6,13 +6,22 @@ import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.module.model.ReactModuleInfo
 import com.facebook.react.module.model.ReactModuleInfoProvider
 
-/** Registers the app's own BLE discovery module (OlgaBleModule). */
+/** Registers the app's own native discovery and install handoff modules. */
 class OlgaBlePackage : BaseReactPackage() {
   override fun getModule(name: String, reactContext: ReactApplicationContext): NativeModule? =
-    if (name == OlgaBleModule.NAME) OlgaBleModule(reactContext) else null
+    when (name) {
+      OlgaBleModule.NAME -> OlgaBleModule(reactContext)
+      OlgaDeferredCheckInModule.NAME -> OlgaDeferredCheckInModule(reactContext)
+      else -> null
+    }
 
   override fun getReactModuleInfoProvider() = ReactModuleInfoProvider {
     mapOf(
+      OlgaDeferredCheckInModule.NAME to ReactModuleInfo(
+        OlgaDeferredCheckInModule.NAME,
+        OlgaDeferredCheckInModule::class.java.name,
+        false, false, false, true,
+      ),
       OlgaBleModule.NAME to
         ReactModuleInfo(
           OlgaBleModule.NAME,

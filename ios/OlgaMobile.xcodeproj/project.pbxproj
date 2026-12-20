@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		0B1E00000000000000000005 /* RCTOlgaDeferredCheckIn.mm in Sources */ = {isa = PBXBuildFile; fileRef = 0B1E00000000000000000004 /* RCTOlgaDeferredCheckIn.mm */; };
 		0B1E00000000000000000003 /* RCTOlgaBle.mm in Sources */ = {isa = PBXBuildFile; fileRef = 0B1E00000000000000000002 /* RCTOlgaBle.mm */; };
 		0C80B921A6F3F58F76C31292 /* libPods-OlgaMobile.a in Frameworks */ = {isa = PBXBuildFile; fileRef = 5DCACB8F33CDC322A6C60F78 /* libPods-OlgaMobile.a */; };
 		0FA1F47149956D3B3B7E9930 /* olga_commit.caf in Resources */ = {isa = PBXBuildFile; fileRef = BBABA6C78ED84369ABA1A990 /* olga_commit.caf */; };
@@ -20,6 +21,7 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
+		0B1E00000000000000000004 /* RCTOlgaDeferredCheckIn.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = RCTOlgaDeferredCheckIn.mm; path = OlgaMobile/RCTOlgaDeferredCheckIn.mm; sourceTree = "<group>"; };
 		0B1E00000000000000000001 /* RCTOlgaBle.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = RCTOlgaBle.h; path = OlgaMobile/RCTOlgaBle.h; sourceTree = "<group>"; };
 		0B1E00000000000000000002 /* RCTOlgaBle.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = RCTOlgaBle.mm; path = OlgaMobile/RCTOlgaBle.mm; sourceTree = "<group>"; };
 		13B07F961A680F5B00A75B9A /* OlgaMobile.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = OlgaMobile.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -58,6 +60,7 @@
 				761780EC2CA45674006654EE /* AppDelegate.swift */,
 				0B1E00000000000000000001 /* RCTOlgaBle.h */,
 				0B1E00000000000000000002 /* RCTOlgaBle.mm */,
+				0B1E00000000000000000004 /* RCTOlgaDeferredCheckIn.mm */,
 				13B07FB61A68108700A75B9A /* Info.plist */,
 				81AB9BB72411601600AC10FF /* LaunchScreen.storyboard */,
 				13B07FB81A68108700A75B9A /* PrivacyInfo.xcprivacy */,
@@ -311,6 +314,7 @@
 			files = (
 				761780ED2CA45674006654EE /* AppDelegate.swift in Sources */,
 				0B1E00000000000000000003 /* RCTOlgaBle.mm in Sources */,
+				0B1E00000000000000000005 /* RCTOlgaDeferredCheckIn.mm in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

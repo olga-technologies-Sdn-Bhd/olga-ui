@@ -10,12 +10,14 @@ import { environment } from '../config/environments/selected';
 // else is not a check-in code.
 export type CheckInCode = { eventId: string; token: string };
 
+export const checkInLinkBase = environment.inviteLinkBase ?? environment.coreApiUrl;
+
 const EVENT_ID = /^[A-Za-z0-9_-]{1,64}$/;
 const TOKEN = /^[A-Za-z0-9_-]{16,64}$/;
 
 const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-export function readCheckInCode(raw: string | null | undefined, linkBase = environment.inviteLinkBase): CheckInCode | null {
+export function readCheckInCode(raw: string | null | undefined, linkBase = checkInLinkBase): CheckInCode | null {
   const text = (raw ?? '').trim();
   if (linkBase) {
     const link = new RegExp(`^${escape(linkBase.replace(/\/+$/, ''))}/c/([^/?#]+)/?#(.+)$`, 'i').exec(text);

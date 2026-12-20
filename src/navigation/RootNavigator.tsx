@@ -1,15 +1,25 @@
 import { useEffect, useRef, useState } from 'react';
-import { Animated, Easing, StyleSheet, View } from 'react-native';
+import { Animated, Easing, Platform, StyleSheet, View } from 'react-native';
 import { Splash, SPLASH_FADE_MS, SPLASH_MIN_MS } from '../components/Splash';
 import { useAuth } from '../context/AuthContext';
 import { AuthStack } from './AuthStack';
 import { MainTabs } from './MainTabs';
+import { startCheckInLinks } from './checkInLinks';
 import { WorkSetupScreen } from '../screens/onboarding/WorkSetupScreen';
 
 export function RootNavigator() {
   const { isAuthenticated, isRestoring, needsOnboarding, needsWorkSetup } = useAuth();
   // Give the wordmark a brief minimum display before revealing the restored session.
   const [beatDone, setBeatDone] = useState(false);
+  const [handoffReady, setHandoffReady] = useState(Platform.OS !== 'ios');
+
+  // Complete the first-party iOS browser session before allowing a second
+  // authentication session to open for sign-in.
+  useEffect(() => {
+    let active = true;
+    void startCheckInLinks().finally(() => { if (active) setHandoffReady(true); });
+    return () => { active = false; };
+  }, []);
 
   useEffect(() => {
     const timer = setTimeout(() => setBeatDone(true), SPLASH_MIN_MS);
@@ -18,7 +28,7 @@ export function RootNavigator() {
 
   // Also avoids flashing the sign-up screen while a stored Entra session is
   // still being read from the Keychain on app start.
-  const ready = !isRestoring && beatDone;
+  const ready = !isRestoring && beatDone && handoffReady;
 
   // Once ready, the app is drawn under the splash and the splash fades away
   // over it (no hard cut), then is removed.
