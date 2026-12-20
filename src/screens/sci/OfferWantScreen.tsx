@@ -1,7 +1,7 @@
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { CircleAlert } from 'lucide-react-native';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { StyleSheet, Text, TextInput, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { ApiError, withRetries } from '../../api/client';
 import { coreApi } from '../../api/core';
 import { nlpApi } from '../../api/nlp';
@@ -9,6 +9,7 @@ import type { PrimaryIntentPreview, VentureIntentSetRequest } from '../../api/ty
 import { BackHeader } from '../../components/BackHeader';
 import { Button } from '../../components/Button';
 import { Card } from '../../components/Card';
+import { IntentTextInput } from '../../components/IntentTextInput';
 import { showDialog } from '../../components/DialogHost';
 import { RemovableTag } from '../../components/RemovableTag';
 import { Screen } from '../../components/Screen';
@@ -20,7 +21,6 @@ import {
   buildIntentSet,
   cleanIntentText,
   cleanTags,
-  INTENT_TEXT_MAX,
   intentProblem,
   MAX_TAGS,
   previewProblem,
@@ -29,7 +29,7 @@ import {
 import { expectNewScores } from '../../sci/pendingScores';
 import { safeLogLine } from '../../sci/problems';
 import { countOrNull } from '../../sci/score';
-import { radius, ThemeColors } from '../../theme/colors';
+import { ThemeColors } from '../../theme/colors';
 import { useTheme } from '../../theme/ThemeContext';
 import { fonts, semibold, typeSize } from '../../theme/typography';
 
@@ -145,27 +145,9 @@ export function OfferWantScreen({ navigation, route }: Props) {
         <>
           <Text style={styles.lead}>Describe what you offer and what you’re looking for. Add tags to help Ol-ga find relevant matches.</Text>
           <Text style={styles.label}>What you offer</Text>
-          <TextInput
-            value={offer}
-            onChangeText={changeOffer}
-            placeholder="e.g. I help manufacturers automate procurement"
-            placeholderTextColor={colors.muted}
-            style={styles.input}
-            maxLength={INTENT_TEXT_MAX}
-            multiline
-            accessibilityLabel="What you offer"
-          />
+          <IntentTextInput kind="offer" value={offer} onChangeText={changeOffer} editable={!busy} />
           <Text style={styles.label}>What you’re looking for</Text>
-          <TextInput
-            value={want}
-            onChangeText={changeWant}
-            placeholder="e.g. Introductions to regional manufacturers"
-            placeholderTextColor={colors.muted}
-            style={styles.input}
-            maxLength={INTENT_TEXT_MAX}
-            multiline
-            accessibilityLabel="What you’re looking for"
-          />
+          <IntentTextInput kind="want" value={want} onChangeText={changeWant} editable={!busy} />
           <Text style={styles.label}>Tags</Text>
           <View style={styles.tags}>
             {tags.map((t) => (
@@ -213,18 +195,6 @@ const makeStyles = (colors: ThemeColors) =>
       color: colors.muted,
       fontWeight: semibold,
       marginTop: 6,
-    },
-    input: {
-      backgroundColor: colors.surface,
-      borderWidth: 1,
-      borderColor: colors.line,
-      borderRadius: radius.md,
-      paddingHorizontal: 14,
-      paddingVertical: 12,
-      color: colors.text,
-      fontSize: 15,
-      minHeight: 96,
-      textAlignVertical: 'top',
     },
     tags: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
     note: { fontSize: typeSize.supporting, lineHeight: 21, color: colors.muted },

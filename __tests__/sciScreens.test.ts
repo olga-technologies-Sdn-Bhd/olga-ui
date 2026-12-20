@@ -2,6 +2,7 @@ import { ApiError, NETWORK_ERROR } from '../src/api/client';
 import type { PrimaryIntentPreview, SciContact } from '../src/api/types';
 import { businessesFrom, chooseBusiness } from '../src/sci/business';
 import { buildIntentSet, cleanIntentText, cleanTags, expiresAt, INTENT_TEXT_MAX, intentProblem, MAX_TAGS, previewProblem } from '../src/sci/intents';
+import { intentLengthMessage, profileOfferText } from '../src/utils/intentText';
 import {
   appendPage,
   bandLabel,
@@ -107,11 +108,28 @@ describe('primary intent', () => {
     preview_text: 'You offer: ...',
   };
 
-  it('cleans the text and enforces the 4,000 limit', () => {
-    expect(cleanIntentText('  We   sell   packaging ')).toBe('We sell packaging');
+  it('cleans the text and enforces the 50–1,000 limits', () => {
+    expect(cleanIntentText('  We   sell   packaging for regional manufacturers and retailers. ')).toBe('We sell packaging for regional manufacturers and retailers.');
+    expect(cleanIntentText('a'.repeat(49))).toBeNull();
+    expect(cleanIntentText('  ' + 'a'.repeat(50) + '  ')).toHaveLength(50);
+    expect(cleanIntentText('Hi' + ' '.repeat(100) + 'there')).toBeNull();
+    expect(cleanIntentText('a'.repeat(25) + '\n\t' + 'b'.repeat(24))).toHaveLength(50);
     expect(cleanIntentText('   ')).toBeNull();
     expect(cleanIntentText('a'.repeat(INTENT_TEXT_MAX))).toHaveLength(INTENT_TEXT_MAX);
     expect(cleanIntentText('a'.repeat(INTENT_TEXT_MAX + 1))).toBeNull();
+  });
+
+  it('reports the remaining or excess characters', () => {
+    expect(intentLengthMessage('a'.repeat(49))).toMatch(/Add 1 more character/);
+    expect(intentLengthMessage('a'.repeat(1001))).toMatch(/Remove 1 character/);
+  });
+
+  it('uses a valid profile offer without truncating the description', () => {
+    const summary = 'We help regional manufacturers reduce operational costs through automation.';
+    expect(profileOfferText('Consultant', summary)).toBe(`Consultant. ${summary}`);
+    expect(profileOfferText('Consultant', 'a'.repeat(1000))).toHaveLength(1000);
+    expect(profileOfferText('Consultant', 'Hi')).toBeNull();
+    expect(profileOfferText('Consultant', 'a'.repeat(1001))).toBeNull();
   });
 
   it('cleans tags: no blanks, no repeats in any case, at most 50', () => {

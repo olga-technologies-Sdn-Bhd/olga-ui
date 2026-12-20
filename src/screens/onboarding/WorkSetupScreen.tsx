@@ -4,6 +4,8 @@ import { Animated, Easing, KeyboardAvoidingView, Platform, ScrollView, StyleShee
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { coreApi } from '../../api/core';
 import { saveIntentText } from '../../api/matching';
+import { IntentTextInput } from '../../components/IntentTextInput';
+import { cleanIntentText } from '../../utils/intentText';
 import { ChatComposer } from '../../components/ChatComposer';
 import { OlgaMark } from '../../components/OlgaMark';
 import { Pressable } from '../../components/Pressable';
@@ -171,7 +173,7 @@ export function WorkSetupScreen() {
   }
 
   function acceptDraft(text: string) {
-    const clean = text.trim();
+    const clean = cleanIntentText(text);
     if (!clean) return;
     setDraft((d) => ({ ...d, text: clean }));
     say({ id: 'ok', from: 'me', text: 'Looks right' }, { id: 'all', from: 'olga', text: 'All set. Please check your profile and confirm.' });
@@ -179,6 +181,11 @@ export function WorkSetupScreen() {
   }
 
   async function save() {
+    if (!cleanIntentText(draft.text)) {
+      setDraftEdit(draft.text);
+      setPhase('editDraft');
+      return;
+    }
     setPhase('saving');
     setSaveError(false);
     const headline = [answers.role, answers.company].filter(Boolean).join(', ').slice(0, 240);
@@ -218,6 +225,8 @@ export function WorkSetupScreen() {
   if (phase === 'welcome') return <Welcome first={first} onDone={finishWorkSetup} styles={styles} colors={colors} />;
 
   const chipsFor = phase === 'ask' && !typing && q.chips;
+  const activeDraft = phase === 'editDraft' ? draftEdit : draft.text;
+  const draftValid = cleanIntentText(activeDraft) !== null;
 
   return (
     <KeyboardAvoidingView style={styles.page} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
@@ -281,18 +290,14 @@ export function WorkSetupScreen() {
         {(phase === 'draft' || phase === 'editDraft') && (
           <View style={styles.draft}>
             <Text style={styles.draftLabel}>YOUR INTENT · DRAFT</Text>
-            {phase === 'editDraft' ? (
-              <TextInput
-                value={draftEdit}
-                onChangeText={setDraftEdit}
-                multiline
-                autoFocus
-                style={[styles.draftText, styles.draftInput]}
-                accessibilityLabel="Who you want to meet"
-              />
-            ) : (
-              <Text style={styles.draftText}>{draft.text}</Text>
-            )}
+            <IntentTextInput
+              key={phase}
+              kind="want"
+              value={activeDraft}
+              onChangeText={setDraftEdit}
+              editable={phase === 'editDraft'}
+              autoFocus={phase === 'editDraft'}
+            />
             {phase === 'draft' && draft.tags.length > 0 && (
               <View style={styles.tags}>
                 {draft.tags.map((t) => (
@@ -314,9 +319,11 @@ export function WorkSetupScreen() {
               )}
               <Pressable
                 track="work_setup_looks_right"
-                onPress={() => acceptDraft(phase === 'editDraft' ? draftEdit : draft.text)}
+                onPress={() => acceptDraft(activeDraft)}
+                disabled={!draftValid}
                 accessibilityRole="button"
-                style={({ pressed }) => [styles.btn, styles.btnInk, pressed && styles.pressed]}
+                accessibilityState={{ disabled: !draftValid }}
+                style={({ pressed }) => [styles.btn, styles.btnInk, (pressed || !draftValid) && styles.pressed]}
               >
                 <Text style={styles.btnInkText}>{phase === 'editDraft' ? 'Save' : 'Looks right'}</Text>
               </Pressable>
@@ -451,8 +458,6 @@ const makeStyles = (colors: ThemeColors) =>
 
     draft: { borderWidth: 1, borderColor: colors.accent, borderRadius: 16, padding: 14, gap: 8, marginTop: 2 },
     draftLabel: { fontFamily: fonts.bodyBold, fontSize: 10.5, letterSpacing: 0.8, fontWeight: semibold, color: colors.accent },
-    draftText: { fontFamily: fonts.bodyBold, fontSize: 14.5, lineHeight: 21, fontWeight: semibold, color: colors.text },
-    draftInput: { minHeight: 90, textAlignVertical: 'top', padding: 0 },
     tags: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
     tag: { paddingHorizontal: 9, paddingVertical: 4, borderRadius: 8, backgroundColor: colors.accentFill },
     tagText: { fontSize: 12, color: colors.text },

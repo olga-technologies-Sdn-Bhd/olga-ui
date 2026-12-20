@@ -13,6 +13,7 @@ import { ThemePicker } from '../../components/ThemePicker';
 import { APP_ENV, PRIVACY_URL, TEAM_TOOLS, TERMS_URL } from '../../config/env';
 import { useAuth } from '../../context/AuthContext';
 import { useLive } from '../../context/LiveContext';
+import { cleanIntentText } from '../../utils/intentText';
 import { clearPictureError, PictureSource, pickMyPicture, removeMyPicture, useMyPicture } from '../../profile/myPicture';
 import { HomeStackParamList } from '../../navigation/types';
 import { ThemeColors } from '../../theme/colors';
@@ -189,7 +190,7 @@ export function ProfileScreen({ navigation }: Props) {
           <RowIcon icon={Search} styles={styles} colors={colors} />
           <View style={styles.rowText}>
             <Text style={styles.label}>Intent</Text>
-            {!intentText.trim() && <Text style={styles.rowSub}>Who you want to meet</Text>}
+            {!cleanIntentText(intentText) && <Text style={styles.rowSub}>{intentText.trim() ? 'Update your intent before going live' : 'Who you want to meet'}</Text>}
           </View>
           <ChevronRight size={18} color={colors.muted} />
         </Pressable>

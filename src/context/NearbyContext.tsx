@@ -15,6 +15,7 @@ import { useBluetoothDiscovery } from '../bluetooth/useBluetoothDiscovery';
 import { loadKeyPair } from '../chat/crypto';
 import { pastelFor } from '../components/GoLiveRadar';
 import { buildCard, parseCard, parseMessage } from '../nearby/card';
+import { cleanIntentText, profileOfferText } from '../utils/intentText';
 import { estimateScore } from '../nearby/score';
 import { EMPTY_NEARBY, loadNearby, NearbySaved, saveNearby } from '../nearby/store';
 import type { NearbyCard, NearbyMessage, NearbyPerson, NearbyRequest } from '../nearby/types';
@@ -169,7 +170,7 @@ export function NearbyProvider({ children }: { children: React.ReactNode }) {
         ...s,
         headline: p.headline ?? '',
         roleCategory: p.role_category,
-        offer: [p.headline, p.professional_summary].filter((x) => x && x.trim()).join('. '),
+        offer: profileOfferText(p.headline, p.professional_summary) ?? '',
         name: p.display_name ?? s.name,
       }));
     } catch {
@@ -195,9 +196,9 @@ export function NearbyProvider({ children }: { children: React.ReactNode }) {
     };
   }, [memberId]);
 
-  const want = (intentText || saved.intent).trim();
+  const want = cleanIntentText(intentText || saved.intent) ?? '';
   const myCard = useMemo(
-    () => (memberId && want ? buildCard(memberId, saved.headline, saved.roleCategory, want, saved.offer, chatKey) : null),
+    () => (memberId && want ? buildCard(memberId, saved.headline, saved.roleCategory, want, cleanIntentText(saved.offer) ?? '', chatKey) : null),
     [memberId, want, saved.headline, saved.roleCategory, saved.offer, chatKey]
   );
   const myName = saved.name || name || '';
@@ -274,16 +275,17 @@ export function NearbyProvider({ children }: { children: React.ReactNode }) {
   // Ol-ga's own score, whenever it can be reached (it's slow from cold: in the background).
   const scoring = useRef(new Set<string>());
   useEffect(() => {
-    if (!myCard || online === false) return;
+    if (!myCard?.o || online === false) return;
     for (const person of people) {
+      if (!person.card.o) continue;
       const key = scoreKey(person.card);
       if (realScores[key] != null || scoring.current.has(key)) continue;
       scoring.current.add(key);
       nlpApi
         .scorePair({
-          requester_offer: myCard.o || myCard.h,
+          requester_offer: myCard.o,
           requester_want: myCard.w,
-          candidate_offer: person.card.o || person.card.h,
+          candidate_offer: person.card.o,
           candidate_want: person.card.w,
         })
         .then((r) => setRealScores((current) => ({ ...current, [key]: r.reciprocal })))

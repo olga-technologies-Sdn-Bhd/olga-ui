@@ -3,23 +3,18 @@ import type { PrimaryIntentPreview, VentureIntentSetRequest } from '../api/types
 import { newId } from './ids';
 import { connectionProblem, GENERIC_PROBLEM } from './problems';
 
+export { cleanIntentText, INTENT_TEXT_MIN, INTENT_TEXT_MAX } from '../utils/intentText';
+
 // The primary intent: what a business offers and wants, with tags. The member
 // always previews it before it is saved. The preview's values go back unchanged.
 
-// Limits from the contract: 1-4,000 characters each, 1-50 distinct tags, and a
-// canonical tag is at most 64 characters.
-export const INTENT_TEXT_MAX = 4000;
+// The contract allows 1–50 distinct tags of at most 64 characters each.
 export const MAX_TAGS = 50;
 export const TAG_MAX = 64;
 
 // The contract requires expires_at but defines no expiry for a primary intent;
 // a year is its own example. Backend/product still has to confirm this.
 export const INTENT_VALID_DAYS = 365;
-
-export function cleanIntentText(input: string): string | null {
-  const text = input.trim().replace(/[ \t]+/g, ' ');
-  return text.length > 0 && text.length <= INTENT_TEXT_MAX ? text : null;
-}
 
 // Tags as the member typed them: trimmed, no blanks, no repeats (any case).
 export function cleanTags(input: string[]): string[] {
@@ -76,6 +71,8 @@ export type SavedIntentSet = {
 };
 
 export function previewProblem(error: unknown): string {
+  if (error instanceof ApiError && error.code === 'OFFER_TEXT_LENGTH_INVALID') return 'Describe what you offer in 50–1,000 characters.';
+  if (error instanceof ApiError && error.code === 'WANT_TEXT_LENGTH_INVALID') return 'Describe what you’re looking for in 50–1,000 characters.';
   if (error instanceof ApiError && (error.status === 400 || error.code === 'VALIDATION_FAILED')) {
     return 'Please check your offer, want and tags, then try again.';
   }
@@ -90,6 +87,7 @@ export function intentProblem(error: unknown): string {
     if (error.code === 'RESOURCE_STATE_CONFLICT') {
       return 'Your tags were changed recently, so they can’t be changed again yet. Your current offer and want are unchanged. Try again in 24 hours.';
     }
+    if (error.code === 'OFFER_TEXT_LENGTH_INVALID' || error.code === 'WANT_TEXT_LENGTH_INVALID') return previewProblem(error);
     if (error.status === 400) return 'Please check what you wrote and try again.';
     if (error.status === 404) return "We couldn't find your business. Go back and save it first.";
   }

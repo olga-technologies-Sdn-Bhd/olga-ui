@@ -1,4 +1,5 @@
 import { MATCH_LIMIT, MATCH_POLL_INTERVAL_MS, MATCH_POLL_TIMEOUT_MS } from '../config/env';
+import { cleanIntentText } from '../utils/intentText';
 import { ApiError } from './client';
 import { coreApi } from './core';
 import { intentIdFor, MatchCandidate, nlpApi } from './nlp';
@@ -9,6 +10,7 @@ export type MatchCard = { match: MatchCandidate; profile?: Profile };
 // Why matching couldn't produce a list, in terms the screen can show.
 export type MatchingFailure =
   | 'INTENT_HAS_PII' // ask the user to remove personal details from the intent
+  | 'WANT_TEXT_LENGTH_INVALID'
   | 'INTENT_FAILED' // intent couldn't be processed: ask the user to rephrase
   | 'MATCHING_FAILED' // match request FAILED server-side
   | 'TIMED_OUT' // still processing after MATCH_POLL_TIMEOUT_MS
@@ -126,8 +128,10 @@ export async function loadGeneralIntents(): Promise<{ want?: string; until: Date
 // general WANT without sharing it: it expires within the stop window, so it
 // isn't matched until they Go Live, and loadGeneralIntents still returns it.
 export async function saveIntentText(text: string) {
+  const clean = cleanIntentText(text);
+  if (!clean) throw new MatchingError('WANT_TEXT_LENGTH_INVALID');
   const expires_at = new Date(Date.now() + STOP_AFTER_MS).toISOString();
-  await saveIntent({ intent_id: intentIdFor(GENERAL_CONTEXT, 'WANT'), context_id: GENERAL_CONTEXT, intent_type: 'WANT', text, expires_at });
+  await saveIntent({ intent_id: intentIdFor(GENERAL_CONTEXT, 'WANT'), context_id: GENERAL_CONTEXT, intent_type: 'WANT', text: clean, expires_at });
 }
 
 // Stop sharing: the same intents, expiring in a minute (there's no delete).
@@ -137,7 +141,17 @@ export async function stopGeneralSharing() {
   await Promise.all(
     current
       .filter((i): i is NonNullable<typeof i> => Boolean(i) && new Date(i!.expires_at).getTime() > Date.now() + STOP_AFTER_MS)
-      .map((i) => saveIntent({ intent_id: i.intent_id, context_id: GENERAL_CONTEXT, intent_type: i.intent_type, text: i.original_text, expires_at }))
+      .map((i) => saveIntent({
+        intent_id: i.intent_id,
+        context_id: GENERAL_CONTEXT,
+        intent_type: i.intent_type,
+        text: i.original_text,
+        expires_at,
+        category: i.category ?? undefined,
+        industry: i.industry ?? undefined,
+        geography: i.geography ?? undefined,
+        language: i.language,
+      }))
   );
 }
 
@@ -151,19 +165,22 @@ export async function stopGeneralSharing() {
 //      a failed lookup just shows the generic card.
 // Throws MatchingError for the cases above, ApiError for anything else.
 export async function findMatches({ contextId, expiresAt, wantText, offerText, minMatchPercent, keepUnchanged }: FindMatchesInput): Promise<MatchCard[]> {
+  const cleanWant = cleanIntentText(wantText);
+  if (!cleanWant) throw new MatchingError('WANT_TEXT_LENGTH_INVALID');
+  const cleanOffer = offerText ? cleanIntentText(offerText) : null;
   const deadline = Date.now() + MATCH_POLL_TIMEOUT_MS;
   const intentId = intentIdFor(contextId, 'WANT');
   const save = async (body: UpsertIntentRequest) => (keepUnchanged && (await unchangedIntent(body))) || saveIntent(body);
 
   // 0. Offer (best effort): it only affects other members' matches, so a
   // failure here must not stop this member's own matching.
-  if (offerText) {
+  if (cleanOffer) {
     try {
       await save({
         intent_id: intentIdFor(contextId, 'OFFER'),
         context_id: contextId,
         intent_type: 'OFFER',
-        text: offerText,
+        text: cleanOffer,
         expires_at: expiresAt,
       });
     } catch (e) {
@@ -176,7 +193,7 @@ export async function findMatches({ contextId, expiresAt, wantText, offerText, m
     intent_id: intentId,
     context_id: contextId,
     intent_type: 'WANT',
-    text: wantText,
+    text: cleanWant,
     expires_at: expiresAt,
   });
   if (saved.contains_pii) throw new MatchingError('INTENT_HAS_PII');

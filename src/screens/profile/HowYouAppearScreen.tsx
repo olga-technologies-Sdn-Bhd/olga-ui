@@ -13,6 +13,7 @@ import { useNearby } from '../../context/NearbyContext';
 import { HomeStackParamList } from '../../navigation/types';
 import { radius, ThemeColors } from '../../theme/colors';
 import { useTheme } from '../../theme/ThemeContext';
+import { profileOfferText } from '../../utils/intentText';
 import { fonts, semibold, typeSize } from '../../theme/typography';
 import { MatchSummary } from '../golive/LiveMatchesScreen';
 import { NearbyPersonSummary } from '../golive/NearbyPeopleScreen';
@@ -73,13 +74,16 @@ export function HowYouAppearScreen({ navigation }: Props) {
           : "Their match % and why you're relevant are worked out for each person."}
       </Text>
 
+      {profile && !profileOfferText(profile.headline, profile.professional_summary) && (
+        <Text style={styles.note}>Describe what you offer in 50–1,000 characters in your introduction so relevant people can find you.</Text>
+      )}
       <Text style={styles.sectionTitle}>Nearby</Text>
       {myCard ? (
         <Card>
           <NearbyPersonSummary person={{ card: myCard, score: 0, scoreSource: 'estimate' }} percent={PREVIEW_PERCENT} />
         </Card>
       ) : (
-        <Text style={styles.note}>Add what you're looking for, and people nearby will see your card here.</Text>
+        <Text style={styles.note}>Describe who you want to meet in 50–1,000 characters to see your Nearby card here.</Text>
       )}
 
       <Text style={styles.sectionTitle}>After you both accept</Text>

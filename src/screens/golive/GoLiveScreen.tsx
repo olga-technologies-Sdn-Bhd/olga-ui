@@ -33,6 +33,7 @@ import { showDialog } from '../../components/DialogHost';
 import { LiveDuration, usePrefs } from '../../context/PrefsContext';
 import { confirmVisible } from '../../sci/pausedVisibility';
 import { haptics } from '../../utils/haptics';
+import { cleanIntentText, intentLengthMessage } from '../../utils/intentText';
 import { trackTap } from '../../analytics/analytics';
 
 type Props = NativeStackScreenProps<GoLiveStackParamList, 'GoLive'>;
@@ -65,6 +66,7 @@ const BLOCKER_MESSAGES: Record<Exclude<GoLiveBlocker, 'CONSENT_REQUIRED'>, strin
 
 const MATCHING_MESSAGES: Record<MatchingFailure, string> = {
   INTENT_HAS_PII: 'What you’re looking for includes personal details. Edit it in your filter, then try again.',
+  WANT_TEXT_LENGTH_INVALID: 'Update what you’re looking for to 50–1,000 characters in your filters.',
   INTENT_FAILED: "We couldn't read what you're looking for. Try rephrasing it in your filter.",
   MATCHING_FAILED: "You're live, but matching failed.",
   TIMED_OUT: "You're live, but matching is taking longer than usual.",
@@ -243,8 +245,8 @@ export function GoLiveScreen({ navigation }: Props) {
 
   async function handleGoLive() {
     if (!activeEvent) return;
-    if (!intentText.trim()) {
-      setError('Add what you’re looking for first, so I can find relevant people.');
+    if (!cleanIntentText(intentText)) {
+      setError(intentLengthMessage(intentText) + ' Update your intent to go live.');
       return;
     }
     setError(null);
@@ -583,6 +585,7 @@ export function GoLiveScreen({ navigation }: Props) {
       )}
       {awaitingCheckIn && <Text style={styles.center}>{CHECK_IN_NOTE}</Text>}
       {error && <Text style={styles.error}>{error}</Text>}
+      {error && !cleanIntentText(intentText) && <Button track="edit_intent" label="Update your intent" variant="secondary" small onPress={openFilter} />}
       {isLive && matchingFailed && !manualRetryUsed && (
         <Button track="try_matching_again"
           label="Try matching again"

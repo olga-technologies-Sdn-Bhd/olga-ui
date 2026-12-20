@@ -3,6 +3,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import {  } from 'react-native';
 import { ApiError } from '../api/client';
 import { coreApi } from '../api/core';
+import { profileOfferText } from '../utils/intentText';
 import { findMatches, GENERAL_CONTEXT, GENERAL_DURATIONS, loadGeneralIntents, MatchCard, MatchingError, stopGeneralSharing } from '../api/matching';
 import type { ConsentDecision, LiveModeSession } from '../api/types';
 import {
@@ -133,8 +134,7 @@ function logApiError(action: string, e: unknown) {
 async function profileOffer() {
   try {
     const p = await coreApi.getMyProfile();
-    const text = [p.headline, p.professional_summary].filter((x) => x && x.trim()).join('. ');
-    return text || undefined;
+    return profileOfferText(p.headline, p.professional_summary) ?? undefined;
   } catch {
     return undefined;
   }

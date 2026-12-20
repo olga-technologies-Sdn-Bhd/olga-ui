@@ -28,9 +28,11 @@ import { ThemeColors } from '../../theme/colors';
 import { useTheme } from '../../theme/ThemeContext';
 import { fonts, semibold, typeSize } from '../../theme/typography';
 import { haptics } from '../../utils/haptics';
+import { cleanIntentText, intentLengthMessage } from '../../utils/intentText';
 
 const MATCHING_MESSAGES: Record<MatchingFailure, string> = {
   INTENT_HAS_PII: 'What you’re looking for includes personal details. Edit it, then try again.',
+  WANT_TEXT_LENGTH_INVALID: 'Update what you’re looking for to 50–1,000 characters in your filters.',
   INTENT_FAILED: "We couldn't read what you're looking for. Try rephrasing it.",
   MATCHING_FAILED: "Couldn't find relevant people right now. Try again.",
   TIMED_OUT: 'Matching is taking longer than usual. Try again in a moment.',
@@ -150,12 +152,16 @@ export function AnywhereView({ navigation, onSwitchMode }: Props) {
   // The hold starts Nearby first when privacy settings can be reached, then online matching.
   async function goLive() {
     if (searching) return;
-    if (!intentText.trim()) {
+    if (!cleanIntentText(intentText)) {
       setDialog('intent');
       return;
     }
     if (!nearbyOn) {
       const result = await setAvailable(true);
+      if (result === 'NEED_INTENT') {
+        setDialog('intent');
+        return;
+      }
       if (result === 'NEED_CONSENT') {
         setDialog('nearby');
         return;
@@ -178,6 +184,10 @@ export function AnywhereView({ navigation, onSwitchMode }: Props) {
     // Consent is saved in the same tick: give it a moment to land.
     setTimeout(async () => {
       const result = await setAvailable(true);
+      if (result === 'NEED_INTENT') {
+        setDialog('intent');
+        return;
+      }
       if (result === 'PRIVACY_UNAVAILABLE') {
         setError("Nearby is paused until Ol-ga can reach your privacy settings.");
         return;
@@ -193,7 +203,7 @@ export function AnywhereView({ navigation, onSwitchMode }: Props) {
 
   async function find() {
     if (searching) return;
-    if (!intentText.trim()) {
+    if (!cleanIntentText(intentText)) {
       setDialog('intent');
       return;
     }
@@ -273,7 +283,7 @@ export function AnywhereView({ navigation, onSwitchMode }: Props) {
   const findRef = useRef(find);
   findRef.current = find;
   useEffect(() => {
-    if (sharing && generalMatches === null && !autoSearched.current && intentText.trim()) {
+    if (sharing && generalMatches === null && !autoSearched.current && cleanIntentText(intentText)) {
       autoSearched.current = true;
       findRef.current();
     }
@@ -535,9 +545,9 @@ export function AnywhereView({ navigation, onSwitchMode }: Props) {
         visible={dialog === 'intent'}
         icon={Search}
         tone="info"
-        title="Add what you’re looking for"
-        message="So Ol-ga can find the people who offer it."
-        primaryLabel="Add it"
+        title="Update what you’re looking for"
+        message={`${intentLengthMessage(intentText)} Describe who you want to meet and what you hope to achieve.`}
+        primaryLabel="Edit intent"
         onPrimary={() => {
           setDialog(null);
           openFilter();

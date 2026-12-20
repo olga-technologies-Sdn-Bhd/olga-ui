@@ -6,6 +6,8 @@ import { coreApi } from '../../api/core';
 import type { Profile } from '../../api/types';
 import { BackHeader } from '../../components/BackHeader';
 import { Button } from '../../components/Button';
+import { IntentTextInput } from '../../components/IntentTextInput';
+import { cleanIntentText } from '../../utils/intentText';
 import { ChatBubble } from '../../components/ChatBubble';
 import { ChatComposer } from '../../components/ChatComposer';
 import { Screen, useTabContentBottom } from '../../components/Screen';
@@ -19,7 +21,6 @@ type Props = NativeStackScreenProps<HomeStackParamList, 'ProfileSetup'>;
 type Step = 'loading' | 'unavailable' | 'headline' | 'summary' | 'saving' | 'done';
 
 const HEADLINE_MAX = 240;
-const SUMMARY_MAX = 2000;
 
 // Ol-ga asks for the two things matches see before a Commit is accepted:
 // headline, then summary. Same chat pattern as sign-up. Role has no agreed
@@ -34,6 +35,7 @@ export function ProfileSetupScreen({ navigation }: Props) {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [headline, setHeadline] = useState<string | null>(null);
   const [summary, setSummary] = useState<string | null>(null);
+  const [summaryDraft, setSummaryDraft] = useState('');
   const [failed, setFailed] = useState(false);
   const scroller = useRef<ComponentRef<typeof ScrollView>>(null);
 
@@ -56,11 +58,13 @@ export function ProfileSetupScreen({ navigation }: Props) {
 
   function answerHeadline(value: string) {
     setHeadline(value.slice(0, HEADLINE_MAX));
+    setSummaryDraft(profile?.professional_summary ?? '');
     setStep('summary');
   }
 
   async function answerSummary(value: string) {
-    const next = value.slice(0, SUMMARY_MAX);
+    const next = cleanIntentText(value);
+    if (!next) return;
     setSummary(next);
     await save(headline ?? '', next);
   }
@@ -131,8 +135,8 @@ export function ProfileSetupScreen({ navigation }: Props) {
               from="them"
               text={
                 currentSummary
-                  ? `Lovely. Now a little about you. I have “${currentSummary.replace(/[.!?]+$/, "")}”. Send me a new version, or keep it.`
-                  : 'Lovely. Now tell me a little about you: what you do, and who you help.'
+                  ? 'Lovely. Your current introduction is below. You can update it to describe who you help and what you offer.'
+                  : 'Lovely. Now tell me what you offer so I can help relevant people find you.'
               }
             />
           )}
@@ -152,8 +156,8 @@ export function ProfileSetupScreen({ navigation }: Props) {
         )}
         {step === 'summary' && (
           <>
-            <ChatComposer key="introduction" inputLabel="About you" placeholder="What you do and who you help" submitLabel="Save introduction" onSubmit={answerSummary} />
-            {currentSummary && <Button track="keep_my_introduction" label="Keep my introduction" variant="ghost" small onPress={() => answerSummary(currentSummary)} />}
+            <IntentTextInput kind="offer" label="About you and what you offer" value={summaryDraft} onChangeText={setSummaryDraft} />
+            <Button track="save_introduction" label="Save introduction" disabled={!cleanIntentText(summaryDraft)} onPress={() => answerSummary(summaryDraft)} />
           </>
         )}
         {step === 'saving' && <Text style={styles.sub}>Updating your introduction…</Text>}

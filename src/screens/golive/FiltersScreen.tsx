@@ -1,10 +1,12 @@
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useEffect, useMemo, useState } from 'react';
-import { StyleSheet, Text, TextInput, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import Slider from '@react-native-community/slider';
 import { Check } from 'lucide-react-native';
 import { Pressable } from '../../components/Pressable';
 import { Screen } from '../../components/Screen';
+import { IntentTextInput } from '../../components/IntentTextInput';
+import { cleanIntentText } from '../../utils/intentText';
 import { useLive } from '../../context/LiveContext';
 import { Seniority } from '../../context/PrefsContext';
 import { BackHeader } from '../../components/BackHeader';
@@ -43,10 +45,14 @@ export function FiltersScreen({ navigation, route }: Props) {
     setList(list.includes(tag) ? list.filter((t) => t !== tag) : [...list, tag]);
   }
 
+  const cleanIntent = cleanIntentText(intent);
+  const canSave = !canEditIntent || cleanIntent !== null;
+
   function handleDone() {
+    if (!canSave) return;
     setFilters({ ...filters, minMatch, lookingFor, industries, seniority });
-    const nextIntent = intent.trim();
-    const intentChanged = canEditIntent && Boolean(nextIntent) && nextIntent !== intentText.trim();
+    const nextIntent = cleanIntent ?? intentText;
+    const intentChanged = canEditIntent && nextIntent !== intentText;
     if (intentChanged) {
       setIntentText(nextIntent);
       // "This will find you new matches": once per live session.
@@ -63,7 +69,7 @@ export function FiltersScreen({ navigation, route }: Props) {
   return (
     <Screen>
       <BackHeader onBack={() => navigation.goBack()} title="Match filters" right={
-          <Pressable track="save_filters" onPress={handleDone} hitSlop={8} accessibilityRole="button" accessibilityLabel="Save" style={({ pressed }) => [styles.save, pressed && styles.pressed]}>
+          <Pressable track="save_filters" onPress={handleDone} hitSlop={8} accessibilityRole="button" accessibilityLabel="Save" disabled={!canSave} accessibilityState={{ disabled: !canSave }} style={({ pressed }) => [styles.save, (!canSave || pressed) && styles.pressed]}>
             <Check size={20} color={colors.onInk} strokeWidth={2.6} />
           </Pressable>
         } />
@@ -71,16 +77,7 @@ export function FiltersScreen({ navigation, route }: Props) {
       <View style={styles.group}>
         <Text style={styles.heading}>What you're looking for</Text>
         {draftGoal && <Text style={styles.hint}>Review this draft. It won’t be used for matching until you save.</Text>}
-        <TextInput
-          value={intent}
-          onChangeText={setIntent}
-          editable={canEditIntent}
-          placeholder="e.g. Find telco or GLC distribution partners for an AI workforce platform."
-          placeholderTextColor={colors.muted}
-          multiline
-          style={[styles.intent, !canEditIntent && styles.intentLocked]}
-          accessibilityLabel="What you're looking for"
-        />
+        <IntentTextInput kind="want" value={intent} onChangeText={setIntent} editable={canEditIntent} />
         <Text style={styles.hint}>
           {canEditIntent
             ? 'You can change this once per Go Live session. Saving while live updates your matches.'
@@ -162,21 +159,6 @@ const makeStyles = (colors: ThemeColors) =>
     heading: { fontFamily: fonts.bodyBold, fontSize: 15, fontWeight: semibold, color: colors.text },
     label: { fontSize: 12.5, color: colors.muted, marginTop: 4 },
     hint: { fontSize: 12, lineHeight: 17, color: colors.muted },
-    intent: {
-      backgroundColor: colors.surface,
-      borderWidth: StyleSheet.hairlineWidth,
-      borderColor: colors.outline,
-      borderRadius: 14,
-      paddingHorizontal: 12,
-      paddingTop: 10,
-      paddingBottom: 10,
-      minHeight: 72,
-      fontSize: 14,
-      lineHeight: 20,
-      color: colors.text,
-      textAlignVertical: 'top',
-    },
-    intentLocked: { opacity: 0.6 },
     divider: { height: StyleSheet.hairlineWidth, backgroundColor: colors.line, marginVertical: -4 },
     tagRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
     chip: { height: 32, paddingHorizontal: 12, borderRadius: 16, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.outline, alignItems: 'center', justifyContent: 'center' },

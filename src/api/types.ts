@@ -928,7 +928,7 @@ export type SciReachOutPage = {
   next_cursor?: string | null;
 };
 
-// NLP POST /v1/primary-intents/preview (no Idempotency-Key needed). 1-4,000
+// NLP POST /v1/primary-intents/preview (no Idempotency-Key needed). 50–1,000
 // characters each for offer and want; 1-50 distinct tags.
 export type PrimaryIntentPreviewRequest = {
   offer_text: string;

@@ -2,11 +2,13 @@ import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useFocusEffect } from '@react-navigation/native';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { CalendarX, ChevronLeft, ChevronRight, Plus } from 'lucide-react-native';
-import { StyleSheet, Text, TextInput, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { Pressable } from '../../components/Pressable';
 import { ApiError } from '../../api/client';
 import { coreApi } from '../../api/core';
 import { intentIdFor, nlpApi } from '../../api/nlp';
+import { IntentTextInput } from '../../components/IntentTextInput';
+import { cleanIntentText, intentLengthMessage } from '../../utils/intentText';
 import { BackHeader } from '../../components/BackHeader';
 import { Button } from '../../components/Button';
 import { EventGuideSheet, EventJourney, JourneyStep } from '../../components/events/EventGuide';
@@ -239,7 +241,9 @@ export function EventDetailScreen({ route, navigation }: Props) {
   }
 
   function saveIntent() {
-    if (draft.trim()) setIntentText(draft.trim());
+    const clean = cleanIntentText(draft);
+    if (!clean) return;
+    setIntentText(clean);
     setEditing(false);
   }
 
@@ -396,24 +400,17 @@ export function EventDetailScreen({ route, navigation }: Props) {
         </View>
         {editing ? (
           <View style={styles.editor}>
-            <TextInput
-              value={draft}
-              onChangeText={setDraft}
-              multiline
-              autoFocus
-              style={styles.intentInput}
-              placeholder="For example: distribution partners for our platform"
-              placeholderTextColor={colors.muted}
-            />
+            <IntentTextInput kind="want" value={draft} onChangeText={setDraft} autoFocus />
             <Text style={styles.hint}>Applies to all events.</Text>
             <View style={styles.editorActions}>
               <Button track="cancel" label="Cancel" variant="ghost" small style={styles.flex} onPress={() => setEditing(false)} />
-              <Button track="save_changes" label="Save changes" small style={styles.flex} onPress={saveIntent} disabled={!draft.trim()} />
+              <Button track="save_changes" label="Save changes" small style={styles.flex} onPress={saveIntent} disabled={!cleanIntentText(draft)} />
             </View>
           </View>
         ) : intentText.trim() ? (
           <View style={styles.intentBox}>
             <Text style={styles.intent}>{intentText.trim()}</Text>
+            {!cleanIntentText(intentText) && <Text style={styles.hint}>{intentLengthMessage(intentText)} Edit before going live.</Text>}
           </View>
         ) : (
           <Pressable track="edit_intent"
@@ -505,18 +502,6 @@ const makeStyles = (colors: ThemeColors) =>
     description: { lineHeight: 19, color: colors.text, fontSize: 13.5 },
     editor: { gap: 8 },
     editorActions: { flexDirection: 'row', gap: 8 },
-    intentInput: {
-      backgroundColor: colors.surface,
-      borderWidth: 1.5,
-      borderColor: colors.brand,
-      borderRadius: radius.md,
-      padding: 14,
-      minHeight: 96,
-      color: colors.text,
-      fontSize: 14,
-      lineHeight: 20,
-      textAlignVertical: 'top',
-    },
     intentBox: { backgroundColor: colors.accentSoft, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10 },
     intent: { fontSize: 13, lineHeight: 18, color: colors.text },
     // No intent yet: a clear, tappable invitation rather than faint text.
