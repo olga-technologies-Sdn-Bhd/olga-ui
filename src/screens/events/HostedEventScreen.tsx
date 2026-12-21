@@ -75,8 +75,14 @@ export function HostedEventScreen({ navigation, route }: Props) {
     }
   }
 
-  function confirmPublish() {
-    showDialog('Publish this event?', 'Everyone on Ol-ga will be able to see it and register.', [
+  async function confirmPublish() {
+    if (!event || busy) return;
+    const overlap = event.venue_id
+      ? await coreApi.getHostingVenueOverlap(event.venue_id, event.starts_at, event.ends_at, event.event_id).catch(() => null)
+      : null;
+    const message = 'Members of your community will be able to see it and register.' +
+      (overlap?.has_overlap ? ' Another event overlaps this time at the selected venue. You can still publish.' : '');
+    showDialog('Publish this event?', message, [
       { text: 'Not yet', style: 'cancel' },
       { text: 'Publish', onPress: () => act('publish') },
     ], { icon: CalendarCheck });

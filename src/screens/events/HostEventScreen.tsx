@@ -11,7 +11,7 @@ import { Button } from '../../components/Button';
 import { Pressable } from '../../components/Pressable';
 import { Screen } from '../../components/Screen';
 import {
-  dayLabel, dayOptions, durationLabel, durationOptions, emptyForm, formFrom, formProblem, HostForm, hostingError, timeLabel, timeOptions, toRequest,
+  dayLabel, dayOptions, durationLabel, durationOptions, emptyForm, formFrom, formProblem, HostForm, hostingError, startOf, timeLabel, timeOptions, toRequest,
 } from '../../events/hosting';
 import { EventsStackParamList } from '../../navigation/types';
 import { radius, ThemeColors } from '../../theme/colors';
@@ -83,6 +83,21 @@ export function HostEventScreen({ navigation, route }: Props) {
     }
   }
 
+  const [hasOverlap, setHasOverlap] = useState(false);
+  const start = startOf(form);
+  const overlapStart = start?.toISOString();
+  const overlapEnd = start ? new Date(start.getTime() + form.duration * 60_000).toISOString() : undefined;
+  useEffect(() => {
+    setHasOverlap(false);
+    if (!form.venueId || !overlapStart || !overlapEnd || (eventId && !existing)) return;
+    let active = true;
+    coreApi.getHostingVenueOverlap(form.venueId, overlapStart, overlapEnd, eventId).then(
+      (result) => { if (active) setHasOverlap(result.has_overlap); },
+      () => undefined,
+    );
+    return () => { active = false; };
+  }, [form.venueId, overlapStart, overlapEnd, eventId, existing]);
+
   const venue = venues.find((v) => v.venue_id === form.venueId);
   const loading = Boolean(eventId && !existing && !error);
   const days = useMemo(() => dayOptions(new Date(), form.day), [form.day]);
@@ -142,6 +157,9 @@ export function HostEventScreen({ navigation, route }: Props) {
             </View>
           </View>
           {picker('Venue', form.venueId ? venue?.name ?? existing?.venue ?? 'Selected venue' : form.customVenue ? 'Somewhere else' : null, 'Choose a venue (optional)', 'venue')}
+          {hasOverlap && (
+            <Text style={styles.overlapWarning} accessibilityLiveRegion="polite">Another event overlaps this time at the selected venue. You can still schedule your event.</Text>
+          )}
           {!form.venueId && (
             <TextInput
               value={form.customVenue}
@@ -246,6 +264,7 @@ const makeStyles = (colors: ThemeColors) =>
     chipTextOn: { fontFamily: fonts.bodyBold, fontWeight: semibold, color: colors.onInk },
     pressed: { opacity: 0.7 },
     note: { fontSize: 13, color: colors.muted },
+    overlapWarning: { fontSize: 13, color: colors.amberText, backgroundColor: colors.amberSoft, padding: 12, borderRadius: radius.md },
     hint: { fontSize: typeSize.supporting, color: colors.muted, textAlign: 'center', marginTop: -4 },
     error: { color: colors.danger, fontSize: typeSize.supporting },
   });

@@ -405,6 +405,11 @@ export const coreApi = {
   getHostedEvents: () => client.get<HostedEvent[]>('/v1/me/hosted-events'),
   getHostedEvent: (eventId: string) => client.get<HostedEvent>(hostedPath(eventId)),
   getHostingVenues: () => client.get<HostingVenueOption[]>('/v1/me/hosting-venue-options'),
+  getHostingVenueOverlap: (venueId: string, startsAt: string, endsAt: string, eventId?: string) => {
+    const query = new URLSearchParams({ startsAt, endsAt });
+    if (eventId) query.set('eventId', eventId);
+    return client.get<{ has_overlap: boolean }>(`/v1/me/hosting-venue-options/${encodeURIComponent(venueId)}/overlap?${query}`);
+  },
   createHostedEvent: (body: HostedEventRequest, idempotencyKey: string) =>
     client.post<HostedEvent>('/v1/me/hosted-events', body, { idempotencyKey }),
   updateHostedEvent: (eventId: string, body: HostedEventRequest, etag: string, idempotencyKey: string) =>
