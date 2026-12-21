@@ -13,7 +13,7 @@ import { ApiError, getMemberId, REQUEST_CANCELLED } from './client';
 const MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
 
 // Every cached read, so sign-out can delete them all.
-export const CACHED = ['events', 'profile', 'connections', 'meetings', 'commits-in', 'commits-out', 'attendees', 'conversations'] as const;
+export const CACHED = ['events', 'event-history', 'profile', 'connections', 'meetings', 'commits-in', 'commits-out', 'attendees', 'conversations'] as const;
 export type CachedName = (typeof CACHED)[number];
 
 type Entry<T> = { savedAt: number; key: string; value: T };
@@ -81,6 +81,14 @@ export async function cachedWithStatus<T>(name: CachedName, fetch: () => Promise
     }
     throw e;
   }
+}
+
+export async function readCachedValue<T>(name: CachedName): Promise<T | undefined> {
+  const memberId = getMemberId();
+  if (!memberId) return undefined;
+  const generation = generations.get(memberId);
+  const value = await read<T>(memberId, name, name);
+  return getMemberId() === memberId && generations.get(memberId) === generation ? value : undefined;
 }
 
 export async function clearCache(memberId: string) {

@@ -1,6 +1,6 @@
 import { CalendarX } from 'lucide-react-native';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { ApiError, INVALID_RESPONSE, isTransient, newIdempotencyKey, REQUEST_CANCELLED } from '../api/client';
+import { ApiError, getMemberId, INVALID_RESPONSE, isTransient, newIdempotencyKey, REQUEST_CANCELLED } from '../api/client';
 import { coreApi, CoreEvent } from '../api/core';
 import { useAuth } from './AuthContext';
 import { showDialog } from '../components/DialogHost';
@@ -72,9 +72,16 @@ export function EventsProvider({ children }: { children: React.ReactNode }) {
         removed.forEach((e) => merged.add(e.event_id));
         return merged;
       });
-      // Only events the member had signed up for get a notice.
-      const cancelledForMember = removed.filter((e) => isRegistered(e) && droppedBecauseCancelled(e)).map((e) => e.event_id);
-      if (cancelledForMember.length) notifyCancelled(cancelledForMember);
+      // A removed reservation may have ended or been cancelled. Confirm
+      // cancellation with Core before showing the notice.
+      const member = getMemberId();
+      const candidates = removed.filter((e) => (isRegistered(e) || e.registration_status === 'INVITED') && droppedBecauseCancelled(e));
+      if (member && candidates.length) {
+        void Promise.all(candidates.map(e => coreApi.getEventHistoryItem(e.event_id).catch(() => null))).then(items => {
+          if (getMemberId() !== member) return;
+          notifyCancelled(items.flatMap(e => e?.status === 'CANCELLED' ? [e.event_id] : []));
+        });
+      }
     },
     [notifyCancelled]
   );
@@ -112,6 +119,7 @@ export function EventsProvider({ children }: { children: React.ReactNode }) {
     loadSeq.current++;
     loadController.current?.abort();
     registerKeys.current.clear();
+    answerKeys.current.clear();
     eventsRef.current = null;
     lastLoadedAt.current = 0;
     notified.current = new Set();
@@ -128,11 +136,9 @@ export function EventsProvider({ children }: { children: React.ReactNode }) {
   const markGone = useCallback(
     (eventId: string) => {
       setGone((prev) => (prev.has(eventId) ? prev : new Set(prev).add(eventId)));
-      const known = eventsRef.current?.find((e) => e.event_id === eventId);
-      if (!known || droppedBecauseCancelled(known)) notifyCancelled([eventId]);
       refresh();
     },
-    [notifyCancelled, refresh]
+    [refresh]
   );
 
   const getEvent = useCallback((eventId: string) => events?.find((e) => e.event_id === eventId), [events]);

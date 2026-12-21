@@ -158,14 +158,14 @@ export function CheckInScanScreen({ navigation, route }: Props) {
   // the member's registration.
   useEffect(() => {
     if (phase !== 'loading' || !code || !looked) return;
-    if (!event) {
+    if (!event || event.status === 'CANCELLED') {
       setProblem({ title: 'Event not found', body: 'This code is for an event that isn’t open on Ol-ga. It may have been cancelled.', retry: false });
+      setPhase('failed');
+    } else if (event.status === 'COMPLETED' || new Date(event.ends_at).getTime() <= Date.now()) {
+      setProblem(problemFor(new ApiError(409, 'CHECK_IN_CLOSED', 'ended')));
       setPhase('failed');
     } else if (isRegistered(event)) {
       checkIn(code);
-    } else if (new Date(event.ends_at).getTime() <= Date.now()) {
-      setProblem(problemFor(new ApiError(409, 'CHECK_IN_CLOSED', 'ended')));
-      setPhase('failed');
     } else {
       setPhase('confirm');
     }

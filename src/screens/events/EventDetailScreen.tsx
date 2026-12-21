@@ -5,7 +5,7 @@ import { CalendarX, ChevronLeft, ChevronRight, Plus } from 'lucide-react-native'
 import { StyleSheet, Text, View } from 'react-native';
 import { Pressable } from '../../components/Pressable';
 import { ApiError } from '../../api/client';
-import { coreApi } from '../../api/core';
+import { coreApi, type CoreEvent } from '../../api/core';
 import { intentIdFor, nlpApi } from '../../api/nlp';
 import { IntentTextInput } from '../../components/IntentTextInput';
 import { cleanIntentText, intentLengthMessage } from '../../utils/intentText';
@@ -78,12 +78,32 @@ export function EventDetailScreen({ route, navigation }: Props) {
   const { memberId } = useAuth();
   // Always the latest server data (admins can edit name, times, venue).
   const { eventId } = route.params;
-  const event = getEvent(eventId);
+  const listedEvent = getEvent(eventId);
   const gone = isGone(eventId);
-  // An event that's gone may have been cancelled: say so, with the reason.
+  const [historyAttempt, setHistoryAttempt] = useState(0);
+  const [historyLookup, setHistoryLookup] = useState<{ key: string; event?: CoreEvent; failed?: boolean } | null>(null);
+  const lookupKey = JSON.stringify([memberId, eventId, historyAttempt]);
+  const historyResult = historyLookup?.key === lookupKey ? historyLookup : null;
+  const needsHistory = route.params.history === true || !listedEvent || gone;
+  const historyPending = needsHistory && Boolean(memberId) && !historyResult;
+  const event = needsHistory ? historyResult?.event : listedEvent;
+  const unavailable = (gone || route.params.history === true) && !historyPending && !historyResult?.failed && !event;
+
+  useEffect(() => {
+    if (!needsHistory || !memberId) return;
+    const controller = new AbortController();
+    coreApi.getEventHistoryItem(eventId, { signal: controller.signal }).then(value => {
+      if (!controller.signal.aborted) setHistoryLookup({ key: lookupKey, event: value });
+    }).catch(error => {
+      if (!controller.signal.aborted) setHistoryLookup({ key: lookupKey, failed: !(error instanceof ApiError && error.status === 404) });
+    });
+    return () => controller.abort();
+  }, [needsHistory, memberId, eventId, lookupKey]);
+
+  // A missing event may have a cancellation notice from an older API.
   const [cancellation, setCancellation] = useState<EventNotice | null>(null);
   useEffect(() => {
-    if (!gone) return;
+    if (!unavailable) return;
     let active = true;
     coreApi
       .getNotifications()
@@ -94,7 +114,7 @@ export function EventDetailScreen({ route, navigation }: Props) {
     return () => {
       active = false;
     };
-  }, [gone, eventId]);
+  }, [unavailable, eventId]);
   const [registering, setRegistering] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [answering, setAnswering] = useState<'accept' | 'decline' | null>(null);
@@ -106,7 +126,7 @@ export function EventDetailScreen({ route, navigation }: Props) {
   // could attend; any time after from "How it works".
   const [guideOpen, setGuideOpen] = useState(false);
   const firstGuide = Boolean(
-    event && !prefs.tipsDone.eventGuide && new Date(event.ends_at).getTime() > Date.now() && !(memberId && event.host_member_id === memberId),
+    event && event.status !== 'COMPLETED' && event.status !== 'CANCELLED' && !prefs.tipsDone.eventGuide && new Date(event.ends_at).getTime() > Date.now() && !(memberId && event.host_member_id === memberId),
   );
   useEffect(() => {
     if (!firstGuide) return;
@@ -150,11 +170,11 @@ export function EventDetailScreen({ route, navigation }: Props) {
     }, [refreshIfStale])
   );
 
-  if (gone || !event) {
+  if (!event) {
     return (
       <Screen>
         <BackHeader onBack={() => navigation.goBack()} />
-        {gone && cancellation ? (
+        {unavailable && cancellation?.eventId === eventId ? (
           <View style={styles.head} accessibilityLiveRegion="polite">
             {!!cancellation.name && <Text style={styles.h2}>{cancellation.name}</Text>}
             <Text style={styles.cancelled}>This event was cancelled.</Text>
@@ -162,10 +182,10 @@ export function EventDetailScreen({ route, navigation }: Props) {
           </View>
         ) : (
           <Text style={styles.sub} accessibilityLiveRegion="polite">
-            {gone ? 'This event is no longer available.' : eventsError ? "Couldn't load this event." : 'Loading event…'}
+            {historyPending ? 'Loading event…' : unavailable ? 'This event is no longer available.' : eventsError || historyResult?.failed ? "Couldn't load this event." : 'Loading event…'}
           </Text>
         )}
-        {!gone && eventsError && <Button track="try_again" label="Try again" onPress={refresh} />}
+        {!historyPending && !unavailable && (eventsError || historyResult?.failed) && <Button track="try_again" label="Try again" onPress={() => { void refresh(); setHistoryAttempt(value => value + 1); }} />}
       </Screen>
     );
   }
@@ -247,14 +267,15 @@ export function EventDetailScreen({ route, navigation }: Props) {
     setEditing(false);
   }
 
-  const scanAvailable = registered && !checkedIn && checkInState === 'open';
+  const cancelled = event.status === 'CANCELLED';
+  const ended = cancelled || event.status === 'COMPLETED' || new Date(event.ends_at).getTime() <= Date.now();
+  const scanAvailable = !ended && registered && !checkedIn && checkInState === 'open';
   const liveAvailable = registered && open && event.live_mode_enabled;
   const prioritizeScan = scanAvailable && (awaitingCheckIn || !liveAvailable);
 
-  const ended = new Date(event.ends_at).getTime() <= Date.now();
   const hosting = Boolean(memberId && event.host_member_id === memberId);
   const full = !ended && !hosting && isFull(event);
-  const invited = !hosting && isInvited(event);
+  const invited = !ended && !hosting && isInvited(event);
   const fewSeats = fewSeatsLabel(event);
   const going = typeof event.attendee_count === 'number' ? event.attendee_count : null;
   const fits = open && matchCount !== null && matchCount > 0 ? matchCount : null;
@@ -326,13 +347,14 @@ export function EventDetailScreen({ route, navigation }: Props) {
           {longDate(event.starts_at)}
           {!!event.venue && ' · '}
           {/* An Ol-ga venue opens its place page; a custom venue is just its name. */}
-          {!!event.venue && (event.venue_id ? (
+          {!!event.venue && (event.venue_id && !ended ? (
             <Text style={styles.venueLink} onPress={() => navigation.navigate('PlaceDetail', { placeId: event.venue_id! })} accessibilityRole="link" suppressHighlighting>
               {event.venue}
             </Text>
           ) : event.venue)}
         </Text>
-        {registered && (
+        {cancelled && <Text style={styles.cancelled}>This event was cancelled{event.history_at ? ` on ${shortDate(event.history_at)}` : ''}.{event.cancellation_reason ? ` ${event.cancellation_reason}` : ''}</Text>}
+        {registered && !ended && (
           <Text style={styles.status}>
             {checkedIn ? '✓ Checked in' : '✓ Registered'}
             {awaitingCheckIn ? ' · check in to appear in matches' : liveAvailable ? ' · Go Live to be matched here' : ''}
@@ -347,7 +369,7 @@ export function EventDetailScreen({ route, navigation }: Props) {
       {showJourney && <EventJourney steps={journey} onHowItWorks={() => setGuideOpen(true)} />}
 
       {/* Who's going: a dark card, as in the reference; opens the list. */}
-      <Pressable track="whos_going"
+      <Pressable disabled={ended} track="whos_going"
         onPress={() => navigation.navigate('WhosGoing', { eventId })}
         accessibilityRole="button"
         style={({ pressed }) => [styles.going, pressed && styles.pressed]}
@@ -358,14 +380,14 @@ export function EventDetailScreen({ route, navigation }: Props) {
             {fits !== null
               ? `${fits} ${fits === 1 ? 'person fits' : 'people fit'} your intent`
               : going
-                ? `${going.toLocaleString('en-US')} ${going === 1 ? 'professional' : 'professionals'} ${ended ? 'attended' : 'registered'}`
+                ? `${going.toLocaleString('en-US')} ${going === 1 ? 'professional' : 'professionals'} registered`
                 : going === 0 && !ended
                   ? 'Be the first to register'
-                : 'See who’s going'}
+                : ended ? 'No registrations' : 'See who’s going'}
           </Text>
           {fits !== null && going !== null && <Text style={styles.goingSub}>{going.toLocaleString('en-US')} registered</Text>}
         </View>
-        <ChevronRight size={18} color={colors.onInk} />
+        {!ended && <ChevronRight size={18} color={colors.onInk} />}
       </Pressable>
       {!!going && (
         <View style={styles.facesBlock}>
@@ -446,7 +468,7 @@ export function EventDetailScreen({ route, navigation }: Props) {
       ) : registered || ended || full ? (
         <View style={[styles.bar, { paddingBottom: paddingBottom - 8 }]}>
           <View style={[styles.reserved, (ended || full) && styles.endedBar]}>
-            <Text style={[styles.reservedText, (ended || full) && styles.endedText]}>{full ? 'Event is full' : ended ? (registered ? 'You attended' : 'This event has ended') : checkedIn ? 'Checked in' : 'Registered'} · {shortDate(event.starts_at)}</Text>
+            <Text style={[styles.reservedText, (ended || full) && styles.endedText]}>{full ? 'Event is full' : ended ? (cancelled ? 'Event cancelled' : checkedIn ? 'You attended' : registered ? 'You registered' : 'This event has ended') : checkedIn ? 'Checked in' : 'Registered'} · {shortDate(event.starts_at)}</Text>
           </View>
         </View>
       ) : null}

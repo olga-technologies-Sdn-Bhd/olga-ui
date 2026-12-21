@@ -80,7 +80,7 @@ export type EventsStackParamList = {
   // instead of re-fetching by id.
   // Only the ID: screens read the latest event from EventsContext, since
   // admins can edit or cancel events at any time.
-  EventDetail: { eventId: string };
+  EventDetail: { eventId: string; history?: boolean };
   WhosGoing: { eventId: string };
   // An Ol-ga place (Events → Places).
   PlaceDetail: { placeId: string };

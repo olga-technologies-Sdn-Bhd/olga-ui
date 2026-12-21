@@ -1,6 +1,6 @@
 import { CORE_API_URL } from '../config/env';
 import { ApiError, imageHeaders, INVALID_RESPONSE, makeApiClient, RequestOptions, withEtag } from './client';
-import { cached, cachedWithStatus } from './offlineCache';
+import { cached, cachedWithStatus, isOffline, readCachedValue } from './offlineCache';
 import type {
   MemberUpdate,
   EventInvitation,
@@ -99,6 +99,7 @@ const client = makeApiClient(CORE_API_URL, { sendAccessToken: true });
 
 export type CoreEvent = EventSummary & {
 };
+type EventHistoryPage = { items: CoreEvent[]; next_cursor: string | null };
 
 // A picture chosen on the phone, as React Native's FormData wants it.
 export type PictureFile = { uri: string; name: string; type: string };
@@ -372,6 +373,28 @@ export const coreApi = {
     if (!Array.isArray(events)) throw new ApiError(200, INVALID_RESPONSE, 'Unexpected event list');
     return events;
   }),
+  getEventHistory: (cursor: string | null, options?: RequestOptions) => {
+    const load = async () => {
+      const page = await client.get<EventHistoryPage>(`/v1/me/events/history${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ''}`, options);
+      if (!Array.isArray(page?.items)) throw new ApiError(200, INVALID_RESPONSE, 'Unexpected event history');
+      return page;
+    };
+    return cursor ? load().then(value => ({ value, fromCache: false })) : cachedWithStatus('event-history', load);
+  },
+  getEventHistoryItem: async (eventId: string, options?: RequestOptions): Promise<CoreEvent> => {
+    try {
+      const event = await client.get<CoreEvent>(`/v1/me/events/history/${encodeURIComponent(eventId)}`, options);
+      if (event?.event_id !== eventId || (event.status !== 'COMPLETED' && event.status !== 'CANCELLED'))
+        throw new ApiError(200, INVALID_RESPONSE, 'Unexpected historical event');
+      return event;
+    } catch (error) {
+      if (!isOffline(error)) throw error;
+      const page = await readCachedValue<EventHistoryPage>('event-history');
+      const event = page?.items.find(item => item.event_id === eventId);
+      if (event) return event;
+      throw error;
+    }
+  },
   // Idempotent server-side: registering twice returns the same registration.
   registerForEvent: async (eventId: string, options?: RequestOptions) => {
     return client.post<EventRegistration>(`/v1/events/${eventId}/register`, undefined, options);

@@ -3,8 +3,8 @@ import type { EventInvitation, EventSummary } from '../api/types';
 // Invitations from a member who hosts an event. GET /v1/events marks them with
 // registration_status INVITED until the guest answers.
 
-export function isInvited(event: Pick<EventSummary, 'registration_status' | 'ends_at'>, now = Date.now()) {
-  return event.registration_status === 'INVITED' && new Date(event.ends_at).getTime() > now;
+export function isInvited(event: Pick<EventSummary, 'registration_status' | 'ends_at'> & Partial<Pick<EventSummary, 'status'>>, now = Date.now()) {
+  return event.status !== 'CANCELLED' && event.status !== 'COMPLETED' && event.registration_status === 'INVITED' && new Date(event.ends_at).getTime() > now;
 }
 
 type Api = {

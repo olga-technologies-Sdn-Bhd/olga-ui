@@ -2,12 +2,12 @@ import { BottomTabScreenProps } from '@react-navigation/bottom-tabs';
 import { CompositeScreenProps, useFocusEffect } from '@react-navigation/native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { Check, ChevronDown, Plus, ScanLine } from 'lucide-react-native';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Modal, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { PlacesView } from '../places/PlacesView';
 import { Pressable } from '../../components/Pressable';
 import { ApiError } from '../../api/client';
-import { CoreEvent } from '../../api/core';
+import { coreApi, CoreEvent } from '../../api/core';
 import { Button } from '../../components/Button';
 import { DateBlock } from '../../components/DateBlock';
 import { hiddenRefreshIndicatorProps, OlgaRefreshIndicator } from '../../components/OlgaRefreshIndicator';
@@ -35,7 +35,7 @@ type Tab = 'upcoming' | 'hosting' | 'past';
 type Section = 'events' | 'places';
 
 export function isEventLive(event: CoreEvent, now = Date.now()) {
-  return new Date(event.starts_at).getTime() <= now && now < new Date(event.ends_at).getTime();
+  return event.status !== 'CANCELLED' && event.status !== 'COMPLETED' && new Date(event.starts_at).getTime() <= now && now < new Date(event.ends_at).getTime();
 }
 
 // Show the member's current or next reservation first, followed by the
@@ -47,8 +47,45 @@ export function EventsScreen({ navigation, route }: Props) {
   const topInset = useTopInset();
   const { events, error, refresh, refreshIfStale, register } = useEvents();
   const { memberId } = useAuth();
-  const { refreshing, handleRefresh } = usePullToRefresh(refresh);
   const [tab, setTab] = useState<Tab>('upcoming');
+  const [history, setHistory] = useState<{ memberId: string; items: CoreEvent[]; nextCursor: string | null } | null>(null);
+  const [historyError, setHistoryError] = useState<string | null>(null);
+  const [historyLoading, setHistoryLoading] = useState(false);
+  const historyRequest = useRef<AbortController | null>(null);
+  const historyLoaded = useRef<{ memberId: string; at: number } | null>(null);
+  const memberHistory = history?.memberId === memberId ? history : null;
+
+  const loadHistory = useCallback(async (cursor: string | null = null) => {
+    if (!memberId || (cursor && historyRequest.current)) return;
+    historyRequest.current?.abort();
+    const controller = new AbortController();
+    historyRequest.current = controller;
+    setHistoryLoading(true);
+    setHistoryError(null);
+    try {
+      const { value, fromCache } = await coreApi.getEventHistory(cursor, { signal: controller.signal });
+      if (controller.signal.aborted) return;
+      setHistory(previous => {
+        const existing = cursor && previous?.memberId === memberId ? previous.items : [];
+        const items = [...new Map([...existing, ...value.items].map(event => [event.event_id, event])).values()];
+        return { memberId, items, nextCursor: value.next_cursor ?? null };
+      });
+      if (!cursor && !fromCache) historyLoaded.current = { memberId, at: Date.now() };
+      if (fromCache) setHistoryError('Showing saved event history. Pull down to refresh.');
+    } catch {
+      if (!controller.signal.aborted) setHistoryError("Couldn't load event history. Try again.");
+    } finally {
+      if (historyRequest.current === controller) {
+        historyRequest.current = null;
+        setHistoryLoading(false);
+      }
+    }
+  }, [memberId]);
+
+  const refreshScreen = useCallback(async () => {
+    await Promise.all([refresh(), tab === 'past' ? loadHistory() : Promise.resolve()]);
+  }, [refresh, tab, loadHistory]);
+  const { refreshing, handleRefresh } = usePullToRefresh(refreshScreen);
   const [section, setSection] = useState<Section>('events');
   // Home → "Ol-ga places near you" → See all opens on Places.
   const askedSection = route.params?.section;
@@ -65,7 +102,10 @@ export function EventsScreen({ navigation, route }: Props) {
   useFocusEffect(
     useCallback(() => {
       refreshIfStale(); // at most every ~30 s; pull to refresh forces it
-    }, [refreshIfStale])
+      const lastHistory = historyLoaded.current;
+      if (tab === 'past' && (!lastHistory || lastHistory.memberId !== memberId || Date.now() - lastHistory.at >= 30_000)) void loadHistory();
+      return () => historyRequest.current?.abort();
+    }, [refreshIfStale, tab, memberId, loadHistory])
   );
 
   async function handleRegister(eventId: string) {
@@ -92,13 +132,11 @@ export function EventsScreen({ navigation, route }: Props) {
   // Keep local time labels and the check-in action current while Events is open.
   usePollWhileFocused(() => setNow(Date.now()), 15_000);
   const all = events ?? [];
-  const locations = [...new Set(all.map((e) => e.venue?.trim()).filter((v): v is string => Boolean(v)))].sort();
-  // A venue can disappear from the list (event unpublished): fall back to all.
+  const upcomingEvents = all.filter((e) => e.status !== 'CANCELLED' && e.status !== 'COMPLETED' && new Date(e.ends_at).getTime() > now);
+  const locations = [...new Set(upcomingEvents.map((e) => e.venue?.trim()).filter((v): v is string => Boolean(v)))].sort();
   const activeLocation = location && locations.includes(location) ? location : null;
-  const list = activeLocation ? all.filter((e) => e.venue?.trim() === activeLocation) : all;
-  const upcoming = list.filter((e) => new Date(e.ends_at).getTime() > now);
-  // Most recent first.
-  const past = list.filter((e) => new Date(e.ends_at).getTime() <= now).reverse();
+  const upcoming = upcomingEvents.filter(e => !activeLocation || e.venue?.trim() === activeLocation);
+  const past = memberHistory?.items ?? [];
   const registered = upcoming.filter(isRegistered);
   const open = upcoming.filter((e) => !isRegistered(e));
   const featured = registered.find(event => isEventLive(event, now)) ?? registered[0];
@@ -115,7 +153,8 @@ export function EventsScreen({ navigation, route }: Props) {
 
   function renderEvent(event: CoreEvent) {
     const mine = isRegistered(event);
-    const isPast = new Date(event.ends_at).getTime() <= now;
+    const cancelled = event.status === 'CANCELLED';
+    const isPast = cancelled || event.status === 'COMPLETED' || new Date(event.ends_at).getTime() <= now;
     const start = new Date(event.starts_at);
     const live = isEventLive(event, now) && typeof event.live_count === 'number' && event.live_count > 0;
     const fewSeats = isPast ? null : fewSeatsLabel(event);
@@ -123,13 +162,13 @@ export function EventsScreen({ navigation, route }: Props) {
     const fit = live
       ? `● ${event.live_count} live now`
       : count
-        ? `${count.toLocaleString('en-US')} ${count === 1 ? 'member' : 'members'} ${isPast ? 'attended' : 'going'}`
+        ? `${count.toLocaleString('en-US')} ${count === 1 ? 'member' : 'members'} ${isPast ? 'registered' : 'going'}`
         : null;
     return (
       <Pressable track="event_open"
         key={event.event_id}
         style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
-        onPress={() => navigation.navigate('EventDetail', { eventId: event.event_id })}
+        onPress={() => navigation.navigate('EventDetail', { eventId: event.event_id, history: tab === 'past' })}
         accessibilityRole="button"
         accessibilityLabel={event.name}
       >
@@ -140,7 +179,9 @@ export function EventsScreen({ navigation, route }: Props) {
           {!!fit && <Text style={[styles.fit, isPast && styles.fitPast]}>{fit}</Text>}
           {!!fewSeats && <Text style={styles.fewSeats}>{fewSeats}</Text>}
         </View>
-        {!isPast && !!memberId && event.host_member_id === memberId ? (
+        {cancelled ? (
+          <Text style={[styles.tagPast, { color: colors.danger }]}>Cancelled</Text>
+        ) : !isPast && !!memberId && event.host_member_id === memberId ? (
           <View style={styles.tag}>
             <Text style={styles.tagGoing}>Hosting</Text>
           </View>
@@ -169,7 +210,7 @@ export function EventsScreen({ navigation, route }: Props) {
             <Text style={styles.tagButtonText}>{registering === event.event_id ? '…' : 'Register'}</Text>
           </Pressable>
         ) : mine ? (
-          <Text style={styles.tagPast}>Attended</Text>
+          <Text style={styles.tagPast}>{event.registration_status === 'CHECKED_IN' ? 'Attended' : 'Registered'}</Text>
         ) : null}
       </Pressable>
     );
@@ -235,7 +276,7 @@ export function EventsScreen({ navigation, route }: Props) {
                 </Pressable>
               );
             })}
-            {locations.length > 1 && (
+            {tab === 'upcoming' && locations.length > 1 && (
               <Pressable track="events_location"
                 style={({ pressed }) => [styles.filter, styles.location, activeLocation && styles.filterOn, pressed && styles.pressedChip]}
                 onPress={() => setChoosingLocation(true)}
@@ -324,11 +365,15 @@ export function EventsScreen({ navigation, route }: Props) {
             />
           )}
 
-          {events !== null && tab === 'past' && (
+          {tab === 'past' && (
             <>
               {past.length > 0 && <Text style={styles.label}>PAST EVENTS</Text>}
               {past.map(renderEvent)}
-              {past.length === 0 && !error && <Text style={styles.note}>No past events to show.</Text>}
+              {historyError && <Text style={[styles.note, styles.error]} accessibilityLiveRegion="polite">{historyError}</Text>}
+              {historyLoading && past.length === 0 && <Text style={styles.note}>Loading event history…</Text>}
+              {memberHistory && past.length === 0 && !historyLoading && !historyError && <Text style={styles.note}>No past events to show.</Text>}
+              {memberHistory?.nextCursor && <Button track="load_more_history" label="Load more" variant="secondary" small loading={historyLoading} onPress={() => void loadHistory(memberHistory.nextCursor)} />}
+              {historyError && !historyLoading && !memberHistory?.nextCursor && <Button track="retry_history" label="Refresh history" variant="secondary" small onPress={() => void loadHistory()} />}
             </>
           )}
         </ScrollView>

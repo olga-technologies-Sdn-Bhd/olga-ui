@@ -235,6 +235,8 @@ export type EventSummary = {
   venue?: string;
   // Admin-entered; optional until the backend ships them.
   description?: string;
+  cancellation_reason?: string;
+  history_at?: string;
   venue_id?: string;
   attendee_count?: number;
   live_count?: number;
