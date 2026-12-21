@@ -9,14 +9,18 @@ import { Pressable } from '../../components/Pressable';
 import { OlgaSpinner } from '../../components/OlgaSpinner';
 import { hiddenRefreshIndicatorProps, OlgaRefreshIndicator } from '../../components/OlgaRefreshIndicator';
 import { coreApi } from '../../api/core';
-import type { Meeting, SciSummary } from '../../api/types';
+import type { Meeting } from '../../api/types';
 import { Avatar } from '../../components/Avatar';
 import { DateBlock } from '../../components/DateBlock';
 import { VenuePicture } from '../../components/VenuePicture';
 import { Place, placeKind, placesApi, placeWhere } from '../../api/places';
 import { NetworkMark } from '../../components/NetworkMark';
 import { AskOlgaIcon } from '../../components/ProductTabIcons';
-import { countOrNull, formatCount, isRecalculating } from '../../sci/score';
+import { countOrNull, formatCount } from '../../sci/score';
+import { isUpdatingScores } from '../../sci/pendingScores';
+import { useBackoffPoll } from '../../sci/useBackoffPoll';
+import { useSciSummaryState } from '../../sci/useSciSummaryState';
+import { SciRefreshStatus } from '../../components/sci/SciRefreshStatus';
 import { TEAM_TOOLS } from '../../config/env';
 import { usePullToRefresh, useTabContentBottom, useTopInset } from '../../components/Screen';
 import { useAuth } from '../../context/AuthContext';
@@ -70,7 +74,7 @@ const PULL_HOLD = 64;
 // The wordmark, greeting and Ask Ol-ga bar give way to the updates as the
 // member scrolls.
 export function HomeScreen({ navigation }: Props) {
-  const { name } = useAuth();
+  const { name, memberId } = useAuth();
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const topInset = useTopInset();
@@ -82,7 +86,7 @@ export function HomeScreen({ navigation }: Props) {
   const { events, refresh: refreshEvents, refreshIfStale } = useEvents();
   const { pending: invitations } = useInvitations();
   // The Social Capital Index from Ol-ga (null until loaded).
-  const [sci, setSci] = useState<SciSummary | null>(null);
+  const { summary: sci, displayedSummary: displayedSci, acceptSummary: setSci } = useSciSummaryState(memberId);
   const [meetings, setMeetings] = useState<Meeting[]>([]);
   // Measured positions: how far down the page the Ask bar rests (the
   // greeting's height), where the tabs rest, and the wordmark's width (to
@@ -100,7 +104,7 @@ export function HomeScreen({ navigation }: Props) {
   // The Social Capital Index from Ol-ga (sci_count: accepted, Connected people
   // scoring 30 or more). A count the server doesn't send is shown as "–",
   // never allowed to crash the screen.
-  const shownCount = countOrNull(sci?.sci_count);
+  const shownCount = countOrNull(displayedSci?.sci_count);
   // Ol-ga places (sample data until the places API is ready).
   const [places, setPlaces] = useState<Place[]>([]);
   useEffect(() => {
@@ -110,7 +114,7 @@ export function HomeScreen({ navigation }: Props) {
       live = false;
     };
   }, []);
-  const goalTarget = countOrNull(sci?.goal?.goal_value);
+  const goalTarget = countOrNull(displayedSci?.goal?.goal_value);
 
   const { feed, notices, waitlistNotices, pendingMeetings, load: loadFeed } = useUpdatesFeed();
   const loadNetwork = useCallback(async () => {
@@ -121,7 +125,17 @@ export function HomeScreen({ navigation }: Props) {
       .getSciSummary()
       .then(setSci)
       .catch(() => undefined);
-  }, [loadFeed]);
+  }, [loadFeed, setSci]);
+
+  const updatingSci = isUpdatingScores(memberId, sci);
+  const { timedOut: sciSlow, refresh: restartSciPolling } = useBackoffPoll(async () => {
+    const next = await coreApi.getSciSummary();
+    const changed = next.as_of !== sci?.as_of || next.e_tag !== sci?.e_tag;
+    setSci(next);
+    if (isUpdatingScores(memberId, next)) return false;
+    if (changed) loadFeed();
+    return true;
+  }, { enabled: !!memberId, slowDelayMs: 30000, settledDelayMs: 15000 });
 
   useFocusEffect(
     useCallback(() => {
@@ -141,7 +155,7 @@ export function HomeScreen({ navigation }: Props) {
       }
     });
     return () => sub.remove();
-  }, []);
+  }, [setSci]);
 
 
   async function refresh() {
@@ -330,7 +344,7 @@ export function HomeScreen({ navigation }: Props) {
                   {!!goalTarget && <Text style={styles.countLabel}>of {formatCount(goalTarget)}</Text>}
                 </View>
                 {!goalTarget && <Text style={styles.countLabel}>Qualifying connections</Text>}
-                {sci && isRecalculating(sci) && <Text style={styles.bands}>Updating your scores…</Text>}
+                {updatingSci && <SciRefreshStatus slow={sciSlow} onRetry={restartSciPolling} color={colors.onInk} />}
                 {changesThisMonth > 0 && (
                   <View style={styles.delta}>
                     {/* Growth: an up-trend mark before the count. */}

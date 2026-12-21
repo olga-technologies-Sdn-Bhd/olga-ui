@@ -4,6 +4,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { navigationRef } from '../navigation/navigationRef';
 import { openPush } from '../push/openPush';
 import { ForegroundPush, onForegroundPush } from '../push/push';
+import { claimChatAlert } from '../push/chatAlerts';
+import { useAuth } from '../context/AuthContext';
 import { fonts, semibold } from '../theme/typography';
 import { haptics } from '../utils/haptics';
 import { Pressable } from './Pressable';
@@ -14,6 +16,7 @@ const SHOW_MS = 5000;
 // screen (the phone shows nothing then). Not for what the member is already
 // looking at: the open chat, the chat list, or a Commit the Commit banner shows.
 export function PushBanner() {
+  const { memberId } = useAuth();
   const styles = useMemo(() => makeStyles(), []);
   const insets = useSafeAreaInsets();
   const [push, setPush] = useState<ForegroundPush | null>(null);
@@ -28,14 +31,16 @@ export function PushBanner() {
   useEffect(
     () =>
       onForegroundPush((next) => {
-        if (!next.title || alreadyOnScreen(next)) return;
+        if (!next.title) return;
+        if (next.data.type === 'chat_message' && next.data.message_id && !claimChatAlert(memberId, next.data.message_id)) return;
+        if (alreadyOnScreen(next)) return;
         setPush(next);
         haptics.tick();
         Animated.spring(slide, { toValue: 1, useNativeDriver: true, bounciness: 6, speed: 14 }).start();
         if (hideTimer.current) clearTimeout(hideTimer.current);
         hideTimer.current = setTimeout(hide, SHOW_MS);
       }),
-    [slide, hide]
+    [slide, hide, memberId]
   );
 
   if (!push) return null;

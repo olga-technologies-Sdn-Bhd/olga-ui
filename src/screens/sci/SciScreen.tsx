@@ -2,9 +2,9 @@ import { useFocusEffect } from '@react-navigation/native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { ArrowLeft, Briefcase, ChevronRight, Info, Search, UserPlus } from 'lucide-react-native';
 import { useCallback, useMemo, useRef, useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { AppState, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { coreApi } from '../../api/core';
-import type { SciContact, SciSummary } from '../../api/types';
+import type { SciContact } from '../../api/types';
 import { Avatar } from '../../components/Avatar';
 import { BottomSheet } from '../../components/BottomSheet';
 import { Button } from '../../components/Button';
@@ -13,6 +13,7 @@ import { Pressable } from '../../components/Pressable';
 import { Screen } from '../../components/Screen';
 import { NetworkRing } from '../../components/sci/NetworkRing';
 import { SciPageSkeleton } from '../../components/sci/SciPageSkeleton';
+import { SciRefreshStatus } from '../../components/sci/SciRefreshStatus';
 import { SciPersonSheet } from '../../components/sci/SciPerson';
 import { SciStartSteps } from '../../components/sci/SciStartSteps';
 import { useAuth } from '../../context/AuthContext';
@@ -22,6 +23,7 @@ import { isUpdatingScores } from '../../sci/pendingScores';
 import { connectionProblem, GENERIC_PROBLEM, safeLogLine } from '../../sci/problems';
 import { countOrNull, displayScore, formatCount, interactionLabel, isHistory } from '../../sci/score';
 import { useBackoffPoll } from '../../sci/useBackoffPoll';
+import { useSciSummaryState } from '../../sci/useSciSummaryState';
 import { useBusiness } from '../../sci/useBusiness';
 import { useDesignations } from '../../sci/useDesignations';
 import { useQuickInvite } from '../../sci/useQuickInvite';
@@ -50,7 +52,7 @@ export function SciScreen({ navigation, route }: Props) {
   const { business } = useBusiness(focusKey);
   const { inviteState, invite: quickInvite } = useQuickInvite(business?.venture_id ?? route.params?.ventureId);
   const ventureId = business?.venture_id ?? route.params?.ventureId ?? '';
-  const [summary, setSummary] = useState<SciSummary | null>(null);
+  const { summary, displayedSummary, acceptSummary: setSummary } = useSciSummaryState(memberId);
   const [items, setItems] = useState<SciContact[]>([]);
   const [problem, setProblem] = useState<string | null>(null);
   const [looked, setLooked] = useState(false);
@@ -91,28 +93,33 @@ export function SciScreen({ navigation, route }: Props) {
       if (itemsRef.current.length === 0) setProblem(connectionProblem(c.reason) ?? GENERIC_PROBLEM);
     }
     setLooked(true);
-  }, []);
+  }, [setSummary]);
 
   useFocusEffect(
     useCallback(() => {
       loadAll();
       setFocusKey((k) => k + 1);
+      const sub = AppState.addEventListener('change', state => {
+        if (state === 'active') loadAll();
+      });
+      return () => sub.remove();
     }, [loadAll])
   );
 
   // While the server recalculates, or a saved intent is still queued, look at
   // the summary every few seconds; once the new scores are in, read the lists
-  // again and stop. The last counts stay on screen meanwhile.
+  // again. Idle checks pick up remote changes; the last counts stay visible.
   const updating = isUpdatingScores(memberId, summary);
-  useBackoffPoll(
+  const { timedOut, refresh: restartPolling } = useBackoffPoll(
     async () => {
       const s = await coreApi.getSciSummary();
+      const changed = s.as_of !== summary?.as_of || s.e_tag !== summary?.e_tag;
       setSummary(s);
       if (isUpdatingScores(memberId, s)) return false;
-      await loadAll();
+      if (changed) await loadAll();
       return true;
     },
-    { enabled: updating }
+    { enabled: !!memberId, slowDelayMs: 30000, settledDelayMs: 15000 }
   );
 
   const invite = () => {
@@ -127,7 +134,7 @@ export function SciScreen({ navigation, route }: Props) {
   const openBusiness = () => navigation.navigate('Business');
   const openSearch = () => navigation.navigate('SciPeople', { ventureId: ventureId || undefined });
 
-  const sciCount = countOrNull(summary?.sci_count);
+  const sciCount = countOrNull(displayedSummary?.sci_count);
   const people = useMemo(
     () => items.filter((c) => !isHistory(c)).sort((a, b) => (displayScore(b.score) ?? -1) - (displayScore(a.score) ?? -1)),
     [items]
@@ -174,8 +181,8 @@ export function SciScreen({ navigation, route }: Props) {
             <Text style={styles.sciLabelText}>Social Capital Index</Text>
             <Info size={14} color={colors.muted} strokeWidth={2.2} />
           </Pressable>
-          <NetworkRing count={sciCount} goal={countOrNull(summary?.goal?.goal_value)} people={closest} meInitials={initialsOf(name ?? '')} />
-          {updating && <Text style={styles.updating}>Updating your scores…</Text>}
+          <NetworkRing count={sciCount} goal={countOrNull(displayedSummary?.goal?.goal_value)} people={closest} meInitials={initialsOf(name ?? '')} />
+          {updating && <SciRefreshStatus slow={timedOut} onRetry={restartPolling} />}
 
           <View style={styles.legend}>
             {LAYERS.map((l) => (
@@ -191,7 +198,7 @@ export function SciScreen({ navigation, route }: Props) {
       <Pressable track="sci_waitlist" onPress={() => navigation.navigate('SciPeople', { band: 'WAITLIST', ventureId: ventureId || undefined })} style={styles.linkRow} accessibilityRole="button">
         <View style={styles.rowText}>
           <Text style={styles.name}>Waitlist</Text>
-          <Text style={styles.sub}>{summary ? `${formatCount(summary.waitlist_count)} contacts` : 'View contacts'}</Text>
+          <Text style={styles.sub}>{displayedSummary ? `${formatCount(displayedSummary.waitlist_count)} contacts` : 'View contacts'}</Text>
         </View>
         <ChevronRight size={18} color={colors.muted} />
       </Pressable>
@@ -315,7 +322,6 @@ const makeStyles = (colors: ThemeColors) =>
     explain: { gap: 12, paddingTop: 4 },
     explainText: { fontSize: 14, lineHeight: 20, color: colors.muted },
     explainStrong: { fontFamily: fonts.bodyBold, fontWeight: semibold, color: colors.text },
-    updating: { textAlign: 'center', fontSize: 13, color: colors.muted, marginTop: 2 },
     legend: { flexDirection: 'row', justifyContent: 'center', gap: 14, marginTop: 6 },
     legendItem: { flexDirection: 'row', alignItems: 'center', gap: 5 },
     dot: { width: 8, height: 8, borderRadius: 4 },

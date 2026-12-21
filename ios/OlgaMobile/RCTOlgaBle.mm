@@ -82,6 +82,14 @@ static NSString *gOpenedNotification = nil;
        willPresentNotification:(UNNotification *)notification
          withCompletionHandler:(void (^)(UNNotificationPresentationOptions))completionHandler
 {
+  // Remote chat alerts are rendered by the in-app PushBanner while foregrounded.
+  // Showing an iOS banner here as well would alert twice for the same message.
+  // Nearby's local notifications continue to use the system banner and sound.
+  if ([notification.request.trigger isKindOfClass:[UNPushNotificationTrigger class]]
+      && [@"chat_message" isEqual:notification.request.content.userInfo[@"type"]]) {
+    completionHandler(0);
+    return;
+  }
   completionHandler(UNNotificationPresentationOptionBanner | UNNotificationPresentationOptionList | UNNotificationPresentationOptionSound);
 }
 

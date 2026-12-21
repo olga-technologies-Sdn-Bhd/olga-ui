@@ -2,8 +2,8 @@ import { useIsFocused } from '@react-navigation/native';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 
-// While scores are recalculating: look every 3-5 seconds, and stop after 60
-// seconds with a manual refresh (the work carries on in the background).
+// Check every 3-5 seconds initially. Callers can opt into slower checks after
+// a minute, while keeping manual refresh available.
 export const SCI_POLL_DELAYS_MS = [3000, 4000, 5000];
 export const SCI_POLL_MAX_MS = 60 * 1000;
 
@@ -11,13 +11,16 @@ type Options = {
   enabled: boolean;
   delaysMs?: number[];
   maxMs?: number;
+  slowDelayMs?: number;
+  settledDelayMs?: number;
 };
 
 // Runs `task` now and then again after each delay while the screen is in
 // front and the app is in the foreground. The task returns true when there is
-// nothing more to wait for. After maxMs it stops and `timedOut` is true;
+// nothing more to wait for. After maxMs, `timedOut` is true and checks either
+// stop or continue at slowDelayMs;
 // `refresh` starts a fresh round. Going to the background pauses it.
-export function useBackoffPoll(task: () => Promise<boolean | void>, { enabled, delaysMs = SCI_POLL_DELAYS_MS, maxMs = SCI_POLL_MAX_MS }: Options) {
+export function useBackoffPoll(task: () => Promise<boolean | void>, { enabled, delaysMs = SCI_POLL_DELAYS_MS, maxMs = SCI_POLL_MAX_MS, slowDelayMs, settledDelayMs }: Options) {
   const focused = useIsFocused();
   const [foreground, setForeground] = useState(AppState.currentState === 'active');
   const [round, setRound] = useState(0);
@@ -36,7 +39,7 @@ export function useBackoffPoll(task: () => Promise<boolean | void>, { enabled, d
     if (!enabled || !focused || !foreground) return;
     let cancelled = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const startedAt = Date.now();
+    let startedAt = Date.now();
     let step = 0;
     setTimedOut(false);
     const tick = async () => {
@@ -46,9 +49,17 @@ export function useBackoffPoll(task: () => Promise<boolean | void>, { enabled, d
       } catch {
         // A failed look is just tried again on the next turn.
       }
-      if (cancelled || done) return;
+      if (cancelled) return;
+      if (done) {
+        setTimedOut(false);
+        startedAt = Date.now();
+        step = 0;
+        if (settledDelayMs) timer = setTimeout(tick, settledDelayMs);
+        return;
+      }
       if (Date.now() - startedAt >= maxMs) {
         setTimedOut(true);
+        if (slowDelayMs) timer = setTimeout(tick, slowDelayMs);
         return;
       }
       timer = setTimeout(tick, delaysMs[Math.min(step++, delaysMs.length - 1)]);
@@ -58,7 +69,7 @@ export function useBackoffPoll(task: () => Promise<boolean | void>, { enabled, d
       cancelled = true;
       if (timer) clearTimeout(timer);
     };
-  }, [enabled, focused, foreground, round, delaysMs, maxMs]);
+  }, [enabled, focused, foreground, round, delaysMs, maxMs, slowDelayMs, settledDelayMs]);
 
   const refresh = useCallback(() => setRound((r) => r + 1), []);
   return { timedOut, refresh };

@@ -94,6 +94,7 @@ export function onPushTokenChange(send: (push: PushRegistration) => void): () =>
 export type PushData = {
   type?: string;
   conversation_id?: string;
+  message_id?: string;
   resource_type?: string;
   resource_id?: string;
   member_id?: string;
