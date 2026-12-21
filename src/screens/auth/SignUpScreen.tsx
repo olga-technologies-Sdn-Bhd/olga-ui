@@ -8,11 +8,12 @@ import { OtpEntry, OtpFeedback } from '../../components/OtpEntry';
 import { OlgaMark } from '../../components/OlgaMark';
 import { Screen } from '../../components/Screen';
 import { SocialSignInButton } from '../../components/SocialSignInButton';
+import { ApiError } from '../../api/client';
 import { warmUpApis } from '../../api/warmup';
 import { PRIVACY_URL, TERMS_URL } from '../../config/env';
 import { AccountDeletionPendingError, MemberRecoveryUnavailableError } from '../../auth/memberSession';
 import { isExpiredSession, isInvalidCode, isUserAlreadyExists, NativeAuthError } from '../../auth/nativeAuthClient';
-import { maskPhone, normalizePhone, PHONE_CODE_LENGTH, PHONE_RESEND_COOLDOWN_S, phoneProblem } from '../../auth/phone';
+import { maskPhone, normalizePhone, PHONE_CODE_LENGTH, PHONE_RESEND_COOLDOWN_S, PhoneProofExpiredError, phoneProblem } from '../../auth/phone';
 import { EntraProvider, isUserCancelledLogin } from '../../auth/useEntraLogin';
 import { useAuth } from '../../context/AuthContext';
 import { ThemeColors } from '../../theme/colors';
@@ -39,6 +40,7 @@ export function SignUpScreen() {
     submitEmailCode,
     resendEmailCode,
     cancelEmail,
+    skipEmail,
     startPhone,
     resendPhoneCode,
     submitPhoneCode,
@@ -94,6 +96,10 @@ export function SignUpScreen() {
       setStep('email');
       // Already signed out; the notice on the email step says why.
       if (error instanceof AccountDeletionPendingError) return;
+      if (isIdentityMismatch(error)) {
+        await showIdentityMismatch();
+        return;
+      }
       if (!isUserCancelledLogin(error)) {
         showDialog('Sign-in failed', 'Something went wrong signing you in. Please try again.', undefined, { icon: CircleAlert, tone: 'danger' });
       }
@@ -162,10 +168,28 @@ export function SignUpScreen() {
         setStep('email');
         return;
       }
+      if (error instanceof PhoneProofExpiredError || (error instanceof ApiError && error.code.startsWith('PHONE_VERIFICATION_'))) {
+        setViaPhone(false); setPhoneVerified(false); setStep('name');
+        showDialog('Verify your number again', 'Your mobile verification expired. We will send a new code.', undefined, { icon: Phone });
+        return;
+      }
+      if (isIdentityMismatch(error)) {
+        await showIdentityMismatch();
+        return;
+      }
       if (isInvalidCode(error)) throw new OtpFeedback("That code didn't work. Check it, or resend a new one.");
       if (isExpiredSession(error)) throw new OtpFeedback('That code has expired. Tap Resend code for a new one.');
       if (error instanceof NativeAuthError && error.code === 'network_error') {
         throw new OtpFeedback('No connection. Check your internet and try again.');
+      }
+      if (error instanceof ApiError) {
+        setStep('email');
+        if (error.code === 'MEMBER_LOOKUP_UNAVAILABLE') {
+          showDialog('Could not check your account', 'Check your connection and sign in again.', undefined, { icon: CircleAlert, tone: 'danger' });
+        } else {
+          showDialog("Couldn't link your email", 'Please verify your email again and retry.', undefined, { icon: MailX, tone: 'danger' });
+        }
+        return;
       }
       throw new OtpFeedback("Couldn't verify the code. Try again.");
     }
@@ -200,6 +224,42 @@ export function SignUpScreen() {
     setPhoneVerified(false);
     setPhoneShown('');
     setStep('email');
+  }
+
+  function isIdentityMismatch(error: unknown) {
+    return error instanceof ApiError &&
+      (error.code === 'MEMBER_IDENTITY_ALREADY_REGISTERED' || error.code === 'MEMBER_IDENTITY_ALREADY_LINKED' || error.code === 'RESOURCE_CONFLICT');
+  }
+
+  async function showIdentityMismatch() {
+    await logOut();
+    startOver();
+    showDialog(
+      'Email and mobile number do not match',
+      'The email and mobile number you entered do not match the registered account. Please sign in with your registered email or mobile number, or contact support if your details have changed.',
+      undefined,
+      { icon: UserRound, tone: 'danger' }
+    );
+  }
+
+  async function handleSkipEmail() {
+    if (!phoneVerified || inProgress.current) return;
+    inProgress.current = true;
+    try {
+      await skipEmail();
+      setEmail('');
+      setStep('name');
+    } catch {
+      showDialog('Could not continue', 'Please try again.', undefined, { icon: CircleAlert, tone: 'danger' });
+    } finally {
+      inProgress.current = false;
+    }
+  }
+
+  function handleSkipMobile() {
+    cancelPhone();
+    setPhoneShown('');
+    register(name);
   }
 
   function handleUsePhone() {
@@ -248,7 +308,7 @@ export function SignUpScreen() {
         // Existing members go straight in (the navigator switches to the app).
         if (!existingMember) {
           setPhoneVerified(true);
-          setStep('name');
+          setStep('email');
         }
         return;
       }
@@ -301,6 +361,10 @@ export function SignUpScreen() {
         startOver();
         return;
       }
+      if (isIdentityMismatch(error)) {
+        await showIdentityMismatch();
+        return;
+      }
       if (error instanceof MemberRecoveryUnavailableError) {
         // Registered on another device / before a reinstall; retrying can't
         // help until the backend can look the member up, so sign out.
@@ -332,7 +396,7 @@ export function SignUpScreen() {
   // intent in the setup chat after the account is created (3 to 5).
   const activeStage = settingUp ? 2 : 1;
   const stepCopy: Record<Step, string> = {
-    email: 'Hi, I’m Ol-ga. What’s your work email?',
+    email: viaPhone && phoneVerified ? 's’s verify your email to secure your account.' : 'Hi, I’m Ol-ga. What’s your work email?',
     verifying: slowVerify ? 'This is taking a little longer. Keep this screen open.' : 'I’m signing you in…',
     otp: email ? `I sent a ${codeLength}-digit code to ${email}. Enter it below.` : `Enter the ${codeLength}-digit code I sent you.`,
     phone: 'What’s your mobile number? Include the country code and I’ll text you a code.',
@@ -376,7 +440,11 @@ export function SignUpScreen() {
           <View style={styles.divider} />
           <SocialSignInButton provider="google" onPress={() => handleProvider('google')} />
           <SocialSignInButton provider="apple" onPress={() => handleProvider('apple')} />
-          <Button track="use_mobile_number" label="Use mobile number" variant="ghost" onPress={handleUsePhone} />
+          {phoneVerified ? (
+            <Button track="skip_email" label="Skip for now" variant="ghost" onPress={handleSkipEmail} />
+          ) : (
+            <Button track="use_mobile_number" label="Use mobile number" variant="ghost" onPress={handleUsePhone} />
+          )}
           {/* Accepted before any account exists, whichever way they sign in. */}
           <Text style={styles.legal}>
             By continuing, you agree to Ol-ga's{' '}
@@ -421,7 +489,12 @@ export function SignUpScreen() {
         />
       )}
       {step === 'name' && <ChatComposer placeholder="Your name" submitLabel="Continue" inputLabel="Full name" onSubmit={handleNameSubmit} />}
-      {step === 'mobile' && <ChatComposer placeholder="+60 12 345 6789" submitLabel="Send code" inputLabel="Mobile number" keyboardType="phone-pad" onSubmit={handlePhoneSubmit} />}
+      {step === 'mobile' && (
+        <>
+          <ChatComposer placeholder="+60 12 345 6789" submitLabel="Send code" inputLabel="Mobile number" keyboardType="phone-pad" onSubmit={handlePhoneSubmit} />
+          <Button track="skip_mobile" label="Skip for now" variant="ghost" onPress={handleSkipMobile} />
+        </>
+      )}
     </Screen>
   );
 }

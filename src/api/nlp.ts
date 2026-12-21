@@ -25,10 +25,10 @@ export type MatchCandidate = MatchResult;
 // Deterministic intent ID per member/event/type, so re-posting updates the
 // same intent instead of creating a new one. Hashed because olga-nlp-api
 // stores intent_id as varchar(64) and member + event IDs alone exceed that.
-export function intentIdFor(eventId: string, type: IntentType, memberId = getMemberId() ?? '') {
+export function intentIdFor(eventId: string, type: IntentType, memberId = getMemberId() ?? '', offeringId?: string) {
   return `int_${hash128(`${memberId}
 ${eventId}
-${type}`)}`; // 36 chars
+${type}${offeringId ? `\n${offeringId}` : ''}`)}`; // 36 chars
 }
 
 // cyrb128: fast non-cryptographic 128-bit string hash, as 32 hex chars.

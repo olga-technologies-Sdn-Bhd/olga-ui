@@ -37,11 +37,19 @@ type StoredSession = {
   scopes: string[];
 };
 
+let sessionWrite: Promise<unknown> = Promise.resolve();
+
+function writeSession(operation: () => Promise<unknown>) {
+  const write = sessionWrite.then(operation);
+  sessionWrite = write.catch(() => undefined);
+  return write;
+}
+
 async function saveSession(session: StoredSession) {
-  await Keychain.setGenericPassword(KEYCHAIN_SERVICE, JSON.stringify(session), {
+  await writeSession(() => Keychain.setGenericPassword(KEYCHAIN_SERVICE, JSON.stringify(session), {
     service: KEYCHAIN_SERVICE,
     accessible: Keychain.ACCESSIBLE.WHEN_UNLOCKED_THIS_DEVICE_ONLY,
-  });
+  }));
 }
 
 async function loadSession(): Promise<StoredSession | null> {
@@ -55,7 +63,7 @@ async function loadSession(): Promise<StoredSession | null> {
 }
 
 async function clearSession() {
-  await Keychain.resetGenericPassword({ service: KEYCHAIN_SERVICE });
+  await writeSession(() => Keychain.resetGenericPassword({ service: KEYCHAIN_SERVICE }));
 }
 
 // Heuristic only — AppAuth doesn't give a dedicated "user cancelled" error code
@@ -72,7 +80,7 @@ declare function atob(data: string): string;
 
 // Reads the email claim from the ID token payload. No signature check: the
 // token came straight from Microsoft over the PKCE flow and is only used to
-// label the local session, never sent to Olga APIs.
+// label the local session. Core separately validates the signed ID token when linking identities.
 // §10 check: the access token must come from this environment's External ID tenant and
 // target the OLGA API. Logs only issuer host and audience, never the token.
 function logTokenTarget(accessToken: string) {
@@ -90,7 +98,8 @@ function emailFromIdToken(idToken: string): string | null {
   try {
     const payload = idToken.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
     const claims = JSON.parse(atob(payload.padEnd(Math.ceil(payload.length / 4) * 4, '=')));
-    const email = claims.email ?? claims.emails?.[0] ?? claims.preferred_username;
+    if (claims.email_verified === false || claims.email_verified === 'false') return null;
+    const email = claims.email ?? claims.emails?.[0];
     return typeof email === 'string' && email.includes('@') ? email : null;
   } catch {
     return null;
@@ -101,7 +110,44 @@ export type EntraProvider = 'google' | 'apple';
 
 // In-app email OTP (Entra native auth). Kept in memory only, never persisted
 // or logged: the continuation token is as sensitive as a password reset link.
-type PendingEmail = { flow: 'signin' | 'signup'; email: string; continuationToken: string };
+export type PendingEmail = { flow: 'signin' | 'signup'; email: string; continuationToken: string };
+
+// Contact verification is separate from the signed-in Entra session. It never
+// changes the current user's tokens or member mapping before Core accepts the update.
+export async function startEmailProof(email: string): Promise<{ mode: 'browser' } | { mode: 'otp'; codeLength: number; pending: PendingEmail }> {
+  if (!inAppEmailOtp) return { mode: 'browser' };
+  let flow: PendingEmail['flow'] = 'signin';
+  let continuation: string;
+  try {
+    continuation = (await nativeAuthClient.signInInitiate(email)).continuation_token;
+  } catch (error) {
+    if (isNativeAuthUnavailable(error) || isRegistrationRequired(error)) return { mode: 'browser' };
+    if (!isUserNotFound(error)) throw error;
+    flow = 'signup';
+    continuation = (await nativeAuthClient.signUpStart(email)).continuation_token;
+  }
+  const challenge = flow === 'signin'
+    ? await nativeAuthClient.signInChallenge(continuation)
+    : await nativeAuthClient.signUpChallenge(continuation);
+  return { mode: 'otp', codeLength: challenge.code_length ?? 8, pending: { flow, email, continuationToken: challenge.continuation_token } };
+}
+
+export function completeEmailProof(pending: PendingEmail, code: string): Promise<NativeTokenResponse> {
+  if (pending.flow === 'signin') return nativeAuthClient.signInToken(pending.continuationToken, code);
+  return nativeAuthClient.signUpContinue(pending.continuationToken, code)
+    .then(result => nativeAuthClient.signInAfterSignUp(result.continuation_token, pending.email));
+}
+
+export function checkedContactEmailToken(email: string, idToken: string): string {
+  if (emailFromIdToken(idToken)?.trim().toLowerCase() !== email.trim().toLowerCase())
+    throw new NativeAuthError('contact_email_mismatch', 'The verified email does not match the email entered.');
+  return idToken;
+}
+
+export async function verifyContactEmailInBrowser(email: string): Promise<string> {
+  const result = await authorize({ ...authConfig, additionalParameters: { login_hint: email, prompt: 'login', max_age: '0' } });
+  return checkedContactEmailToken(email, result.idToken);
+}
 
 export type EmailStartResult =
   | { mode: 'otp'; codeLength: number } // code sent; show the in-app OTP screen
@@ -156,7 +202,6 @@ async function refreshStored(stored: StoredSession): Promise<StoredSession> {
   // §10: confirm a rotated refresh token replaces the stored one.
   console.info(`[auth] session refreshed, refresh token rotated=${Boolean(refreshed.refreshToken) && refreshed.refreshToken !== stored.refreshToken}`);
   logTokenTarget(next.accessToken);
-  await saveSession(next);
   return next;
 }
 
@@ -185,7 +230,9 @@ export function useEntraLogin() {
         return;
       }
       try {
-        setSession(await refreshStored(stored));
+        const next = await refreshStored(stored);
+        await saveSession(next);
+        setSession(next);
       } catch (error) {
         if (refusedByMicrosoft(error)) {
           // Revoked or expired: require an interactive login again.
@@ -213,11 +260,16 @@ export function useEntraLogin() {
       if (busy || !current?.refreshToken || new Date(current.accessTokenExpirationDate).getTime() > Date.now()) return;
       busy = true;
       try {
-        setSession(await refreshStored(current));
+        const next = await refreshStored(current);
+        if (sessionRef.current !== current) return;
+        sessionRef.current = next;
+        setSession(next);
+        await saveSession(next);
       } catch (error) {
-        if (refusedByMicrosoft(error)) {
-          await clearSession();
+        if (sessionRef.current === current && refusedByMicrosoft(error)) {
+          sessionRef.current = null;
           setSession(null);
+          await clearSession();
         }
       } finally {
         busy = false;
@@ -233,8 +285,7 @@ export function useEntraLogin() {
     };
   }, [expired]);
 
-  // Resolves with the email Microsoft verified (from the ID token), falling
-  // back to the hint the user typed if the token carries no email claim.
+  // Resolves with the email Microsoft verified in the ID token.
   //
   // Every sign-in goes through the same Microsoft-hosted user flow
   // (Docs/MOBILE_ENTRA_EXTERNAL_ID: "Mobile UI provider contract"):
@@ -259,9 +310,10 @@ export function useEntraLogin() {
       scopes: result.scopes,
     };
     logTokenTarget(next.accessToken);
-    await saveSession(next);
+    sessionRef.current = next;
     setSession(next);
-    return emailFromIdToken(result.idToken) ?? loginHint ?? null;
+    await saveSession(next);
+    return emailFromIdToken(result.idToken);
   }, []);
 
   const pendingEmail = useRef<PendingEmail | null>(null);
@@ -271,29 +323,12 @@ export function useEntraLogin() {
   // user is never asked whether they have an account, and both paths show
   // the same "enter the code sent to your email" screen.
   const startEmail = useCallback(async (email: string): Promise<EmailStartResult> => {
-    // Environments without in-app OTP (production) never call native auth.
-    if (!inAppEmailOtp) return { mode: 'browser' };
     const started = Date.now();
-    let flow: PendingEmail['flow'] = 'signin';
-    let continuation: string;
-    try {
-      continuation = (await nativeAuthClient.signInInitiate(email)).continuation_token;
-    } catch (error) {
-      if (isNativeAuthUnavailable(error) || isRegistrationRequired(error)) {
-        console.info('[auth] native auth unavailable on this tenant; using the hosted page');
-        return { mode: 'browser' };
-      }
-      if (!isUserNotFound(error)) throw error;
-      flow = 'signup';
-      continuation = (await nativeAuthClient.signUpStart(email)).continuation_token;
-    }
-    const challenge =
-      flow === 'signin'
-        ? await nativeAuthClient.signInChallenge(continuation)
-        : await nativeAuthClient.signUpChallenge(continuation);
-    pendingEmail.current = { flow, email, continuationToken: challenge.continuation_token };
+    const challenge = await startEmailProof(email);
+    if (challenge.mode === 'browser') return challenge;
+    pendingEmail.current = challenge.pending;
     console.info(`[auth] email code requested in ${Date.now() - started} ms`);
-    return { mode: 'otp', codeLength: challenge.code_length ?? 8 };
+    return { mode: 'otp', codeLength: challenge.codeLength };
   }, []);
 
   // Verifies the code. New customers are signed in with the sign-up
@@ -302,22 +337,17 @@ export function useEntraLogin() {
     const pending = pendingEmail.current;
     if (!pending) throw new NativeAuthError('no_pending_challenge', 'Start again');
     const started = Date.now();
-    const tokens =
-      pending.flow === 'signin'
-        ? await nativeAuthClient.signInToken(pending.continuationToken, code)
-        : await nativeAuthClient.signInAfterSignUp(
-            (await nativeAuthClient.signUpContinue(pending.continuationToken, code)).continuation_token,
-            pending.email
-          );
+    const tokens = await completeEmailProof(pending, code);
     console.info(`[auth] code verified and tokens issued in ${Date.now() - started} ms`);
     const next = sessionFromNative(tokens);
     logTokenTarget(next.accessToken);
     const stored = Date.now();
+    pendingEmail.current = null;
+    sessionRef.current = next;
+    setSession(next);
     await saveSession(next);
     console.info(`[auth] session saved in ${Date.now() - stored} ms`);
-    pendingEmail.current = null;
-    setSession(next);
-    return emailFromIdToken(tokens.id_token) ?? pending.email;
+    return emailFromIdToken(tokens.id_token);
   }, []);
 
   // A new challenge sends a fresh code; Entra invalidates the previous one.
@@ -340,12 +370,15 @@ export function useEntraLogin() {
   // Entra logout page, so the user never leaves the app.
   const logOut = useCallback(async () => {
     pendingEmail.current = null;
-    await clearSession();
+    sessionRef.current = null;
     setSession(null);
+    await clearSession();
   }, []);
 
+  const getEmailProof = useCallback(() => sessionRef.current?.idToken ?? null, []);
   return {
     accessToken: session?.accessToken ?? null,
+    getEmailProof,
     // Verified email of the current (possibly restored) session.
     email: session ? emailFromIdToken(session.idToken) : null,
     isRestoring: session === undefined,

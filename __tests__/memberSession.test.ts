@@ -47,7 +47,7 @@ type MockApi = MemberApi & {
   lookupMemberByPhone: jest.Mock;
 };
 
-// Lookup defaults to "not registered" so cached-member tests are unaffected.
+// Lookup defaults to "not registered".
 function api(overrides: Partial<MemberApi> = {}): MockApi {
   return {
     getMyProfile: jest.fn(async () => profile()),
@@ -85,40 +85,32 @@ describe('resolveLogin', () => {
     expect(result.store.current).toBe('asha@example.com');
   });
 
-  it('cached member -> no lookup', async () => {
-    const a = api();
-    await resolveLogin(storeWith(member), 'asha@example.com', a);
-    expect(a.lookupMember).not.toHaveBeenCalled();
-  });
-
-  it('existing member -> confirmed with the backend and refreshed', async () => {
-    const a = api();
+  it('cached email is checked against its current server binding', async () => {
+    const a = api({ lookupMember: jest.fn(async () => lookedUp({ member_id: 'mem_1', etag: '"2"', email_verified: true })) });
     const result = await resolveLogin(storeWith(member), ' Asha@Example.com ', a);
-    expect(a.getMyProfile).toHaveBeenCalledWith('mem_1');
-    expect(result.member).toMatchObject({ member_id: 'mem_1', etag: '"2"', display_name: 'Asha Rao', profile_status: 'ACTIVE' });
-    expect(result.store.members['asha@example.com'].etag).toBe('"2"');
-    expect(result.store.current).toBe('asha@example.com');
+    expect(a.lookupMember).toHaveBeenCalledWith('asha@example.com');
+    expect(a.getMyProfile).not.toHaveBeenCalled();
+    expect(result.member).toMatchObject({ member_id: 'mem_1', etag: '"2"', email_verified: true });
   });
 
-  it('stale member (404 MEMBER_NOT_REGISTERED) -> removed, sign-up needed', async () => {
-    const result = await resolveLogin(storeWith(member), 'asha@example.com', api({ getMyProfile: jest.fn(async () => { throw notRegistered; }) }));
+  it('retired email (404 MEMBER_NOT_REGISTERED) cannot restore a cached member', async () => {
+    const result = await resolveLogin(storeWith(member), 'asha@example.com', api());
     expect(result.member).toBeNull();
     expect(result.store.members['asha@example.com']).toBeUndefined();
   });
 
-  it('stale member (404 PROFILE_NOT_FOUND) -> removed', async () => {
-    const gone = new ApiError(404, 'PROFILE_NOT_FOUND', 'Profile not found');
-    const result = await resolveLogin(storeWith(member), 'asha@example.com', api({ getMyProfile: jest.fn(async () => { throw gone; }) }));
-    expect(result.member).toBeNull();
+  it('server binding changed -> uses the current member instead of the former cached member', async () => {
+    const a = api({ lookupMember: jest.fn(async () => lookedUp({ member_id: 'mem_9' })) });
+    const result = await resolveLogin(storeWith(member), 'asha@example.com', a);
+    expect(result.member?.member_id).toBe('mem_9');
+    expect(result.store.members['asha@example.com'].member_id).toBe('mem_9');
   });
 
-  it.each([
-    ['offline', offline],
-    ['5xx', serverError],
-  ])('%s -> keeps the cached member, never re-onboards', async (_label, error) => {
-    const result = await resolveLogin(storeWith(member), 'asha@example.com', api({ getMyProfile: jest.fn(async () => { throw error; }) }));
-    expect(result.member).toEqual(member);
-    expect(result.store.members['asha@example.com']).toEqual(member);
+  it.each([['offline', offline], ['5xx', serverError]])('%s -> cannot establish a new login from an old cached binding', async (_label, error) => {
+    const a = api({ lookupMember: jest.fn(async () => { throw error; }) });
+    const result = await resolveLogin(storeWith(member), 'asha@example.com', a);
+    expect(result.member).toBeNull();
+    expect(result.lookup?.status).toBe('unavailable');
   });
 
   it('keeps other stored members untouched', async () => {
@@ -358,17 +350,10 @@ describe('recoverExistingMember with a phone proof', () => {
   const conflict = new ApiError(409, 'MEMBER_IDENTITY_ALREADY_REGISTERED', 'Already registered', 'corr-9');
   const proof = { phone: '+60123456789', token: 'proof-1' };
 
-  it('email lookup finds nothing -> the verified phone finds the same person', async () => {
-    const a = api({ lookupMemberByPhone: jest.fn(async () => lookedUp()) });
-    const recovered = await recoverExistingMember('asha@example.com', conflict, a, proof);
-    expect(recovered.member_id).toBe('mem_9');
-    expect(a.lookupMember).toHaveBeenCalled();
-    expect(a.lookupMemberByPhone).toHaveBeenCalledWith('+60123456789', 'proof-1');
-  });
-
-  it('email lookup finds the member -> the phone is not asked', async () => {
-    const a = api({ lookupMember: jest.fn(async () => lookedUp()) });
-    await recoverExistingMember('asha@example.com', conflict, a, proof);
+  it('requires server pair validation when both email and phone are supplied', async () => {
+    const a = api({ lookupMember: jest.fn(async () => lookedUp()), lookupMemberByPhone: jest.fn(async () => lookedUp()) });
+    await expect(recoverExistingMember('asha@example.com', conflict, a, proof)).rejects.toBe(conflict);
+    expect(a.lookupMember).not.toHaveBeenCalled();
     expect(a.lookupMemberByPhone).not.toHaveBeenCalled();
   });
 
@@ -379,7 +364,7 @@ describe('recoverExistingMember with a phone proof', () => {
   });
 
   it('neither finds it -> MemberRecoveryUnavailableError with the conflict id', async () => {
-    await expect(recoverExistingMember('asha@example.com', conflict, api(), proof)).rejects.toMatchObject({
+    await expect(recoverExistingMember(null, conflict, api(), proof)).rejects.toMatchObject({
       name: 'MemberRecoveryUnavailableError',
       correlationId: 'corr-9',
     });

@@ -220,14 +220,38 @@ export function WorkSetupScreen() {
       .join(' ')
       .slice(0, 2000);
     try {
+      let business = businessesFrom(await coreApi.listVentures())[0];
+      if (!business) {
+        const industries = await coreApi.getProfileIndustries().catch(() => []);
+        const selectedIndustry = answers.industry?.trim().toLowerCase();
+        const industryCode = industries.find(item => item.name.toLowerCase() === selectedIndustry || item.code.toLowerCase() === selectedIndustry)?.code;
+        const venture = await coreApi.createVenture({
+          venture_id: ventureAttempt.current, name: (answers.company || name || 'My business').slice(0, 250),
+          industry_code: industryCode, stage_code: answers.stage?.slice(0, 32).toUpperCase(),
+          geography_codes: answers.marketList?.map(market => market.slice(0, 64)),
+        }, { idempotencyKey: ventureAttempt.current });
+        business = { venture_id: venture.venture_id, name: venture.name };
+      }
       const profile = await coreApi.getMyProfile();
       await coreApi.updateMyProfile(
         {
           display_name: profile.display_name ?? name ?? '',
           headline: headline || profile.headline,
           professional_summary: summary || profile.professional_summary,
-          role_category: profile.role_category,
+          role_category: profile.role_category ?? answers.role?.slice(0, 64),
           visibility: profile.visibility,
+          professional_details: {
+            role_title: answers.role?.slice(0, 250), organization: answers.company?.slice(0, 250), industry: answers.industry?.slice(0, 128),
+            city: answers.based?.slice(0, 250), stage: answers.stage?.slice(0, 250), customer_segments: answers.customers?.slice(0, 250),
+            member_type: answers.role === 'Investor' ? 'Investor' : undefined,
+            target_markets: answers.marketList?.map(market => market.slice(0, 120)).slice(0, 20) ?? [],
+          },
+          offerings: [{
+            offering_id: profile.offerings?.[0]?.offering_id ?? ventureAttempt.current,
+            venture_id: business.venture_id,
+            description: offerText, industry: answers.industry?.slice(0, 128), buyer_industries: answers.customers?.slice(0, 250),
+            target_markets: answers.marketList?.map(market => market.slice(0, 120)).slice(0, 20) ?? [],
+          }, ...(profile.offerings?.slice(1) ?? [])],
         },
         profile.etag
       );
@@ -255,11 +279,6 @@ export function WorkSetupScreen() {
         } else setContactsSkipped(true);
       }
 
-      let business = businessesFrom(await coreApi.listVentures())[0];
-      if (!business) {
-        const venture = await coreApi.createVenture({ venture_id: ventureAttempt.current, name: (answers.company || name || 'My business').slice(0, 250) }, { idempotencyKey: ventureAttempt.current });
-        business = { venture_id: venture.venture_id, name: venture.name };
-      }
       await saveBusiness(memberId, business);
       await saveIntentText(wantText);
       setIntentText(wantText);

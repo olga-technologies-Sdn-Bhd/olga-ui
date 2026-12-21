@@ -1,0 +1,193 @@
+import { useRef, useState } from 'react';
+import { Text, View } from 'react-native';
+import { ApiError, newIdempotencyKey } from '../../api/client';
+import { coreApi } from '../../api/core';
+import type { ContactProvider, MemberContactProof, Profile } from '../../api/types';
+import { PendingEmail, checkedContactEmailToken, completeEmailProof, startEmailProof, verifyContactEmailInBrowser } from '../../auth/useEntraLogin';
+import { isExpiredSession, isInvalidCode, isUserAlreadyExists, NativeAuthError } from '../../auth/nativeAuthClient';
+import { normalizeEmail } from '../../auth/memberSession';
+import { normalizePhone, PHONE_CODE_LENGTH, PHONE_RESEND_COOLDOWN_S, phoneProblem, withPhoneRetries } from '../../auth/phone';
+import { BottomSheet } from '../../components/BottomSheet';
+import { Button } from '../../components/Button';
+import { ChatComposer } from '../../components/ChatComposer';
+import { OtpEntry, OtpFeedback } from '../../components/OtpEntry';
+import { useTheme } from '../../theme/ThemeContext';
+
+type Props = {
+  provider: ContactProvider;
+  profile: Profile;
+  onClose: () => void;
+  onSaved: (profile: Profile, provider: ContactProvider, value: string) => Promise<void>;
+};
+type Challenge = { provider: ContactProvider; value: string; codeLength: number; email?: PendingEmail };
+type Step = 'current' | 'contact' | 'save';
+
+const contactName = (provider: ContactProvider) => provider === 'EMAIL' ? 'email address' : 'mobile number';
+
+function verificationMessage(error: unknown): string {
+  if (error instanceof ApiError) {
+    switch (error.code) {
+      case 'CONTACT_ACCOUNT_MISMATCH': return 'The registered contact you verified does not belong to this account. Please start over.';
+      case 'MEMBER_IDENTITY_ALREADY_REGISTERED':
+      case 'MEMBER_IDENTITY_ALREADY_LINKED':
+      case 'RESOURCE_CONFLICT': return 'This email or mobile number is already linked to another account. Use a different contact.';
+      case 'RESOURCE_VERSION_CONFLICT': return 'Your account details changed. Close this sheet and open it again to refresh your profile.';
+      case 'CONTACT_VERIFICATION_REQUIRED':
+      case 'EMAIL_VERIFICATION_REQUIRED': return 'Your email verification expired or could not be confirmed. Please start over.';
+      default: return phoneProblem(error).message;
+    }
+  }
+  if (isInvalidCode(error)) return 'That code did not work. Check it or request a new one.';
+  if (isExpiredSession(error)) return 'That code expired. Request a new one.';
+  if (error instanceof NativeAuthError && error.code === 'contact_email_mismatch') return 'The verified email address does not match the address you entered.';
+  return 'Verification could not be completed. Please try again.';
+}
+
+export function ContactVerificationSheet({ provider, profile, onClose, onSaved }: Props) {
+  const { colors } = useTheme();
+  const sources: ContactProvider[] = [];
+  if (profile.email_verified === true) sources.push('EMAIL');
+  if (profile.phone_verified === true) sources.push('PHONE');
+  const [source, setSource] = useState<ContactProvider>(sources.find(value => value !== provider) ?? sources[0] ?? provider);
+  const [step, setStep] = useState<Step>('current');
+  const [challenge, setChallenge] = useState<Challenge | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const busyRef = useRef(false);
+  const currentProof = useRef<MemberContactProof | null>(null);
+  const targetProof = useRef<MemberContactProof | null>(null);
+  const requestKey = useRef(newIdempotencyKey());
+  const target = step === 'current' ? source : provider;
+  const existingHint = provider === 'EMAIL' ? profile.email_hint : profile.phone_hint;
+  const verified = provider === 'EMAIL' ? profile.email_verified : profile.phone_verified;
+  const action = existingHint ? (verified ? 'Change' : 'Verify') : 'Add';
+
+  function reset() {
+    currentProof.current = null;
+    targetProof.current = null;
+    requestKey.current = newIdempotencyKey();
+    setChallenge(null);
+    setError(null);
+    setStep('current');
+  }
+
+  async function save() {
+    const current = currentProof.current;
+    const contact = targetProof.current;
+    if (!current || !contact) return;
+    const result = await withPhoneRetries(timeoutMs => coreApi.updateContactIdentity(
+      { current, contact }, profile.etag, { timeoutMs, idempotencyKey: requestKey.current }
+    ));
+    // There is no contact or token persistence in this sheet.
+    currentProof.current = null;
+    targetProof.current = null;
+    await onSaved(result, provider, contact.value);
+  }
+
+  async function acceptProof(proof: MemberContactProof) {
+    setChallenge(null);
+    if (step === 'current') {
+      currentProof.current = proof;
+      setStep('contact');
+      return;
+    }
+    targetProof.current = proof;
+    setStep('save');
+    await save();
+  }
+
+  async function start(value: string, kind: ContactProvider) {
+    if (kind === 'PHONE') {
+      const phone = normalizePhone(value);
+      if (!phone) throw new OtpFeedback('Enter a mobile number including its country code.');
+      const idempotencyKey = newIdempotencyKey();
+      await withPhoneRetries(timeoutMs => coreApi.sendPhoneCode(phone, { timeoutMs, idempotencyKey }));
+      setChallenge({ provider: kind, value: phone, codeLength: PHONE_CODE_LENGTH });
+      return;
+    }
+    const email = normalizeEmail(value);
+    if (!email.includes('@')) throw new OtpFeedback('Enter a valid email address.');
+    try {
+      const result = await startEmailProof(email);
+      if (result.mode === 'otp') {
+        setChallenge({ provider: kind, value: email, codeLength: result.codeLength, email: result.pending });
+        return;
+      }
+    } catch (err) {
+      // Existing social sign-in accounts may require the hosted Entra flow.
+      if (!isUserAlreadyExists(err)) throw err;
+    }
+    const token = await verifyContactEmailInBrowser(email);
+    await acceptProof({ provider: kind, value: email, verification_token: token });
+  }
+
+  async function run(action: () => Promise<void>, otpFeedback = false) {
+    if (busyRef.current) return;
+    busyRef.current = true;
+    setBusy(true);
+    setError(null);
+    try {
+      await action();
+    } catch (err) {
+      const message = err instanceof OtpFeedback ? err.message : verificationMessage(err);
+      setError(message);
+      if (otpFeedback) throw new OtpFeedback(message);
+    } finally {
+      busyRef.current = false;
+      setBusy(false);
+    }
+  }
+
+  async function submitCode(code: string) {
+    if (!challenge) return;
+    const { provider: kind, value, email } = challenge;
+    await run(async () => {
+      let token: string;
+      if (email) {
+        token = checkedContactEmailToken(value, (await completeEmailProof(email, code)).id_token);
+      } else {
+        const idempotencyKey = newIdempotencyKey();
+        const response = await withPhoneRetries(timeoutMs => coreApi.checkPhoneCode(value, code, { timeoutMs, idempotencyKey }));
+        token = response.verification_token;
+      }
+      await acceptProof({ provider: kind, value, verification_token: token });
+    }, true);
+  }
+
+  const subtitle = step === 'current'
+    ? 'First, verify a contact already registered to your account.'
+    : step === 'contact'
+      ? `Now verify the ${contactName(provider)} you want to save.`
+      : 'Both contacts have been verified. Save your account details.';
+
+  return (
+    <BottomSheet visible onClose={() => { if (!busyRef.current) onClose(); }} title={`${action} ${contactName(provider)}`} subtitle={subtitle}>
+      {sources.length === 0 ? (
+        <Text style={{ color: colors.text }}>Sign in again using your registered contact before updating your details.</Text>
+      ) : step === 'save' ? (
+        <Button track="save_verified_contact" label="Save contact" loading={busy} disabled={busy} onPress={() => run(save)} />
+      ) : challenge ? (
+        <OtpEntry
+          key={`${step}-${challenge.provider}`}
+          codeLength={challenge.codeLength}
+          onSubmit={submitCode}
+          onResend={() => run(() => start(challenge.value, challenge.provider), true)}
+          onChangeEmail={() => { if (!busyRef.current) { setChallenge(null); setError(null); } }}
+          resendCooldownS={challenge.provider === 'PHONE' ? PHONE_RESEND_COOLDOWN_S : undefined}
+          changeLabel="Use a different contact"
+          busyLabel="Checking your code…"
+        />
+      ) : (
+        <View style={{ gap: 10 }}>
+          {step === 'current' && sources.length > 1 && sources.map(kind => (
+            <Button key={kind} track={`verify_existing_${kind.toLowerCase()}`} small label={`Verify registered ${contactName(kind)}`} variant={source === kind ? 'primary' : 'secondary'} disabled={busy} onPress={() => setSource(kind)} />
+          ))}
+          <ChatComposer key={`${step}-${target}`} placeholder={target === 'EMAIL' ? 'you@example.com' : '+60 12 345 6789'} inputLabel={contactName(target)} keyboardType={target === 'EMAIL' ? 'email-address' : 'phone-pad'} submitLabel="Verify" onSubmit={value => run(() => start(value, target))} />
+        </View>
+      )}
+      {error && <Text style={{ color: colors.danger }} accessibilityLiveRegion="polite">{error}</Text>}
+      {step !== 'current' && <Button track="restart_contact_verification" label="Start over" variant="ghost" disabled={busy} onPress={reset} />}
+      <Button track="cancel_contact_verification" label="Cancel" variant="ghost" disabled={busy} onPress={onClose} />
+    </BottomSheet>
+  );
+}

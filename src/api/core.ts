@@ -72,6 +72,7 @@ import type {
   EventSummary,
   LiveModeRequest,
   LiveModeSession,
+  MemberContactUpdateRequest,
   MemberLookupBody,
   MemberLookupRequest,
   MemberPhoneLookupRequest,
@@ -126,17 +127,26 @@ export function pagedPath(base: string, params: { limit?: number; cursor?: strin
   return `${base}?limit=${limit}${cursor}`;
 }
 
+let emailProofProvider: () => string | null = () => null;
+export function setEmailProofProvider(provider: () => string | null) { emailProofProvider = provider; }
+
 export const coreApi = {
   // Once, right after Entra OTP succeeds. X-Member-Id isn't set yet.
   registerMember: async (body: RegisterMemberRequest, options?: RequestOptions) =>
     withEtag(await client.send<RegisterMemberBody>('POST', '/v1/members', body, options)),
 
+  linkVerifiedEmail: async (email: string, phone: string, proof: string, emailToken: string, options?: RequestOptions) =>
+    withEtag(await client.send<MemberLookupBody>('POST', '/v1/members/link-email', {
+      email, phone, phone_verification_token: proof,
+    }, { ...options, headers: { ...options?.headers, Authorization: `Bearer ${emailToken}` } })),
+
   // Existing member for a verified email (reinstall / new device / 409
   // recovery). No X-Member-Id. 404 MEMBER_NOT_REGISTERED = new user.
-  lookupMember: async (email: string, options?: RequestOptions) =>
-    withEtag(
-      await client.send<MemberLookupBody>('POST', '/v1/members/lookup', { email } satisfies MemberLookupRequest, options)
-    ),
+  lookupMember: async (email: string, options?: RequestOptions) => {
+    const proof = emailProofProvider();
+    return withEtag(await client.send<MemberLookupBody>('POST', '/v1/members/lookup', { email } satisfies MemberLookupRequest,
+      { ...options, headers: { ...options?.headers, ...(proof ? { Authorization: `Bearer ${proof}` } : {}) } }));
+  },
 
   // Phone OTP. Core talks to Twilio; the app never does. Each distinct send or
   // check is its own logical action (new Idempotency-Key); reuse the key only
@@ -300,11 +310,19 @@ export const coreApi = {
 
   // Reads marked cached() are kept on the phone (encrypted) and answered from
   // there when there's no network: see offlineCache.ts.
+  getProfileIndustries: () => client.get<{ code: string; name: string; sort_order: number }[]>('/v1/profile-industries'),
+
   getMyProfile: (options?: RequestOptions) =>
     cached('profile', async () => withEtag(await client.send<ProfileBody>('GET', '/v1/me/profile', undefined, options))),
 
   // Full replace: send every field. ifMatch is the etag from the last
   // register/read/update, quotes included (e.g. "\"1\"").
+  updateContactIdentity: async (body: MemberContactUpdateRequest, ifMatch: string, options?: RequestOptions) => {
+    const profile = withEtag(await client.send<ProfileBody>('PUT', '/v1/me/contact-identity', body, {
+      ...options, headers: { ...options?.headers, 'If-Match': ifMatch },
+    }));
+    return cached('profile', async () => profile);
+  },
   updateMyProfile: async (body: UpdateProfileRequest, ifMatch: string, options?: RequestOptions) =>
     withEtag(
       await client.send<ProfileBody>('PATCH', '/v1/me/profile', body, {

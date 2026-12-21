@@ -8,6 +8,8 @@ export type StoredMember = {
   etag: string;
   display_name: string;
   phone?: string;
+  email_verified?: boolean;
+  phone_verified?: boolean;
   profile_status?: ProfileStatus;
   // Registered but the activating PATCH /v1/me/profile hasn't succeeded yet;
   // retried silently on the next app start or login.
@@ -106,6 +108,8 @@ export async function refreshMember(member: StoredMember, api: MemberApi): Promi
     // Keep the cached name if the server has none (never blank it out).
     display_name: profile.display_name || member.display_name,
     profile_status: profile.profile_status,
+    email_verified: profile.email_verified ?? member.email_verified,
+    phone_verified: profile.phone_verified ?? member.phone_verified,
   };
   if (next.needs_activation || profile.profile_status === 'DRAFT') {
     next = await activateMember(next, api);
@@ -115,6 +119,7 @@ export async function refreshMember(member: StoredMember, api: MemberApi): Promi
 
 export type LookupResult =
   | { status: 'found'; member: StoredMember }
+  | { status: 'email_required' }
   | { status: 'not_registered' } // 404 MEMBER_NOT_REGISTERED: a new user
   | { status: 'unavailable'; correlationId?: string } // offline, 5xx, or a server without the route
   | { status: 'deletion_pending'; dueAt?: string }; // 409 MEMBER_DELETION_PENDING: the member asked to be deleted
@@ -153,6 +158,9 @@ async function lookupVia(call: () => Promise<MemberLookupResponse>, api: MemberA
   try {
     found = await call();
   } catch (error) {
+    if (error instanceof ApiError && error.status === 403 && error.code === 'EMAIL_VERIFICATION_REQUIRED') {
+      return { status: 'email_required' };
+    }
     if (error instanceof ApiError && error.status === 404 && error.code === 'MEMBER_NOT_REGISTERED') {
       return { status: 'not_registered' };
     }
@@ -166,6 +174,8 @@ async function lookupVia(call: () => Promise<MemberLookupResponse>, api: MemberA
     etag: found.etag,
     display_name: found.display_name,
     profile_status: found.profile_status,
+    email_verified: found.email_verified,
+    phone_verified: found.phone_verified,
   };
   if (found.profile_status === 'DRAFT') member = await activateMember(member, api);
   return { status: 'found', member };
@@ -191,24 +201,12 @@ export async function resolveLogin(
 ): Promise<{ store: MemberStore; member: StoredMember | null; lookup?: LookupResult }> {
   const key = normalizeEmail(email);
   const base = { ...store, current: key };
-  const cached = store.members[key];
-  if (!cached) {
-    // Nothing on this device (reinstall, cleared data, new phone): ask Core.
-    const lookup = await lookupExistingMember(key, api);
-    if (lookup.status === 'deletion_pending') throw new AccountDeletionPendingError(lookup.dueAt);
-    if (lookup.status !== 'found') return { store: base, member: null, lookup };
-    return { store: withMember(base, key, lookup.member), member: lookup.member, lookup };
-  }
-
-  const result = await refreshMember(cached, api);
-  if (result.status === 'stale') return { store: withoutMember(base, key), member: null };
-  if (result.status === 'not_active') {
-    // Ask the lookup why: a pending deletion carries its date.
-    const lookup = await lookupExistingMember(key, api);
-    if (lookup.status === 'deletion_pending') throw new AccountDeletionPendingError(lookup.dueAt);
-    return { store: base, member: cached };
-  }
-  return { store: withMember(base, key, result.member), member: result.member };
+  // A contact may have been changed on another device. Resolve the freshly
+  // verified email against Core before trusting any former member mapping.
+  const lookup = await lookupExistingMember(key, api);
+  if (lookup.status === 'deletion_pending') throw new AccountDeletionPendingError(lookup.dueAt);
+  if (lookup.status !== 'found') return { store: withoutMember(base, key), member: null, lookup };
+  return { store: withMember(base, key, lookup.member), member: lookup.member, lookup };
 }
 
 // After the phone code was checked: the member for this number, or null when
@@ -237,21 +235,19 @@ export class MemberRecoveryUnavailableError extends Error {
 }
 
 // Called when POST /v1/members returns 409 MEMBER_IDENTITY_ALREADY_REGISTERED
-// (registered, but not on this device). Recovers the member via the email
-// lookup, then (when a phone proof is in hand) the phone lookup, e.g. the
-// number was already verified for the same person; the name/mobile just typed
-// are deliberately not applied to it. Throws MemberRecoveryUnavailableError
-// when neither finds it or the lookup is unavailable.
+// (registered, but not on this device). Recover using the single verified
+// identity supplied. When both are supplied, the server must match the pair.
 export async function recoverExistingMember(
   email: string | null,
   conflict: ApiError,
   api: MemberApi,
   phone?: { phone: string; token: string }
 ): Promise<StoredMember> {
+  if (email && phone) throw conflict;
   let correlationId = conflict.correlationId;
   const attempts: LookupResult[] = [];
   if (email) attempts.push(await lookupExistingMember(email, api));
-  if (phone && attempts[0]?.status !== 'found') attempts.push(await lookupMemberByPhone(phone.phone, phone.token, api));
+  if (phone) attempts.push(await lookupMemberByPhone(phone.phone, phone.token, api));
   for (const lookup of attempts) {
     if (lookup.status === 'found') return lookup.member;
     if (lookup.status === 'deletion_pending') throw new AccountDeletionPendingError(lookup.dueAt);

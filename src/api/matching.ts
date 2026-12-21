@@ -97,7 +97,10 @@ async function unchangedIntent(body: UpsertIntentRequest) {
     const saved = new Date(current.expires_at).getTime();
     const wanted = new Date(body.expires_at).getTime();
     const fits = saved <= wanted + STOP_AFTER_MS && saved - now > (wanted - now) / 2;
-    return current.original_text === body.text && current.status === 'MATCH_READY' && fits ? current : null;
+    return current.original_text === body.text && (current.offering_id ?? undefined) === body.offering_id &&
+      (current.industry ?? undefined) === body.industry && (current.geography ?? undefined) === body.geography &&
+      (current.buyer_industries ?? undefined) === body.buyer_industries &&
+      current.status === 'MATCH_READY' && fits ? current : null;
   } catch (e) {
     if (e instanceof ApiError && e.code === 'INTENT_NOT_FOUND') return null;
     throw e;
@@ -168,7 +171,6 @@ export async function findMatches({ contextId, expiresAt, wantText, offerText, m
   const cleanWant = cleanIntentText(wantText);
   if (!cleanWant) throw new MatchingError('WANT_TEXT_LENGTH_INVALID');
   const cleanOffer = offerText ? cleanIntentText(offerText) : null;
-  const deadline = Date.now() + MATCH_POLL_TIMEOUT_MS;
   const intentId = intentIdFor(contextId, 'WANT');
   const save = async (body: UpsertIntentRequest) => (keepUnchanged && (await unchangedIntent(body))) || saveIntent(body);
 
@@ -188,6 +190,22 @@ export async function findMatches({ contextId, expiresAt, wantText, offerText, m
     }
   }
 
+  // Publish confirmed offerings independently. The server validates each against the current profile
+  // and collapses multiple offering hits to one member.
+  const profile = await coreApi.getMyProfile().catch(() => null);
+  const sharingOfferings = Promise.allSettled((profile?.offerings ?? []).map(async offering => {
+    const description = cleanIntentText(offering.description);
+    if (!description) return;
+    await save({
+      intent_id: intentIdFor(contextId, 'OFFER', undefined, offering.offering_id),
+      context_id: contextId, intent_type: 'OFFER', offering_id: offering.offering_id,
+      text: description, expires_at: expiresAt,
+      industry: offering.industry,
+      buyer_industries: offering.buyer_industries,
+      geography: offering.markets?.[0] ?? offering.target_markets?.[0],
+    });
+  }));
+
   // 1. Intent
   const saved = await save({
     intent_id: intentId,
@@ -195,8 +213,12 @@ export async function findMatches({ contextId, expiresAt, wantText, offerText, m
     intent_type: 'WANT',
     text: cleanWant,
     expires_at: expiresAt,
+    geography: contextId === GENERAL_CONTEXT ? profile?.professional_details?.target_markets?.[0] : undefined,
   });
+  const shared = await sharingOfferings;
+  if (shared.some(result => result.status === 'rejected')) console.warn('Some offering intents could not be shared');
   if (saved.contains_pii) throw new MatchingError('INTENT_HAS_PII');
+  const deadline = Date.now() + MATCH_POLL_TIMEOUT_MS;
   let status = saved.status;
   if (status !== 'MATCH_READY' && status !== 'FAILED') {
     const intent = await pollUntil(

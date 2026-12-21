@@ -3,7 +3,8 @@ import { ApiError, newIdempotencyKey, setAccessTokenProvider, setMemberIdProvide
 import { clearCache } from '../api/offlineCache';
 import { clearConnectedContacts } from '../sci/connectedContacts';
 import { forgetAllSources } from '../sci/contactSources';
-import { coreApi } from '../api/core';
+import { coreApi, setEmailProofProvider } from '../api/core';
+import type { ContactProvider, Profile } from '../api/types';
 import { clearNearby } from '../nearby/store';
 import { registerDevice, removeDevice } from '../chat/device';
 import { pushOnSignIn } from '../push/askPush';
@@ -50,6 +51,7 @@ type AuthState = {
   submitEmailCode: (code: string) => Promise<boolean>;
   resendEmailCode: () => Promise<number>;
   cancelEmail: () => void;
+  skipEmail: () => Promise<void>;
   // Continue with Phone: a code by text message, checked by Olga.Core
   // (Twilio Verify). The phone, code and proof live in memory only.
   // startPhone throws an ApiError (use phoneProblem for the message).
@@ -72,6 +74,7 @@ type AuthState = {
   needsWorkSetup: boolean;
   finishWorkSetup: () => void;
   logOut: () => Promise<void>;
+  contactUpdated: (profile: Profile, provider: ContactProvider, value: string) => Promise<boolean>;
   // Files the deletion request with Core, then signs out and forgets this
   // member on the phone. Throws ApiError on failure (still signed in). Pass
   // the same idempotencyKey when retrying.
@@ -106,6 +109,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const entra = useEntraLogin();
   const { accessToken, login: entraLogin, logOut: entraLogOut, startEmail, resendEmailCode, cancelEmail } = entra;
   const entraSubmitEmailCode = entra.submitEmailCode;
+  const getEmailProof = entra.getEmailProof;
   const [store, setStore] = useState<MemberStore | null>(null);
   const [member, setMember] = useState<StoredMember | null>(null);
   const memberRef = useRef<StoredMember | null>(null);
@@ -117,7 +121,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   // Memory only: never stored or logged.
   const phoneRef = useRef<{ phone: string; proof?: PhoneProof } | null>(null);
   const restoreChecked = useRef(false);
-  const [restoreLookup, setRestoreLookup] = useState(false);
+  const [restoreLookup, setRestoreLookup] = useState(true);
   const [notice, setNotice] = useState<string | null>(null);
   const clearNotice = useCallback(() => setNotice(null), []);
 
@@ -159,7 +163,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     setMemberIdProvider(() => memberRef.current?.member_id ?? null);
     setAccessTokenProvider(() => accessTokenRef.current);
-  }, []);
+    setEmailProofProvider(getEmailProof);
+  }, [getEmailProof]);
 
   // This phone, for Ol-ga's device list and push notifications. Asks for
   // notification permission once; registers the phone either way. Best effort.
@@ -181,17 +186,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     loadMemberStore().then((loaded) => {
       setStore(loaded);
-      applyMember(loaded.current ? loaded.members[loaded.current] ?? null : null);
+
     });
-  }, [applyMember]);
+  }, []);
 
   const currentKey = store?.current;
   const storesLoaded = !entra.isRestoring && store !== null;
   // Also covers the member lookup below, so the name question never flashes.
   const isRestoring = !storesLoaded || restoreLookup;
-  // The verified email of this session: from the Entra ID token, else the
-  // store's current pointer (set at the last login).
-  const email = accessToken ? (entra.email ? normalizeEmail(entra.email) : store?.current ?? null) : null;
+  // The verified email of this session comes from the Entra ID token.
+  const email = accessToken && entra.email ? normalizeEmail(entra.email) : null;
 
   // App start with a restored session + cached member: go in immediately,
   // then confirm the member with the backend in the background. The session is
@@ -200,23 +204,33 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (!storesLoaded || restoreChecked.current || !store) return;
     restoreChecked.current = true;
     const sessionKey = accessToken && email ? email : !accessToken && isPhoneKey(store.current) ? store.current : null;
-    const cached = sessionKey ? store.members[sessionKey] : undefined;
-    applyMember(cached ?? null);
-    if (accessToken && email && !cached) {
-      // Session but no member on device (e.g. sign-up interrupted): ask Core
-      // before falling back to onboarding (name + mobile, no new OTP).
-      setRestoreLookup(true);
+    const storedMember = sessionKey ? store.members[sessionKey] : undefined;
+    const cached = storedMember;
+    if (accessToken && email) {
+      // Recheck the identity-to-member binding, since an email may have been
+      // changed while this device was signed in. A saved session can still be
+      // used offline when the server cannot be reached.
       lookupExistingMember(email, memberApi)
         .then(async (lookup) => {
           if (lookup.status === 'deletion_pending') return signOutPendingDeletion(email, lookup.dueAt);
-          if (lookup.status !== 'found') return;
-          const latest = await loadMemberStore();
-          await persist(withMember({ ...latest, current: email }, email, lookup.member));
-          applyMember(lookup.member);
+          if (lookup.status === 'found' && lookup.member.email_verified === true) {
+            const latest = await loadMemberStore();
+            await persist(withMember({ ...latest, current: email }, email, lookup.member));
+            applyMember(lookup.member);
+          } else if (lookup.status === 'unavailable' && cached) {
+            applyMember(cached);
+          } else if (cached || lookup.status !== 'not_registered') {
+            await persist({ ...withoutMember(await loadMemberStore(), email), current: null });
+            await entraLogOut();
+            applyMember(null);
+            if (lookup.status === 'unavailable') setNotice('Could not check your registered account. Please sign in again when connected.');
+          }
         })
         .finally(() => setRestoreLookup(false));
       return;
     }
+    applyMember(cached ?? null);
+    setRestoreLookup(false);
     if (!cached || !sessionKey) return;
     refreshMember(cached, memberApi).then(async (result) => {
       if (memberRef.current?.member_id !== cached.member_id) return; // logged out meanwhile
@@ -231,10 +245,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         if (lookup.status === 'deletion_pending') await signOutPendingDeletion(email, lookup.dueAt);
       } else {
         await persist(withMember({ ...latest, current: sessionKey }, sessionKey, result.member));
-        applyMember(result.member);
+        applyMember((isPhoneKey(sessionKey) ? result.member.phone_verified : result.member.email_verified) === true ? result.member : null);
       }
     });
-  }, [storesLoaded, store, accessToken, email, applyMember, persist, signOutPendingDeletion]);
+  }, [storesLoaded, store, accessToken, email, applyMember, persist, signOutPendingDeletion, entraLogOut]);
 
   // After Entra (any method) verified the user: find or create their member.
   const finishSignIn = useCallback(
@@ -243,8 +257,36 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       registrationKey.current = null;
       restoreChecked.current = true;
       if (!verified) {
+        await entraLogOut();
         applyMember(null);
-        return false;
+        throw new ApiError(403, 'EMAIL_VERIFICATION_REQUIRED', 'Verify your email to continue');
+      }
+      const phoneProof = phoneRef.current?.proof;
+      if (phoneProof) {
+        if (!proofIsFresh(phoneProof)) throw new PhoneProofExpiredError();
+        const emailProof = getEmailProof();
+        if (!emailProof) throw new Error('Email verification is required');
+        try {
+          const key = newIdempotencyKey();
+          const linked = await withPhoneRetries(timeoutMs => coreApi.linkVerifiedEmail(verified, phoneProof.phone, phoneProof.token, emailProof, { idempotencyKey: key, timeoutMs }));
+          let next: StoredMember = {
+            member_id: linked.member_id, etag: linked.etag, display_name: linked.display_name,
+            profile_status: linked.profile_status, phone: phoneProof.phone, email_verified: true, phone_verified: true,
+          };
+          if (next.profile_status === 'DRAFT') next = await activateMember(next, memberApi);
+          const memberKey = normalizeEmail(verified);
+          const latest = await loadMemberStore();
+          await persist(withMember({ ...latest, current: memberKey }, memberKey, next));
+          phoneRef.current = null;
+          applyMember(next);
+          trackEvent('login');
+          return true;
+        } catch (error) {
+          if (!(error instanceof ApiError && error.status === 404 && error.code === 'MEMBER_NOT_REGISTERED')) throw error;
+          // A new phone-first member now has both proofs; the name step completes registration.
+          applyMember(null);
+          return false;
+        }
       }
       let resolved;
       try {
@@ -254,8 +296,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         throw error;
       }
       if (resolved.lookup?.status === 'unavailable') {
-        // Falls back to sign-up; a 409 there retries the lookup. Never log the email.
-        console.warn(`Member lookup unavailable, correlation_id=${resolved.lookup.correlationId ?? 'none'}`);
+        await entraLogOut();
+        throw new ApiError(503, 'MEMBER_LOOKUP_UNAVAILABLE', 'Could not check the registered account', resolved.lookup.correlationId);
+      }
+      if (resolved.lookup?.status === 'email_required') {
+        await entraLogOut();
+        throw new ApiError(403, 'EMAIL_VERIFICATION_REQUIRED', 'Verify your email to continue');
+      }
+      if (resolved.member && resolved.member.email_verified !== true) {
+        applyMember(null);
+        return false;
       }
       await persist(resolved.store);
       applyMember(resolved.member);
@@ -263,7 +313,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       console.info(`[auth] member resolved in ${Date.now() - started} ms (existing=${resolved.member !== null})`);
       return resolved.member !== null;
     },
-    [applyMember, persist, signOutPendingDeletion]
+    [applyMember, persist, signOutPendingDeletion, getEmailProof, entraLogOut]
   );
 
   const login = useCallback(
@@ -289,10 +339,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         throw error;
       }
       if (resolved.lookup.status === 'unavailable') {
-        // Falls back to sign-up; a 409 there retries the lookup. Never log the phone.
-        console.warn(`Member lookup unavailable, correlation_id=${resolved.lookup.correlationId ?? 'none'}`);
+        throw new ApiError(503, 'MEMBER_LOOKUP_UNAVAILABLE', 'Could not check the registered account', resolved.lookup.correlationId);
       }
-      if (!resolved.member) return false;
+      if (!resolved.member || resolved.member.phone_verified !== true) return false;
       await persist(resolved.store);
       phoneRef.current = null; // the proof did its job
       applyMember(resolved.member);
@@ -348,17 +397,25 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [needsWorkSetup, setNeedsWorkSetup] = useState(false);
   const finishWorkSetup = useCallback(() => setNeedsWorkSetup(false), []);
 
+  const skipEmail = useCallback(async () => {
+    cancelEmail();
+    await entraLogOut();
+    registrationKey.current = null;
+  }, [cancelEmail, entraLogOut]);
+
   const completeOnboarding = useCallback(
     async (enteredName: string) => {
-      const proof = phoneRef.current?.proof;
-      if (!proofIsFresh(proof)) {
+      const pendingPhone = phoneRef.current;
+      const proof = pendingPhone?.proof;
+      if (pendingPhone && !proofIsFresh(proof)) {
         phoneRef.current = null;
         registrationKey.current = null;
         throw new PhoneProofExpiredError();
       }
-      if (accessToken && !email) throw new Error('No verified email for this session');
-      // Signed in by email: the email key. By phone: the number's key.
-      const memberKey = email ?? phoneKey(proof.phone);
+      const emailProof = email ? getEmailProof() : null;
+      if (email && !emailProof) throw new Error('Verify your email before completing registration');
+      if (!email && !proof) throw new PhoneProofExpiredError();
+      const memberKey = email ?? phoneKey(proof!.phone);
       registrationKey.current ??= newIdempotencyKey();
 
       let next: StoredMember;
@@ -371,11 +428,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             {
               display_name: enteredName,
               ...(email ? { email } : {}),
-              phone: proof.phone,
-              phone_verification_token: proof.token,
+              ...(proof ? { phone: proof.phone, phone_verification_token: proof.token } : {}),
               visibility: 'MEMBERS',
             },
-            { idempotencyKey: key, timeoutMs }
+            { idempotencyKey: key, timeoutMs, ...(emailProof ? { headers: { Authorization: `Bearer ${emailProof}` } } : {}) }
           )
         );
         next = await activateMember(
@@ -383,7 +439,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             member_id: registered.member_id,
             etag: registered.etag,
             display_name: enteredName,
-            phone: proof.phone,
+            phone: proof?.phone,
+            email_verified: Boolean(emailProof),
+            phone_verified: Boolean(proof),
             profile_status: registered.profile_status,
           },
           memberApi
@@ -401,7 +459,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           // Existing member as the server has it (lookup already activated a
           // DRAFT); the name/mobile just typed are not applied.
           try {
-            next = await recoverExistingMember(email, error, memberApi, { phone: proof.phone, token: proof.token });
+            if (email && emailProof && proof) {
+              const linked = await coreApi.linkVerifiedEmail(email, proof.phone, proof.token, emailProof);
+              next = {
+                member_id: linked.member_id, etag: linked.etag, display_name: linked.display_name,
+                profile_status: linked.profile_status, phone: proof.phone, email_verified: true, phone_verified: true,
+              };
+              if (next.profile_status === 'DRAFT') next = await activateMember(next, memberApi);
+            } else {
+              next = await recoverExistingMember(email, error, memberApi, proof);
+            }
             recovered = true;
           } catch (recoverError) {
             if (recoverError instanceof AccountDeletionPendingError) await signOutPendingDeletion(memberKey, recoverError.dueAt);
@@ -419,7 +486,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       applyMember(next);
       if (!recovered) setNeedsWorkSetup(true);
     },
-    [accessToken, email, applyMember, persist, signOutPendingDeletion]
+    [email, getEmailProof, applyMember, persist, signOutPendingDeletion]
   );
 
   const logOut = useCallback(async () => {
@@ -439,6 +506,28 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     phoneRef.current = null;
     applyMember(null);
   }, [entraLogOut, applyMember, persist, member?.member_id]);
+
+  const contactUpdated = useCallback(async (profile: Profile, provider: ContactProvider, value: string) => {
+    const current = memberRef.current;
+    if (!current || current.member_id !== profile.member_id) return false;
+    const latest = await loadMemberStore();
+    const key = email ?? latest.current;
+    const members = Object.fromEntries(Object.entries(latest.members).filter(([, cached]) => cached.member_id !== current.member_id));
+    const changedLogin = key && (isPhoneKey(key)
+      ? provider === 'PHONE' && key !== phoneKey(value)
+      : provider === 'EMAIL' && key !== normalizeEmail(value));
+    if (changedLogin || !key) {
+      await persist({ current: null, members });
+      await logOut();
+      return true;
+    }
+    const next: StoredMember = { ...current, etag: profile.etag,
+      email_verified: profile.email_verified, phone_verified: profile.phone_verified,
+      phone: provider === 'PHONE' ? value : current.phone };
+    await persist(withMember({ current: key, members }, key, next));
+    applyMember(next);
+    return false;
+  }, [email, persist, logOut, applyMember]);
 
   const deleteAccount = useCallback(
     async (idempotencyKey: string) => {
@@ -481,9 +570,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const value = useMemo<AuthState>(
     () => ({
       // An Entra session, or a member who signed in with a phone code.
-      isAuthenticated: Boolean(accessToken) || member !== null,
+      isAuthenticated: Boolean(email) || member !== null,
       isRestoring,
-      needsOnboarding: Boolean(accessToken) && !member,
+      needsOnboarding: Boolean(email) && !member,
       email,
       memberId: member?.member_id ?? null,
       name: member?.display_name ?? null,
@@ -493,6 +582,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       submitEmailCode,
       resendEmailCode,
       cancelEmail,
+      skipEmail,
       startPhone,
       resendPhoneCode,
       submitPhoneCode,
@@ -501,6 +591,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       needsWorkSetup,
       finishWorkSetup,
       logOut,
+      contactUpdated,
       deleteAccount,
       notice,
       clearNotice,
@@ -515,6 +606,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       submitEmailCode,
       resendEmailCode,
       cancelEmail,
+      skipEmail,
       startPhone,
       resendPhoneCode,
       submitPhoneCode,
@@ -523,6 +615,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       needsWorkSetup,
       finishWorkSetup,
       logOut,
+      contactUpdated,
       deleteAccount,
       notice,
       clearNotice,

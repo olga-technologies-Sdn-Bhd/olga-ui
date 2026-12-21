@@ -55,11 +55,17 @@ export type MemberLookupRequest = {
 
 export type MemberLookupBody = {
   member_id: string;
+  email_verified?: boolean;
+  phone_verified?: boolean;
   display_name: string;
   profile_status: ProfileStatus;
   e_tag?: string;
 };
 export type MemberLookupResponse = WithEtag<MemberLookupBody>;
+
+export type ContactProvider = 'EMAIL' | 'PHONE';
+export type MemberContactProof = { provider: ContactProvider; value: string; verification_token: string };
+export type MemberContactUpdateRequest = { current: MemberContactProof; contact: MemberContactProof };
 
 // Phone OTP (Twilio Verify behind Core). Phones are E.164, e.g. +60123456789.
 // POST /v1/auth/phone/verifications -> 202 { status: 'PENDING' }.
@@ -90,7 +96,42 @@ export type MemberPhoneLookupRequest = {
 
 // GET /v1/me/profile, PATCH /v1/me/profile, GET /v1/members/{memberId}.
 // Email and phone are never returned.
+export type ProfessionalDetails = {
+  role_title?: string;
+  organization?: string;
+  industry?: string;
+  city?: string;
+  stage?: string;
+  customer_segments?: string;
+  target_markets?: string[];
+  country?: string;
+  member_type?: string;
+  function?: string;
+  seniority?: string;
+  current_markets?: string[];
+  expertise?: string;
+  buying_remit?: string;
+  buying_authority?: string;
+  investment_sectors?: string;
+  investment_stages?: string;
+  investment_range?: string;
+};
+export type ProfileOffering = {
+  offering_id: string;
+  description: string;
+  name?: string;
+  industry?: string;
+  buyer_industries?: string;
+  markets?: string[];
+  target_markets?: string[];
+  venture_id?: string;
+};
 export type ProfileBody = {
+  professional_details?: ProfessionalDetails;
+  offerings?: ProfileOffering[];
+  matching_ready?: boolean;
+  email_verified?: boolean;
+  phone_verified?: boolean;
   member_id: string;
   // GET /v1/members/{id} only sends it for yourself or a connected member:
   // names stay hidden until a Commit is accepted.
@@ -129,6 +170,8 @@ export type ProfileImageUploadResponse = {
 
 // PATCH /v1/me/profile is a full replace: omitted optional fields are cleared.
 export type UpdateProfileRequest = {
+  professional_details?: ProfessionalDetails;
+  offerings?: ProfileOffering[];
   display_name: string;
   headline?: string;
   professional_summary?: string;
@@ -258,6 +301,8 @@ export type LiveMatchCountResponse = {
 export type IntentStatus = 'MATCH_READY' | 'FAILED' | (string & {});
 
 export type UpsertIntentRequest = {
+  offering_id?: string;
+  buyer_industries?: string;
   intent_id: string; // client-chosen and stable, e.g. <member_id>-<event_id>-want
   context_id: string; // event_id
   intent_type: IntentType;
@@ -285,6 +330,8 @@ export type UpsertIntentResponse = WithEtag<UpsertIntentBody>;
 
 // GET /v1/intents/{intentId}
 export type IntentBody = {
+  offering_id?: string;
+  buyer_industries?: string;
   intent_id: string;
   context_id: string;
   intent_type: IntentType;
