@@ -543,10 +543,11 @@ export type ConnectionRequestResponse = {
 // Commits); the data is erased within 30 days. A second open one is 409
 // PRIVACY_REQUEST_ALREADY_OPEN.
 export type PrivacyRequestType = 'DELETE';
-export type PrivacyRequestCreate = { request_type: PrivacyRequestType };
+export type PrivacyRequestCreate = { request_type: PrivacyRequestType; confirmed: true; proof: MemberContactProof };
 export type PrivacyRequestResponse = {
   privacy_request_id: string;
   request_type: PrivacyRequestType;
+  display_status?: string;
   status: string;
   created_at: string;
   due_at: string;

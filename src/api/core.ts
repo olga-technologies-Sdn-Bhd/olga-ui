@@ -535,6 +535,6 @@ export const coreApi = {
 
   // Files a request to delete this member's account (202). Pass the same
   // idempotencyKey when retrying the same request.
-  requestAccountDeletion: (options: RequestOptions) =>
-    client.post<PrivacyRequestResponse>('/v1/me/privacy-requests', { request_type: 'DELETE' } satisfies PrivacyRequestCreate, options),
+  requestAccountDeletion: (proof: PrivacyRequestCreate['proof'], options: RequestOptions) =>
+    client.post<PrivacyRequestResponse>('/v1/me/privacy-requests', { request_type: 'DELETE', confirmed: true, proof } satisfies PrivacyRequestCreate, options),
 };

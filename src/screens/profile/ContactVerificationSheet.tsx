@@ -17,7 +17,8 @@ type Props = {
   provider: ContactProvider;
   profile: Profile;
   onClose: () => void;
-  onSaved: (profile: Profile, provider: ContactProvider, value: string) => Promise<void>;
+  onSaved?: (profile: Profile, provider: ContactProvider, value: string) => Promise<void>;
+  onConfirmed?: (proof: MemberContactProof) => Promise<void>;
 };
 type Challenge = { provider: ContactProvider; value: string; codeLength: number; email?: PendingEmail };
 type Step = 'current' | 'contact' | 'save';
@@ -43,11 +44,11 @@ function verificationMessage(error: unknown): string {
   return 'Verification could not be completed. Please try again.';
 }
 
-export function ContactVerificationSheet({ provider, profile, onClose, onSaved }: Props) {
+export function ContactVerificationSheet({ provider, profile, onClose, onSaved, onConfirmed }: Props) {
   const { colors } = useTheme();
   const sources: ContactProvider[] = [];
-  if (profile.email_verified === true) sources.push('EMAIL');
-  if (profile.phone_verified === true) sources.push('PHONE');
+  if (profile.email_verified === true || onConfirmed && profile.email_hint) sources.push('EMAIL');
+  if (profile.phone_verified === true || onConfirmed && profile.phone_hint) sources.push('PHONE');
   const [source, setSource] = useState<ContactProvider>(sources.find(value => value !== provider) ?? sources[0] ?? provider);
   const [step, setStep] = useState<Step>('current');
   const [challenge, setChallenge] = useState<Challenge | null>(null);
@@ -73,6 +74,7 @@ export function ContactVerificationSheet({ provider, profile, onClose, onSaved }
 
   async function save() {
     const current = currentProof.current;
+    if (onConfirmed && current) { await onConfirmed(current); return; }
     const contact = targetProof.current;
     if (!current || !contact) return;
     const result = await withPhoneRetries(timeoutMs => coreApi.updateContactIdentity(
@@ -81,11 +83,17 @@ export function ContactVerificationSheet({ provider, profile, onClose, onSaved }
     // There is no contact or token persistence in this sheet.
     currentProof.current = null;
     targetProof.current = null;
-    await onSaved(result, provider, contact.value);
+    await onSaved?.(result, provider, contact.value);
   }
 
   async function acceptProof(proof: MemberContactProof) {
     setChallenge(null);
+    if (onConfirmed) {
+      currentProof.current = proof;
+      setStep('save');
+      await onConfirmed(proof);
+      return;
+    }
     if (step === 'current') {
       currentProof.current = proof;
       setStep('contact');
@@ -154,18 +162,18 @@ export function ContactVerificationSheet({ provider, profile, onClose, onSaved }
     }, true);
   }
 
-  const subtitle = step === 'current'
+  const subtitle = onConfirmed ? 'Verify a contact registered to this account. Deletion starts automatically after verification.' : step === 'current'
     ? 'First, verify a contact already registered to your account.'
     : step === 'contact'
       ? `Now verify the ${contactName(provider)} you want to save.`
       : 'Both contacts have been verified. Save your account details.';
 
   return (
-    <BottomSheet visible onClose={() => { if (!busyRef.current) onClose(); }} title={`${action} ${contactName(provider)}`} subtitle={subtitle}>
+    <BottomSheet visible onClose={() => { if (!busyRef.current) onClose(); }} title={onConfirmed ? 'Confirm account deletion' : `${action} ${contactName(provider)}`} subtitle={subtitle}>
       {sources.length === 0 ? (
-        <Text style={{ color: colors.text }}>Sign in again using your registered contact before updating your details.</Text>
+        <Text style={{ color: colors.text }}>Sign in again using a registered contact to verify ownership of this account.</Text>
       ) : step === 'save' ? (
-        <Button track="save_verified_contact" label="Save contact" loading={busy} disabled={busy} onPress={() => run(save)} />
+        <Button track="save_verified_contact" label={onConfirmed ? 'Retry deletion' : 'Save contact'} loading={busy} disabled={busy} onPress={() => run(save)} />
       ) : challenge ? (
         <OtpEntry
           key={`${step}-${challenge.provider}`}

@@ -3,6 +3,9 @@ import { useMemo, useRef, useState } from 'react';
 import { Trash2 } from 'lucide-react-native';
 import { StyleSheet, Text, View } from 'react-native';
 import { ApiError, newIdempotencyKey } from '../../api/client';
+import { coreApi } from '../../api/core';
+import type { MemberContactProof, Profile } from '../../api/types';
+import { ContactVerificationSheet } from './ContactVerificationSheet';
 import { BackHeader } from '../../components/BackHeader';
 import { Button } from '../../components/Button';
 import { Card } from '../../components/Card';
@@ -36,15 +39,20 @@ export function DeleteAccountScreen({ navigation }: Props) {
   const requestKey = useRef(newIdempotencyKey());
   const busy = useRef(false);
   const [asking, setAsking] = useState(false);
+  const [profile, setProfile] = useState<Profile | null>(null);
+  const lastProof = useRef<MemberContactProof | null>(null);
 
-  async function send() {
+  async function send(proof: MemberContactProof) {
     if (busy.current) return;
     busy.current = true;
     setDeleting(true);
     setError(null);
     try {
+      if (lastProof.current && lastProof.current.verification_token !== proof.verification_token)
+        requestKey.current = newIdempotencyKey();
+      lastProof.current = proof;
       // On success the app signs out and this screen goes away.
-      await deleteAccount(requestKey.current);
+      await deleteAccount(requestKey.current, proof);
     } catch (e) {
       busy.current = false;
       setDeleting(false);
@@ -53,7 +61,16 @@ export function DeleteAccountScreen({ navigation }: Props) {
           ? "We couldn't confirm your deletion request. Try again."
           : 'No connection. Check your internet and try again.'
       );
+      throw e;
     }
+  }
+
+  async function verify() {
+    setDeleting(true);
+    setError(null);
+    try { setProfile(await coreApi.getMyProfile()); }
+    catch { setError('Could not load your account. Check your connection and try again.'); }
+    finally { setDeleting(false); }
   }
 
   function confirm() {
@@ -75,7 +92,7 @@ export function DeleteAccountScreen({ navigation }: Props) {
       </Card>
 
       <View style={styles.note}>
-        <Text style={styles.body}>Your account leaves Ol-ga straight away, and we erase your data within 30 days. You'll be signed out on this phone.</Text>
+        <Text style={styles.body}>After you verify a registered contact, your account is deactivated and deletion starts automatically. You'll be signed out on this phone.</Text>
         <Text style={[styles.body, styles.strong]}>This can't be undone.</Text>
       </View>
 
@@ -94,10 +111,12 @@ export function DeleteAccountScreen({ navigation }: Props) {
         secondaryLabel="Delete account"
         onSecondary={() => {
           setAsking(false);
-          send();
+          void verify();
         }}
         onDismiss={() => setAsking(false)}
       />
+      {profile && <ContactVerificationSheet provider={profile.email_verified ? 'EMAIL' : 'PHONE'} profile={profile}
+        onConfirmed={send} onClose={() => { if (!busy.current) setProfile(null); }} />}
     </Screen>
   );
 }

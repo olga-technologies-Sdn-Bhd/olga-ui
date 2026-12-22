@@ -4,7 +4,7 @@ import { clearCache } from '../api/offlineCache';
 import { clearConnectedContacts } from '../sci/connectedContacts';
 import { forgetAllSources } from '../sci/contactSources';
 import { coreApi, setEmailProofProvider } from '../api/core';
-import type { ContactProvider, Profile } from '../api/types';
+import type { ContactProvider, MemberContactProof, Profile } from '../api/types';
 import { clearNearby } from '../nearby/store';
 import { registerDevice, removeDevice } from '../chat/device';
 import { pushOnSignIn } from '../push/askPush';
@@ -78,13 +78,13 @@ type AuthState = {
   // Files the deletion request with Core, then signs out and forgets this
   // member on the phone. Throws ApiError on failure (still signed in). Pass
   // the same idempotencyKey when retrying.
-  deleteAccount: (idempotencyKey: string) => Promise<void>;
+  deleteAccount: (idempotencyKey: string, proof: MemberContactProof) => Promise<void>;
   // One-off message for the sign-in screen (after a deletion request).
   notice: string | null;
   clearNotice: () => void;
 };
 
-export const DELETION_NOTICE = 'Your account has been deleted from Ol-ga. We erase your data within 30 days.';
+export const DELETION_NOTICE = 'Your account is deactivated and your data is being deleted automatically.';
 
 const AuthContext = createContext<AuthState | undefined>(undefined);
 
@@ -530,12 +530,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [email, persist, logOut, applyMember]);
 
   const deleteAccount = useCallback(
-    async (idempotencyKey: string) => {
+    async (idempotencyKey: string, proof: MemberContactProof) => {
       const memberId = member?.member_id;
       const memberKey = email ?? currentKey;
       if (!memberId || !memberKey) throw new Error('Not signed in');
       try {
-        await coreApi.requestAccountDeletion({ idempotencyKey });
+        await coreApi.requestAccountDeletion(proof, { idempotencyKey });
       } catch (error) {
         // Already requested (e.g. from another phone): same outcome, carry on.
         const alreadyOpen = error instanceof ApiError && error.status === 409 && error.code === 'PRIVACY_REQUEST_ALREADY_OPEN';
