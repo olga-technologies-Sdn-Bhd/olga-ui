@@ -158,9 +158,9 @@ export function SciScreen({ navigation, route }: Props) {
         </Pressable>
       )}
       <Text style={styles.title} accessibilityRole="header">
-        {'SCI'}
+        {'Network'}
       </Text>
-      <Pressable track="sci_search" onPress={openSearch} hitSlop={8} style={styles.headerIcon} accessibilityRole="button" accessibilityLabel="Search SCI contacts">
+      <Pressable track="sci_search" onPress={openSearch} hitSlop={8} style={styles.headerIcon} accessibilityRole="button" accessibilityLabel="Search your network">
         <Search size={22} color={colors.text} strokeWidth={2} />
       </Pressable>
       <Pressable track="sci_add" onPress={invite} hitSlop={8} style={styles.headerIcon} accessibilityRole="button" accessibilityLabel="Add people">
@@ -178,9 +178,10 @@ export function SciScreen({ navigation, route }: Props) {
         <>
           {/* What the number is: tap for how it works. */}
           <Pressable track="sci_explain" onPress={() => setExplain(true)} hitSlop={8} accessibilityRole="button" style={styles.sciLabel}>
-            <Text style={styles.sciLabelText}>Social Capital Index</Text>
+            <Text style={styles.sciLabelText}>Social Capital Index (SCI)</Text>
             <Info size={14} color={colors.muted} strokeWidth={2.2} />
           </Pressable>
+          <Text style={styles.sub}>People in your network who fit your goals. Tap the info icon to see how SCI works.</Text>
           <NetworkRing count={sciCount} goal={countOrNull(displayedSummary?.goal?.goal_value)} people={closest} meInitials={initialsOf(name ?? '')} />
           {(updating || !!summary) && <SciRefreshStatus updating={updating} slow={timedOut} onRetry={restartPolling} />}
 

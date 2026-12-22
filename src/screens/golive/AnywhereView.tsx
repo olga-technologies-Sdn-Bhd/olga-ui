@@ -5,7 +5,7 @@ import { Bluetooth, ChevronRight, Search, Sparkles, WifiOff } from 'lucide-react
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Platform, StyleSheet, Text, View } from 'react-native';
 import { Pressable } from '../../components/Pressable';
-import { ApiError } from '../../api/client';
+import { REQUEST_CANCELLED, ApiError } from '../../api/client';
 import { GENERAL_DURATIONS, MatchCard, MatchingError, MatchingFailure } from '../../api/matching';
 import { BleDebugPanel } from '../../components/BleDebugPanel';
 import { Button } from '../../components/Button';
@@ -123,6 +123,7 @@ export function AnywhereView({ navigation, onSwitchMode }: Props) {
   );
   // Sharing, but no search on this phone yet: search once, as Go Live does.
   const autoSearched = useRef(false);
+  const attemptedSharing = useRef(false);
   const sharing = Boolean(generalUntil);
 
   const openFilter = () => navigation.navigate('Filters');
@@ -151,7 +152,7 @@ export function AnywhereView({ navigation, onSwitchMode }: Props) {
 
   // The hold starts Nearby first when privacy settings can be reached, then online matching.
   async function goLive() {
-    if (searching) return;
+    if (searching || stopping) return;
     if (!cleanIntentText(intentText)) {
       setDialog('intent');
       return;
@@ -202,7 +203,7 @@ export function AnywhereView({ navigation, onSwitchMode }: Props) {
   }
 
   async function find() {
-    if (searching) return;
+    if (searching || stopping) return;
     if (!cleanIntentText(intentText)) {
       setDialog('intent');
       return;
@@ -218,10 +219,12 @@ export function AnywhereView({ navigation, onSwitchMode }: Props) {
       setError("Matching isn't available right now. Please try again later.");
       return;
     }
+    attemptedSharing.current = true;
     setSearching(true);
     try {
       await runGeneralMatching();
     } catch (e) {
+      if (e instanceof ApiError && e.code === REQUEST_CANCELLED) return;
       if (e instanceof MatchingError) setError(MATCHING_MESSAGES[e.reason]);
       else if (e instanceof ApiError && e.code.startsWith('REQUESTER_')) setError(MATCHING_MESSAGES.TIMED_OUT);
       else setError(e instanceof ApiError && e.status > 0 ? "Couldn't find matches. Try again." : "Couldn't connect. Try again.");
@@ -260,9 +263,9 @@ export function AnywhereView({ navigation, onSwitchMode }: Props) {
 
   // One switch ends both: Bluetooth at once, sharing once Ol-ga confirms.
   async function stop() {
-    if (stopping || searching) return;
+    if (stopping) return;
     if (nearbyOn) setAvailable(false);
-    if (!generalUntil) {
+    if (!generalUntil && !searching && !attemptedSharing.current) {
       haptics.success();
       return;
     }
@@ -270,6 +273,8 @@ export function AnywhereView({ navigation, onSwitchMode }: Props) {
     setError(null);
     try {
       await stopGeneral();
+      attemptedSharing.current = false;
+      setSearching(false);
       haptics.success();
     } catch (e) {
       setError(e instanceof ApiError && e.status > 0 ? "Couldn't stop sharing. Try again." : "Couldn't connect. Try again.");
@@ -333,13 +338,15 @@ export function AnywhereView({ navigation, onSwitchMode }: Props) {
 
   const visibleSub = generalUntil
     ? `${visibleLine(generalUntil)}${nearbyOn ? ' Also people close by, over Bluetooth.' : ''}`
-    : 'Visible to people close by, over Bluetooth, while Ol-ga is open. Your role, never your name.';
+    : nearbyOn
+      ? 'Visible to people close by, over Bluetooth, while Ol-ga is open. Your role, never your name.'
+      : 'You can end sharing here. Ol-ga confirms when it has stopped.';
 
   return (
     <Screen
       renderHeader={(scrollY) => (
         // Sharing runs for days in the background: Event stays open.
-        <GoLiveTop scrollY={scrollY} modeSwitch={<GoLiveModeSwitch mode="anywhere" onChange={trySwitch} disabled={searching} offline={offline} scrollY={scrollY} />}>
+        <GoLiveTop scrollY={scrollY} modeSwitch={<GoLiveModeSwitch mode="anywhere" onChange={trySwitch} disabled={searching || stopping} offline={offline} scrollY={scrollY} />}>
           <View style={styles.header}>
             <Text style={styles.title}>Anywhere</Text>
             {live && (
@@ -361,7 +368,7 @@ export function AnywhereView({ navigation, onSwitchMode }: Props) {
       <GoLiveRadar
         phase={phase}
         people={people}
-        disabled={searching}
+        disabled={searching || stopping}
         onHoldComplete={onHoldComplete}
         confirmationMessage={offline
           ? 'Nearby pauses when Ol-ga can’t reach your privacy settings.'
@@ -371,13 +378,13 @@ export function AnywhereView({ navigation, onSwitchMode }: Props) {
         headerAbove={HEADER_ABOVE_WITH_SWITCH}
       />
 
-      {live && (
+      {(live || searching || stopping || attemptedSharing.current) && (
         <View style={[styles.visible, stopping && styles.dimmed]}>
           <View>
-            <Text style={styles.h3}>{sharing ? 'Sharing your intent' : 'Visible close by'}</Text>
+            <Text style={styles.h3}>{sharing ? 'Sharing your intent' : nearbyOn ? 'Visible close by' : searching ? 'Finding matches' : 'Sharing status unconfirmed'}</Text>
             <Text style={styles.sub}>{visibleSub}</Text>
           </View>
-          <Button track="end_go_live" label="End Go Live" variant="secondary" small loading={stopping} disabled={searching} onPress={stop} />
+          <Button track="end_go_live" label="End Go Live" variant="secondary" small loading={stopping} onPress={stop} />
         </View>
       )}
 

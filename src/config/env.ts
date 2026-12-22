@@ -59,6 +59,8 @@ export const NLP_TIMEOUT_MS = 60000;
 // Match request polling (202 -> GET until COMPLETED/FAILED): every 1-2 s.
 export const MATCH_POLL_INTERVAL_MS = 1500;
 export const MATCH_POLL_TIMEOUT_MS = 45000;
+// Budget for a complete search, including setup and automatic retries.
+export const MATCH_SEARCH_TIMEOUT_MS = 120000;
 export const MATCH_LIMIT = 7; // server allows 3-7
 
 // Requested Live Mode length; the server allows 5-240 and caps it at the

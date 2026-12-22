@@ -373,8 +373,8 @@ export const coreApi = {
   recordConsent: (body: ConsentRequest, options?: RequestOptions) =>
     client.post<ConsentResponse>('/v1/me/consents', body, options),
 
-  getMember: async (memberId: string) => {
-    return withEtag(await client.send<ProfileBody>('GET', `/v1/members/${encodeURIComponent(memberId)}`));
+  getMember: async (memberId: string, options?: RequestOptions) => {
+    return withEtag(await client.send<ProfileBody>('GET', `/v1/members/${encodeURIComponent(memberId)}`, undefined, options));
   },
 
   getEvents: (options?: RequestOptions) => cachedWithStatus<CoreEvent[]>('events', async () => {

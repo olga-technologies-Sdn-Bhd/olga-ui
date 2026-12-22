@@ -52,7 +52,7 @@ As of 18 Dec 2026. `develop` is build **24** (iPhone **23**) (`versionCode` / `C
 - Updates have no read state ("N new" is counted on the phone).
 - If a server has no `/v1/venues` or `/v1/me/updates` yet, the app falls back to sample places and the on-phone Updates list.
 
-The full screen-by-screen status, with screenshots and the backend work list, is in the team doc "Ol-ga app end to end: screens, data and backend work".
+Current release verification and known product boundaries are maintained in [Release verification](docs/RELEASE_VERIFICATION.md).
 
 ---
 
@@ -71,7 +71,7 @@ The full screen-by-screen status, with screenshots and the backend work list, is
           context/* (app state)  +  sci/, events/, chat/, nearby/ (feature logic)
                                    │
         api/client.ts (fetch, retries, ETag, idempotency keys, errors)
-           ├── api/core.ts      → Olga.Core   (X-Member-Id on dev, Bearer token on prod)
+           ├── api/core.ts      → Olga.Core   (Core-issued member bearer session in every environment)
            ├── api/nlp.ts       → olga-nlp-api
            └── api/offlineCache.ts (last good answers, encrypted keychain)
                                    │
@@ -137,7 +137,7 @@ How it works:
 | Android app ID | `com.olga.connect.dev` ("Ol-ga Dev") | `com.olga.connect` ("Ol-ga") |
 | Run on a device | `npm run ios:dev`, `npm run android:dev` | `npm run ios:prod`, `npm run android:prod` |
 
-On dev, Core accepts the `X-Member-Id` header without a token (APIs stay open until auth is switched on). Production always needs the Entra token.
+Member routes require the opaque bearer session issued by Core after verified sign-in. Core and NLP validate the same session database. Missing, expired, or revoked sessions return 401; `X-Member-Id` is ignored. Admin routes use separate workforce Entra tokens, scopes, roles, and database access checks.
 
 ---
 
@@ -446,11 +446,11 @@ The production URLs are in `src/config/environments/prod.ts`.
 **App (this repo)**
 
 - Save contact notes, next steps and "Not yet" to the server once Core has an API for them.
-- Send the setup answers (company, industry, looking for) to the profile.
-- Reserve a seat and pay, Ol-go (member hosting extras), Meeting planned and Meeting verified screens.
+- Keep onboarding/profile field coverage aligned with the server contract as new fields are introduced.
+- Paid bookings and table reservations; event registration, member hosting, meeting plans, and meeting outcomes already have app flows.
 - Real Ask Ol-ga replies once the agent API exists.
 - Read state for Updates once the feed stores it.
-- Production builds: Google sign-in client IDs for prod, then App Store and Play listings.
+- Production Google contact import requires its own OAuth configuration and provider approval; Google sign-in is a separate Entra flow.
 
 **Needs the backend first**
 
@@ -462,7 +462,7 @@ The production URLs are in `src/config/environments/prod.ts`.
 | Ask Ol-ga agent (chat model on Azure) | NLP / Infra |
 | Google verification for the contacts scope, so any Google account can import (today only test users listed in the `olga-dev` Google Cloud project can) | Google Cloud project owner |
 
-The live work list, with owners and status, is in the team doc "Ol-ga app end to end".
+Use [Release verification](docs/RELEASE_VERIFICATION.md) for current acceptance checks; historical local-branch review handoffs have been removed.
 
 ---
 
@@ -476,3 +476,9 @@ The live work list, with owners and status, is in the team doc "Ol-ga app end to
 - **No push arrives:** check the phone's settings allow notifications for Ol-ga Dev (Android 12 and older can have them switched off by hand). Then check the Core Worker log: `Push notifications are on: hub …` at start, and one line per send with the hub's outcome or its reason for refusing.
 - **iOS push export fails or the app has no `aps-environment`:** Push Notifications must be ticked for the App ID (`com.olga.dev.connect`) in the Apple developer portal, and Xcode must be signed in (Settings › Accounts).
 - More: React Native's [Troubleshooting](https://reactnative.dev/docs/troubleshooting) page.
+
+## Network and matching recovery
+
+The Network tab contains **Social Capital Index (SCI)**, its explanation, contacts, and relationship circles. SCI is the metric, not the navigation label.
+
+Anywhere stop-sharing requires NLP’s `POST /v1/intents/stop-sharing` endpoint. The app waits for confirmation before clearing sharing state. Already-sent sharing writes settle before the stop; cancelled searches do not restore matches. Event and Anywhere stop controls remain available while matching. A complete search has a two-minute budget, event automatic retries share that budget, and manual retry remains available after failure.

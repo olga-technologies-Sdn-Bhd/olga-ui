@@ -79,7 +79,7 @@ function MainTabsContent() {
   // colour, on any tab.
   const tabs: Record<keyof MainTabParamList, GlassTab> = {
     HomeTab: { icon: HomeTabIcon, label: 'Home' },
-    NetworkTab: { icon: NetworkMark, label: 'SCI' },
+    NetworkTab: { icon: NetworkMark, label: 'Network' },
     GoLiveTab: { icon: GoLiveMark, label: isLive ? 'Live' : 'Go Live', strong: isLive || available, primary: true },
     EventsTab: { icon: EventsTabIcon, label: 'Events' },
     ChatTab: {

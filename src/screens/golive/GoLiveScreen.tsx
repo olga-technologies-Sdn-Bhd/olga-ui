@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CalendarDays, ChevronDown, Clock, Radio, Sparkles } from 'lucide-react-native';
 import { Animated, StyleSheet, Text, View } from 'react-native';
 import { Pressable } from '../../components/Pressable';
-import { ApiError } from '../../api/client';
+import { ApiError, REQUEST_CANCELLED } from '../../api/client';
 import { coreApi } from '../../api/core';
 import type { CommitQuota } from '../../api/types';
 import { MatchingError, MatchingFailure } from '../../api/matching';
@@ -35,13 +35,13 @@ import { confirmVisible } from '../../sci/pausedVisibility';
 import { haptics } from '../../utils/haptics';
 import { cleanIntentText, intentLengthMessage } from '../../utils/intentText';
 import { trackTap } from '../../analytics/analytics';
+import { MATCH_SEARCH_TIMEOUT_MS } from '../../config/env';
 
 type Props = NativeStackScreenProps<GoLiveStackParamList, 'GoLive'>;
 
 // The searching state plays at least this long, even if matching answers sooner.
 const MIN_SEARCH_MS = 3000;
-// Board 08: bounded automatic retries, then one manual retry. Never an
-// endless spinner.
+// Bounded automatic retries; manual retry remains available after failure.
 const AUTO_ATTEMPTS = 3;
 const RETRY_DELAY_MS = 2000;
 const RETRYABLE: MatchingFailure[] = ['MATCHING_FAILED', 'TIMED_OUT'];
@@ -160,7 +160,7 @@ export function GoLiveScreen({ navigation }: Props) {
   const [now, setNow] = useState(() => Date.now());
   const [searching, setSearching] = useState(false);
   const [matchingFailed, setMatchingFailed] = useState(false);
-  const [manualRetryUsed, setManualRetryUsed] = useState(false);
+  const searchRevision = useRef(0);
   const [stopping, setStopping] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const mounted = useRef(true);
@@ -168,6 +168,7 @@ export function GoLiveScreen({ navigation }: Props) {
     mounted.current = true;
     return () => {
       mounted.current = false;
+      searchRevision.current++;
     };
   }, []);
 
@@ -215,23 +216,29 @@ export function GoLiveScreen({ navigation }: Props) {
     setSearching(true);
     setMatchingFailed(false);
     setError(null);
+    const revision = ++searchRevision.current;
     const started = Date.now();
     let lastError: unknown;
     for (let attempt = 1; attempt <= AUTO_ATTEMPTS; attempt++) {
       try {
-        await runMatching();
+        if (revision !== searchRevision.current) return;
+        const remaining = MATCH_SEARCH_TIMEOUT_MS - (Date.now() - started);
+        if (remaining <= 0) { lastError = new MatchingError('TIMED_OUT'); break; }
+        await runMatching({ timeoutMs: remaining });
         await wait(Math.max(0, MIN_SEARCH_MS - (Date.now() - started)));
-        if (!mounted.current) return;
+        if (!mounted.current || revision !== searchRevision.current) return;
         setSearching(false);
         return;
       } catch (e) {
+        if (revision !== searchRevision.current) return;
+        if (e instanceof ApiError && e.code === REQUEST_CANCELLED) { setSearching(false); return; }
         lastError = e;
         const retryable = e instanceof MatchingError ? RETRYABLE.includes(e.reason) : !(e instanceof ApiError && e.status >= 400 && e.status < 500);
-        if (!retryable || attempt === AUTO_ATTEMPTS) break;
-        await wait(RETRY_DELAY_MS);
+        if (!retryable || attempt === AUTO_ATTEMPTS || Date.now() - started >= MATCH_SEARCH_TIMEOUT_MS) break;
+        await wait(Math.min(RETRY_DELAY_MS, Math.max(0, MATCH_SEARCH_TIMEOUT_MS - (Date.now() - started))));
       }
     }
-    if (!mounted.current) return;
+    if (!mounted.current || revision !== searchRevision.current) return;
     setSearching(false);
     setMatchingFailed(true);
     setError(
@@ -244,7 +251,7 @@ export function GoLiveScreen({ navigation }: Props) {
   }, [runMatching]);
 
   async function handleGoLive() {
-    if (!activeEvent) return;
+    if (!activeEvent || searching || stopping) return;
     if (!cleanIntentText(intentText)) {
       setError(intentLengthMessage(intentText) + ' Update your intent to go live.');
       return;
@@ -259,7 +266,6 @@ export function GoLiveScreen({ navigation }: Props) {
         return;
       }
     }
-    setManualRetryUsed(false);
     setSearching(true);
     try {
       const blocker = await goLive();
@@ -333,7 +339,9 @@ export function GoLiveScreen({ navigation }: Props) {
   }
 
   async function handleGoInvisible() {
-    if (stopping || searching) return;
+    if (stopping) return;
+    searchRevision.current++;
+    setSearching(false);
     setStopping(true);
     setError(null);
     try {
@@ -586,18 +594,17 @@ export function GoLiveScreen({ navigation }: Props) {
       {awaitingCheckIn && <Text style={styles.center}>{CHECK_IN_NOTE}</Text>}
       {error && <Text style={styles.error}>{error}</Text>}
       {error && !cleanIntentText(intentText) && <Button track="edit_intent" label="Update your intent" variant="secondary" small onPress={openFilter} />}
-      {isLive && matchingFailed && !manualRetryUsed && (
+      {isLive && matchingFailed && !searching && !stopping && (
         <Button track="try_matching_again"
           label="Try matching again"
           variant="secondary"
           onPress={() => {
-            setManualRetryUsed(true);
             match();
           }}
         />
       )}
       {isLive && (
-        <View style={[styles.footer, searching && styles.dimmed]}>
+        <View style={styles.footer}>
           {/* Separate texts: on Android a nested Text can vanish when its first part changes. */}
           <View style={styles.footerLeft}>
             <Text style={styles.footerText}>
@@ -610,8 +617,8 @@ export function GoLiveScreen({ navigation }: Props) {
             )}
           </View>
           <Text
-            style={[styles.endLive, (stopping || searching) && styles.dimmed]}
-            onPress={stopping || searching ? undefined : () => { trackTap('end_go_live'); handleGoInvisible(); }}
+            style={[styles.endLive, stopping && styles.dimmed]}
+            onPress={stopping ? undefined : () => { trackTap('end_go_live'); handleGoInvisible(); }}
             accessibilityRole="button"
             suppressHighlighting
           >

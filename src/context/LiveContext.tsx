@@ -1,9 +1,8 @@
 import { ShieldAlert } from 'lucide-react-native';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {  } from 'react-native';
-import { ApiError } from '../api/client';
+import { ApiError, REQUEST_CANCELLED } from '../api/client';
 import { coreApi } from '../api/core';
-import { profileOfferText } from '../utils/intentText';
 import { findMatches, GENERAL_CONTEXT, GENERAL_DURATIONS, loadGeneralIntents, MatchCard, MatchingError, stopGeneralSharing } from '../api/matching';
 import type { ConsentDecision, LiveModeSession } from '../api/types';
 import {
@@ -92,7 +91,7 @@ type LiveState = {
   // Throws MatchingError (CONSENT_DENIED when the member declined MATCHING)
   // / ApiError; keeps the previous matches on failure. Pass `next` with values
   // set in the same tick (state isn't updated until the next render).
-  runMatching: (next?: { intentText?: string; minMatch?: number }) => Promise<MatchCard[]>;
+  runMatching: (next?: { intentText?: string; minMatch?: number; timeoutMs?: number }) => Promise<MatchCard[]>;
   // Go Live > Anywhere (general matching): no event or session. Shares the
   // same intentText as the general WANT, and the profile offer, until
   // generalUntil; then finds members anywhere. Event filters don't apply.
@@ -129,17 +128,6 @@ function logApiError(action: string, e: unknown) {
   if (e instanceof ApiError) console.warn(`${action} failed (${e.code}), correlation_id=${e.correlationId ?? 'none'}`);
 }
 
-// The member's OFFER is their profile headline + summary (the prototype has
-// no separate "what I offer" field). Empty profile -> no offer.
-async function profileOffer() {
-  try {
-    const p = await coreApi.getMyProfile();
-    return profileOfferText(p.headline, p.professional_summary) ?? undefined;
-  } catch {
-    return undefined;
-  }
-}
-
 export function LiveProvider({ children }: { children: React.ReactNode }) {
   const { memberId } = useAuth();
   const { getEvent, isGone, markGone, refresh: refreshEvents } = useEvents();
@@ -161,6 +149,11 @@ export function LiveProvider({ children }: { children: React.ReactNode }) {
     completeTip,
   } = usePrefs();
   const sessionRef = useRef<LiveModeSession | null>(null);
+  const eventSearch = useRef<{ controller: AbortController; done: Promise<MatchCard[]> } | null>(null);
+  const generalSearch = useRef<{ controller: AbortController; done: Promise<MatchCard[]> } | null>(null);
+  const generalRevision = useRef(0);
+  const generalStopping = useRef(false);
+  const eventStopping = useRef(false);
   const [intentText, setIntentText] = useState('');
   const [intentEditSession, setIntentEditSession] = useState<string | null>(null);
   const [matches, setMatches] = useState<MatchCard[] | null>(null);
@@ -210,16 +203,25 @@ export function LiveProvider({ children }: { children: React.ReactNode }) {
 
   // Signing out or switching member ends the local session and its matches.
   useEffect(() => {
+    eventSearch.current?.controller.abort();
+    generalSearch.current?.controller.abort();
+    generalRevision.current++;
     applySession(null);
     setLastEnded(null);
     setMatches(null);
     setGeneralMatches(null);
     setGeneralUntil(null);
     decisions.current = {};
+    return () => {
+      eventSearch.current?.controller.abort();
+      generalSearch.current?.controller.abort();
+      generalRevision.current++;
+    };
   }, [memberId, applySession]);
 
   // Matches (and passes) belong to one event.
   useEffect(() => {
+    eventSearch.current?.controller.abort();
     setMatches(null);
     setPassedIds([]);
     setCommittedIds([]);
@@ -362,18 +364,25 @@ export function LiveProvider({ children }: { children: React.ReactNode }) {
   );
 
   const stopLive = useCallback(async () => {
+    eventStopping.current = true;
+    const pending = eventSearch.current;
+    pending?.controller.abort();
+    await pending?.done.catch(() => undefined);
     const current = sessionRef.current;
-    if (!current) return;
+    if (!current) { eventStopping.current = false; return; }
     try {
       await coreApi.stopLiveMode(current.event_id);
     } catch (e) {
       // Already stopped/expired, or the event was removed: that's success.
       if (!(e instanceof ApiError && (e.code === 'LIVE_MODE_NOT_ACTIVE' || e.code === 'EVENT_NOT_FOUND'))) {
+        eventStopping.current = false;
         logApiError('Stop Live Mode', e);
         throw e;
       }
     }
     applySession(null);
+    setMatches(null);
+    eventStopping.current = false;
   }, [applySession]);
 
   const extendLive = useCallback(
@@ -397,60 +406,85 @@ export function LiveProvider({ children }: { children: React.ReactNode }) {
     [applySession]
   );
 
-  const runMatching = useCallback(async (next?: { intentText?: string; minMatch?: number }) => {
+  const runMatching = useCallback(async (next?: { intentText?: string; minMatch?: number; timeoutMs?: number }) => {
+    if (eventStopping.current) throw new ApiError(0, REQUEST_CANCELLED, 'Request cancelled');
     if (!activeEvent) return [];
     if (decisions.current.MATCHING === 'DENIED') throw new MatchingError('CONSENT_DENIED');
+    const controller = new AbortController();
+    eventSearch.current?.controller.abort();
+    const done = findMatches({
+      contextId: activeEvent.eventId, expiresAt: activeEvent.endsAt,
+      wantText: next?.intentText ?? intentText, minMatchPercent: next?.minMatch ?? filters.minMatch,
+      signal: controller.signal, timeoutMs: next?.timeoutMs,
+    });
+    eventSearch.current = { controller, done };
     try {
-      const found = await findMatches({
-        contextId: activeEvent.eventId,
-        expiresAt: activeEvent.endsAt,
-        wantText: next?.intentText ?? intentText,
-        offerText: await profileOffer(),
-        minMatchPercent: next?.minMatch ?? filters.minMatch,
-      });
+      const found = await done;
+      if (controller.signal.aborted) throw new ApiError(0, REQUEST_CANCELLED, 'Request cancelled');
       setMatches(found);
       return found;
     } catch (e) {
-      logApiError('Matching', e);
+      if (!(e instanceof ApiError && e.code === REQUEST_CANCELLED)) logApiError('Matching', e);
       throw e;
+    } finally {
+      if (eventSearch.current?.controller === controller) eventSearch.current = null;
     }
   }, [activeEvent, intentText, filters.minMatch]);
 
   const runGeneralMatching = useCallback(async () => {
+    if (generalStopping.current) throw new ApiError(0, REQUEST_CANCELLED, 'Request cancelled');
     if (decisions.current.MATCHING === 'DENIED') throw new MatchingError('CONSENT_DENIED');
-    // Searching again while sharing keeps the end time; a new share starts now.
     const until = generalUntil && generalUntil.getTime() > Date.now() ? generalUntil : new Date(Date.now() + generalDurationMs);
+    const revision = ++generalRevision.current;
+    const previous = generalSearch.current;
+    previous?.controller.abort();
+    await previous?.done.catch(() => undefined);
+    if (generalStopping.current || revision !== generalRevision.current)
+      throw new ApiError(0, REQUEST_CANCELLED, 'Request cancelled');
+    const controller = new AbortController();
+    const done = findMatches({
+      contextId: GENERAL_CONTEXT, expiresAt: until.toISOString(), wantText: intentText,
+      keepUnchanged: true, signal: controller.signal,
+    });
+    generalSearch.current = { controller, done };
     try {
-      const found = await findMatches({
-        contextId: GENERAL_CONTEXT,
-        expiresAt: until.toISOString(),
-        wantText: intentText,
-        offerText: await profileOffer(),
-        keepUnchanged: true,
-      });
+      const found = await done;
+      if (controller.signal.aborted) throw new ApiError(0, REQUEST_CANCELLED, 'Request cancelled');
       setGeneralUntil(until);
       setGeneralMatches(found);
       return found;
     } catch (e) {
-      logApiError('General matching', e);
+      if (!(e instanceof ApiError && e.code === REQUEST_CANCELLED)) logApiError('General matching', e);
       throw e;
+    } finally {
+      if (generalSearch.current?.controller === controller) generalSearch.current = null;
     }
   }, [intentText, generalUntil, generalDurationMs]);
 
   const stopGeneral = useCallback(async () => {
+    generalStopping.current = true;
+    generalRevision.current++;
+    const pending = generalSearch.current;
+    pending?.controller.abort();
     try {
+      // Finish already-sent sharing writes before the authoritative stop.
+      await pending?.done.catch(() => undefined);
       await stopGeneralSharing();
+      setGeneralUntil(null);
+      setGeneralMatches(null);
     } catch (e) {
       logApiError('Stop sharing', e);
       throw e;
+    } finally {
+      generalStopping.current = false;
     }
-    setGeneralUntil(null);
-    setGeneralMatches(null);
   }, []);
 
   const refreshGeneral = useCallback(async () => {
+    const revision = generalRevision.current;
     try {
       const { want, until } = await loadGeneralIntents();
+      if (revision !== generalRevision.current || generalStopping.current) return;
       if (want && !intentRef.current.trim()) setIntentText(want);
       setGeneralUntil(until);
       if (!until) setGeneralMatches(null);

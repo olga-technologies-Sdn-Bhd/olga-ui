@@ -1,6 +1,6 @@
-import { MATCH_LIMIT, MATCH_POLL_INTERVAL_MS, MATCH_POLL_TIMEOUT_MS } from '../config/env';
-import { cleanIntentText } from '../utils/intentText';
-import { ApiError } from './client';
+import { MATCH_LIMIT, MATCH_POLL_INTERVAL_MS, MATCH_POLL_TIMEOUT_MS, MATCH_SEARCH_TIMEOUT_MS, NLP_TIMEOUT_MS } from '../config/env';
+import { cleanIntentText, profileOfferText } from '../utils/intentText';
+import { ApiError, getMemberId, newIdempotencyKey, REQUEST_CANCELLED, TIMEOUT, type RequestOptions } from './client';
 import { coreApi } from './core';
 import { intentIdFor, MatchCandidate, nlpApi } from './nlp';
 import type { Profile, UpsertIntentRequest } from './types';
@@ -32,9 +32,10 @@ const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve,
 // Polls fn until done() or the deadline passes.
 async function pollUntil<T>(fn: () => Promise<T>, done: (value: T) => boolean, deadline: number): Promise<T> {
   for (;;) {
+    if (Date.now() >= deadline) throw new MatchingError('TIMED_OUT');
     const value = await fn();
     if (done(value) || Date.now() >= deadline) return value;
-    await sleep(MATCH_POLL_INTERVAL_MS);
+    await sleep(Math.min(MATCH_POLL_INTERVAL_MS, Math.max(0, deadline - Date.now())));
   }
 }
 
@@ -42,9 +43,8 @@ async function pollUntil<T>(fn: () => Promise<T>, done: (value: T) => boolean, d
 // NLP API's built-in context; event intents and general ones never match
 // each other.
 export const GENERAL_CONTEXT = 'GENERAL';
-// Go Live > Anywhere shares the general intents for a chosen time (their
-// expires_at). The NLP API has no delete, so stopping re-saves them to
-// expire in STOP_AFTER_MS.
+// Go Live > Anywhere shares general intents until their expires_at.
+// Stopping uses a server operation; STOP_AFTER_MS is only for draft intents.
 const DAY_MS = 24 * 60 * 60 * 1000;
 export const GENERAL_DURATIONS = [
   { ms: DAY_MS, label: '1 day', short: '1d' },
@@ -65,6 +65,8 @@ type FindMatchesInput = {
   // still has over half its time left without outlasting expiresAt (each
   // save is reprocessed, ~20 s on dev).
   keepUnchanged?: boolean;
+  signal?: AbortSignal;
+  timeoutMs?: number;
 };
 
 // The last version saved from this phone, per intent, sent as If-Match.
@@ -74,24 +76,30 @@ const etags = new Map<string, string>();
 // second save updates the existing intent, which needs its current version:
 // 409 IF_MATCH_REQUIRED, 409 RESOURCE_VERSION_CONFLICT (a stale one, e.g.
 // edited on another phone) or 412 -> read it and retry once.
-async function saveIntent(body: UpsertIntentRequest) {
+async function saveIntent(body: UpsertIntentRequest, options?: RequestOptions) {
+  const deadline = options?.timeoutMs === undefined ? undefined : Date.now() + options.timeoutMs;
+  const remaining = (): RequestOptions | undefined => {
+    if (deadline === undefined) return options;
+    if (Date.now() >= deadline) throw new MatchingError('TIMED_OUT');
+    return { ...options, timeoutMs: Math.max(1, deadline - Date.now()) };
+  };
   let saved;
   try {
-    saved = await nlpApi.createIntent(body, etags.get(body.intent_id));
+    saved = await nlpApi.createIntent(body, etags.get(body.intent_id), remaining());
   } catch (e) {
     const stale = e instanceof ApiError && (e.code === 'IF_MATCH_REQUIRED' || e.code === 'RESOURCE_VERSION_CONFLICT' || e.status === 412);
     if (!stale) throw e;
-    const current = await nlpApi.getIntent(body.intent_id);
-    saved = await nlpApi.createIntent(body, current.etag);
+    const current = await nlpApi.getIntent(body.intent_id, remaining());
+    saved = await nlpApi.createIntent(body, current.etag, remaining());
   }
   if (saved.etag) etags.set(body.intent_id, saved.etag);
   return saved;
 }
 
 // The saved intent when keepUnchanged applies, else null. 404: never saved.
-async function unchangedIntent(body: UpsertIntentRequest) {
+async function unchangedIntent(body: UpsertIntentRequest, options?: RequestOptions) {
   try {
-    const current = await nlpApi.getIntent(body.intent_id);
+    const current = await nlpApi.getIntent(body.intent_id, options);
     if (current.etag) etags.set(body.intent_id, current.etag);
     const now = Date.now();
     const saved = new Date(current.expires_at).getTime();
@@ -137,25 +145,13 @@ export async function saveIntentText(text: string) {
   await saveIntent({ intent_id: intentIdFor(GENERAL_CONTEXT, 'WANT'), context_id: GENERAL_CONTEXT, intent_type: 'WANT', text: clean, expires_at });
 }
 
-// Stop sharing: the same intents, expiring in a minute (there's no delete).
+// A failed retry keeps its key, so replay cannot stop a later sharing session.
+let stopKey: { memberId: string | null; key: string } | undefined;
 export async function stopGeneralSharing() {
-  const expires_at = new Date(Date.now() + STOP_AFTER_MS).toISOString();
-  const current = await Promise.all([readGeneral('WANT'), readGeneral('OFFER')]);
-  await Promise.all(
-    current
-      .filter((i): i is NonNullable<typeof i> => Boolean(i) && new Date(i!.expires_at).getTime() > Date.now() + STOP_AFTER_MS)
-      .map((i) => saveIntent({
-        intent_id: i.intent_id,
-        context_id: GENERAL_CONTEXT,
-        intent_type: i.intent_type,
-        text: i.original_text,
-        expires_at,
-        category: i.category ?? undefined,
-        industry: i.industry ?? undefined,
-        geography: i.geography ?? undefined,
-        language: i.language,
-      }))
-  );
+  const memberId = getMemberId();
+  if (!stopKey || stopKey.memberId !== memberId) stopKey = { memberId, key: newIdempotencyKey() };
+  await nlpApi.stopGeneralSharing({ idempotencyKey: stopKey.key });
+  stopKey = undefined;
 }
 
 // Phase 1 matching flow (Docs/Phase 1 API Handoff.md §10-§11):
@@ -167,12 +163,58 @@ export async function stopGeneralSharing() {
 //   3. Load each matched member's profile for the cards (GET /v1/members/{id});
 //      a failed lookup just shows the generic card.
 // Throws MatchingError for the cases above, ApiError for anything else.
-export async function findMatches({ contextId, expiresAt, wantText, offerText, minMatchPercent, keepUnchanged }: FindMatchesInput): Promise<MatchCard[]> {
+export async function findMatches(input: FindMatchesInput): Promise<MatchCard[]> {
+  const controller = new AbortController();
+  const cancel = () => controller.abort();
+  if (input.signal?.aborted) throw new ApiError(0, REQUEST_CANCELLED, 'Request cancelled');
+  if (input.contextId === GENERAL_CONTEXT) stopKey = undefined;
+  input.signal?.addEventListener('abort', cancel);
+  const deadline = Date.now() + (input.timeoutMs ?? MATCH_SEARCH_TIMEOUT_MS);
+  let timedOut = false;
+  const timer = setTimeout(() => { timedOut = true; controller.abort(); }, Math.max(1, deadline - Date.now()));
+  const check = () => {
+    if (input.signal?.aborted) throw new ApiError(0, REQUEST_CANCELLED, 'Request cancelled');
+    if (timedOut || Date.now() >= deadline) throw new MatchingError('TIMED_OUT');
+  };
+  const options = (write = false, until = deadline): RequestOptions => {
+    check();
+    // Let an already-sent sharing write settle before stop-sharing is sent.
+    return { signal: write ? undefined : controller.signal, timeoutMs: Math.max(1, Math.min(NLP_TIMEOUT_MS, Math.min(until, deadline) - Date.now())) };
+  };
+  try {
+    const result = await performFindMatches(input, options, check, deadline);
+    check();
+    return result;
+  } catch (e) {
+    check();
+    if (e instanceof ApiError && e.code === TIMEOUT) throw new MatchingError('TIMED_OUT');
+    throw e;
+  } finally {
+    clearTimeout(timer);
+    input.signal?.removeEventListener('abort', cancel);
+  }
+}
+
+async function performFindMatches(
+  { contextId, expiresAt, wantText, offerText, minMatchPercent, keepUnchanged }: FindMatchesInput,
+  options: (write?: boolean, until?: number) => RequestOptions,
+  check: () => void,
+  searchDeadline: number,
+): Promise<MatchCard[]> {
   const cleanWant = cleanIntentText(wantText);
   if (!cleanWant) throw new MatchingError('WANT_TEXT_LENGTH_INVALID');
-  const cleanOffer = offerText ? cleanIntentText(offerText) : null;
+  const profile = await coreApi.getMyProfile(options()).catch(() => null);
+  check();
+  const offeringText = offerText ?? profileOfferText(profile?.headline, profile?.professional_summary);
+  const cleanOffer = offeringText ? cleanIntentText(offeringText) : null;
   const intentId = intentIdFor(contextId, 'WANT');
-  const save = async (body: UpsertIntentRequest) => (keepUnchanged && (await unchangedIntent(body))) || saveIntent(body);
+  const save = async (body: UpsertIntentRequest) => {
+    check();
+    const unchanged = keepUnchanged && await unchangedIntent(body, options());
+    const saved = unchanged || await saveIntent(body, options(true));
+    check();
+    return saved;
+  };
 
   // 0. Offer (best effort): it only affects other members' matches, so a
   // failure here must not stop this member's own matching.
@@ -186,14 +228,14 @@ export async function findMatches({ contextId, expiresAt, wantText, offerText, m
         expires_at: expiresAt,
       });
     } catch (e) {
+      check();
       console.warn(`Offer intent not saved (${e instanceof ApiError ? e.code : 'error'})`);
     }
   }
 
   // Publish confirmed offerings independently. The server validates each against the current profile
   // and collapses multiple offering hits to one member.
-  const profile = await coreApi.getMyProfile().catch(() => null);
-  const sharingOfferings = Promise.allSettled((profile?.offerings ?? []).map(async offering => {
+  const sharingOfferings = await Promise.allSettled((profile?.offerings ?? []).map(async offering => {
     const description = cleanIntentText(offering.description);
     if (!description) return;
     await save({
@@ -206,6 +248,9 @@ export async function findMatches({ contextId, expiresAt, wantText, offerText, m
     });
   }));
 
+  check();
+  if (sharingOfferings.some(result => result.status === 'rejected')) console.warn('Some offering intents could not be shared');
+
   // 1. Intent
   const saved = await save({
     intent_id: intentId,
@@ -215,14 +260,12 @@ export async function findMatches({ contextId, expiresAt, wantText, offerText, m
     expires_at: expiresAt,
     geography: contextId === GENERAL_CONTEXT ? profile?.professional_details?.target_markets?.[0] : undefined,
   });
-  const shared = await sharingOfferings;
-  if (shared.some(result => result.status === 'rejected')) console.warn('Some offering intents could not be shared');
   if (saved.contains_pii) throw new MatchingError('INTENT_HAS_PII');
-  const deadline = Date.now() + MATCH_POLL_TIMEOUT_MS;
+  const deadline = Math.min(searchDeadline, Date.now() + MATCH_POLL_TIMEOUT_MS);
   let status = saved.status;
   if (status !== 'MATCH_READY' && status !== 'FAILED') {
     const intent = await pollUntil(
-      () => nlpApi.getIntent(intentId),
+      () => nlpApi.getIntent(intentId, options(false, deadline)),
       (i) => i.status === 'MATCH_READY' || i.status === 'FAILED',
       deadline
     );
@@ -233,17 +276,18 @@ export async function findMatches({ contextId, expiresAt, wantText, offerText, m
   if (status !== 'MATCH_READY') throw new MatchingError('TIMED_OUT');
 
   // 2. Match request
+  check();
   const started = await nlpApi.requestMatches({
     intent_id: intentId,
     context_id: contextId,
     limit: MATCH_LIMIT,
     ...(minMatchPercent === undefined ? {} : { options: { threshold: minMatchPercent / 100 } }),
-  });
+  }, options());
   let matches = started.matches ?? [];
   if (started.status !== 'COMPLETED') {
     if (started.status === 'FAILED') throw new MatchingError('MATCHING_FAILED');
     const result = await pollUntil(
-      () => nlpApi.getMatchRequest(started.request_id),
+      () => nlpApi.getMatchRequest(started.request_id, options(false, deadline)),
       (r) => r.status === 'COMPLETED' || r.status === 'FAILED',
       deadline
     );
@@ -259,7 +303,7 @@ export async function findMatches({ contextId, expiresAt, wantText, offerText, m
   const sorted = [...matches].sort((a, b) => (a.rank ?? 99) - (b.rank ?? 99));
   const profiles = await Promise.all(
     sorted.map((m) =>
-      coreApi.getMember(m.member_id).catch((e: unknown) => {
+      coreApi.getMember(m.member_id, options()).catch((e: unknown) => {
         if (e instanceof ApiError) console.warn(`Match profile failed (${e.code}), correlation_id=${e.correlationId ?? 'none'}`);
         return undefined;
       })

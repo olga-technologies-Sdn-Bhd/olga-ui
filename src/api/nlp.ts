@@ -73,8 +73,11 @@ export const nlpApi = {
       )
     );
   },
-  getIntent: async (intentId: string) =>
-    withEtag(await client.send<IntentBody>('GET', `/v1/intents/${encodeURIComponent(intentId)}`, undefined, nlp())),
+  getIntent: async (intentId: string, options?: RequestOptions) =>
+    withEtag(await client.send<IntentBody>('GET', `/v1/intents/${encodeURIComponent(intentId)}`, undefined, nlp(options))),
+
+  stopGeneralSharing: (options?: RequestOptions) =>
+    client.post<void>('/v1/intents/stop-sharing', undefined, nlp(options)),
 
   // The primary intent: preview first (replay-safe, no Idempotency-Key), show
   // preview_text, then save with the preview's values passed back unchanged.
@@ -111,6 +114,6 @@ export const nlpApi = {
   // Scores two people from their texts alone (no event, no stored intent).
   // Nearby uses reciprocal (0-1) as the match score.
   scorePair: (body: ScorePairRequest) => client.post<ScorePairResponse>('/v1/matches/score-pair', body, nlp()),
-  getMatchRequest: (requestId: string) =>
-    client.get<MatchRequestStatusResponse>(`/v1/match-requests/${encodeURIComponent(requestId)}`, nlp()),
+  getMatchRequest: (requestId: string, options?: RequestOptions) =>
+    client.get<MatchRequestStatusResponse>(`/v1/match-requests/${encodeURIComponent(requestId)}`, nlp(options)),
 };
