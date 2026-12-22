@@ -1,3 +1,4 @@
+import { relevanceLabel } from '../utils/relevance';
 import { Check, ChevronRight } from 'lucide-react-native';
 import { useMemo } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
@@ -16,25 +17,29 @@ export function MatchRow({ card, sent, onCommit, onOpen }: { card: MatchCard; se
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const { match, profile } = card;
-  const percent = Math.round(match.score * 100);
+  const relevance = relevanceLabel(match.score);
   const headline = profile?.headline || 'Attendee';
   const sub = sentence(profile?.role_category);
   return (
+    <View style={styles.row}>
     <Pressable
       track="live_match_row"
       onPress={onOpen}
       accessibilityRole="button"
-      accessibilityLabel={`${headline}, ${percent}% fit`}
-      style={({ pressed }) => [styles.row, pressed && styles.pressed]}
+      accessibilityLabel={`${headline}, ${relevance}. ${match.reason_text || 'Open profile for details.'}`}
+      accessibilityHint="Opens the relevance reason and profile"
+      style={({ pressed }) => [styles.details, pressed && styles.pressed]}
     >
       <Silhouette size="sm" />
       <View style={styles.text}>
         <Text style={styles.headline}>{headline}</Text>
         <Text style={styles.sub}>
-          <Text style={styles.fit}>{percent}% fit</Text>
+          <Text style={styles.fit}>{relevance}</Text>
           {sub ? ` · ${sub}` : ''}
         </Text>
+        {!!match.reason_text && <Text style={styles.sub}>{match.reason_text}</Text>}
       </View>
+    </Pressable>
       <Pressable
         track={sent ? 'live_match_sent' : 'live_match_commit'}
         onPress={onCommit}
@@ -46,7 +51,7 @@ export function MatchRow({ card, sent, onCommit, onOpen }: { card: MatchCard; se
         {sent && <Check size={14} color={colors.text} strokeWidth={2.6} />}
         <Text style={[styles.commitText, sent && styles.commitTextSent]}>{sent ? 'Sent' : 'Commit'}</Text>
       </Pressable>
-    </Pressable>
+    </View>
   );
 }
 
@@ -73,7 +78,7 @@ export function LiveMatchList({
     <View style={styles.sheet}>
       <View style={styles.titleRow}>
         <Text style={styles.title} accessibilityRole="header">
-          Who fits you here
+          People relevant to your intent
         </Text>
         <Text style={styles.titleNote}>Names after both accept</Text>
       </View>
@@ -96,17 +101,18 @@ const makeStyles = (colors: ThemeColors) =>
   StyleSheet.create({
     // A flat list, X-style: no card, no shadow.
     sheet: { marginTop: 2 },
-    titleRow: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: 8, marginBottom: 2 },
+    titleRow: { flexDirection: 'row', alignItems: 'baseline', flexWrap: 'wrap', justifyContent: 'space-between', gap: 8, marginBottom: 2 },
     title: { fontFamily: fonts.bodyBold, fontSize: 13, fontWeight: semibold, color: colors.text },
-    titleNote: { fontSize: 11.5, color: colors.muted },
+    titleNote: { fontSize: 13, color: colors.muted },
     row: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 7 },
     divider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line },
     pressed: { opacity: 0.6 },
-    text: { flex: 1, gap: 1 },
-    headline: { fontFamily: fonts.bodyBold, fontSize: 13.5, fontWeight: semibold, color: colors.text, lineHeight: 17 },
-    sub: { fontSize: 12, color: colors.muted },
+    details: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 8 },
+    text: { flex: 1, minWidth: 0, gap: 3 },
+    headline: { fontFamily: fonts.bodyBold, fontSize: 15, fontWeight: semibold, color: colors.text, lineHeight: 22 },
+    sub: { fontSize: 14, color: colors.muted },
     fit: { fontFamily: fonts.bodyBold, fontSize: 12, fontWeight: semibold, color: colors.positive },
-    commit: { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 28, paddingHorizontal: 12, borderRadius: 14, backgroundColor: colors.ink },
+    commit: { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 44, flexShrink: 1, paddingHorizontal: 12, borderRadius: 14, backgroundColor: colors.ink },
     commitSent: { backgroundColor: 'transparent', borderWidth: 1, borderColor: colors.outline, paddingHorizontal: 12 },
     commitText: { fontFamily: fonts.bodyBold, fontSize: 12.5, fontWeight: semibold, color: colors.onInk },
     commitTextSent: { color: colors.text },

@@ -9,6 +9,8 @@ import type { CommitQuota } from '../../api/types';
 import { MatchingError, MatchingFailure } from '../../api/matching';
 import { BottomSheet, SheetGroup, SheetOption } from '../../components/BottomSheet';
 import { Button } from '../../components/Button';
+import { DiscoveryGuide } from '../../components/DiscoveryGuide';
+import { MatchingProgress } from '../../components/MatchingProgress';
 import { Card } from '../../components/Card';
 import { DateBlock } from '../../components/DateBlock';
 import { FilterSummary } from '../../components/FilterSummary';
@@ -16,7 +18,7 @@ import { GoLiveDisc } from '../../components/GoLiveDisc';
 import { LiveSummary } from '../../components/LiveSummary';
 import { IncomingCommitsBanner } from '../../components/IncomingCommitsBanner';
 import { LiveMatchList } from '../../components/LiveMatchList';
-import { GoLiveModeSwitch, GoLiveTop, HEADER_ABOVE_WITH_SWITCH } from '../../components/GoLiveModeSwitch';
+import { GoLiveModeSwitch, GoLiveTop, useGoLiveHeaderHeight } from '../../components/GoLiveModeSwitch';
 import { GoLiveRadar, RadarPerson, RadarPhase, useCountUp } from '../../components/GoLiveRadar';
 import { Screen } from '../../components/Screen';
 import { useNearby } from '../../context/NearbyContext';
@@ -69,7 +71,7 @@ const MATCHING_MESSAGES: Record<MatchingFailure, string> = {
   WANT_TEXT_LENGTH_INVALID: 'Update what you’re looking for to 50–1,000 characters in your filters.',
   INTENT_FAILED: "We couldn't read what you're looking for. Try rephrasing it in your filter.",
   MATCHING_FAILED: "You're live, but matching failed.",
-  TIMED_OUT: "You're live, but matching is taking longer than usual.",
+  TIMED_OUT: "Matching is delayed. Event Live is still on; retry or stop it below.",
   CONSENT_DENIED: 'Matching is off. Go Live again and allow matching.',
 };
 
@@ -108,6 +110,7 @@ const EXTEND_OPTIONS = [
 ];
 
 export function GoLiveScreen({ navigation }: Props) {
+  const discoveryHeaderHeight = useGoLiveHeaderHeight();
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const { events, register } = useEvents();
@@ -531,25 +534,26 @@ export function GoLiveScreen({ navigation }: Props) {
         confirmationMessage={`${liveDuration === 'event' ? 'Stay live until this event ends.' : `Go Live for up to ${LIVE_DURATIONS[durationIndex].label}.`} Your role and what you’re looking for may appear in event matches.`}
         onOpenMatches={openMatches}
         beforeConfirm={() => confirmVisible(privacy.paused, () => setPrivacy({ paused: false }))}
-        headerAbove={!isLive ? HEADER_ABOVE_WITH_SWITCH : undefined}
+        headerAbove={!isLive ? discoveryHeaderHeight : undefined}
       />
 
+      <DiscoveryGuide />
       {phase === 'idle' && (
         <>
           <Text style={styles.lead}>Tap or hold to Go Live at this event</Text>
-          <Text style={styles.center}>Only checked-in members who fit your intent can see you. It ends when you leave or the event ends.</Text>
+          <Text style={styles.center}>Eligible members at this event may see your role and intent. Check-in may be required. Stop Event Live to end visibility, or wait until the time shown.</Text>
         </>
       )}
-      {phase === 'searching' && <Text style={[styles.fitLine, styles.centredText]}>Finding your people…</Text>}
-      {phase === 'found' && (
+      {searching && <MatchingProgress previousCount={topMatches(matches, passedIds).length} />}
+      {(phase === 'found' || (searching && people.length > 0)) && (
         <>
           <View style={styles.fitBlock}>
             <Text style={styles.fitLine}>
-              {Math.max(1, counted)} fit your intent
+              {searching ? people.length : Math.max(1, counted)} relevant people
             </Text>
             {typeof liveCount === 'number' && liveCount > count && (
               <Text style={styles.fitSub}>
-                {liveCount} checked in · only these {count} can see you
+                {liveCount} members live · results are ranked for your intent
               </Text>
             )}
           </View>
@@ -592,7 +596,7 @@ export function GoLiveScreen({ navigation }: Props) {
         </>
       )}
       {awaitingCheckIn && <Text style={styles.center}>{CHECK_IN_NOTE}</Text>}
-      {error && <Text style={styles.error}>{error}</Text>}
+      {error && <Text style={styles.error} accessibilityRole="alert">{error}</Text>}
       {error && !cleanIntentText(intentText) && <Button track="edit_intent" label="Update your intent" variant="secondary" small onPress={openFilter} />}
       {isLive && matchingFailed && !searching && !stopping && (
         <Button track="try_matching_again"
@@ -622,7 +626,7 @@ export function GoLiveScreen({ navigation }: Props) {
             accessibilityRole="button"
             suppressHighlighting
           >
-            {stopping ? 'Ending…' : 'End live session'}
+            {stopping ? 'Stopping…' : 'Stop Event Live'}
           </Text>
         </View>
       )}

@@ -2,6 +2,7 @@ import { Check } from 'lucide-react-native';
 import { Children, Fragment, isValidElement, useMemo } from 'react';
 import { KeyboardAvoidingView, Modal, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Pressable } from './Pressable';
+import { useReduceMotion } from './sci/useReduceMotion';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { radius, ThemeColors } from '../theme/colors';
 import { useTheme } from '../theme/ThemeContext';
@@ -18,11 +19,12 @@ type Props = {
 // Bottom sheet in the prototype's card style (same backdrop as
 // ComingSoonModal). The prototype has no sheets of its own.
 export function BottomSheet({ visible, onClose, title, subtitle, children }: Props) {
+  const reduceMotion = useReduceMotion();
   const { colors } = useTheme();
   const { bottom } = useSafeAreaInsets();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   return (
-    <Modal visible={visible} transparent animationType="slide" statusBarTranslucent onRequestClose={onClose}>
+    <Modal visible={visible} transparent animationType={reduceMotion ? 'none' : 'slide'} statusBarTranslucent onRequestClose={onClose}>
       {/* The modal window doesn't resize for the keyboard, so lift the sheet
           itself above it (e.g. the report note). */}
       <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>

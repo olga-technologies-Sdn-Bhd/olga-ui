@@ -6,6 +6,7 @@ import { Button } from '../../components/Button';
 import { Card } from '../../components/Card';
 import { Pill } from '../../components/Pill';
 import { Screen } from '../../components/Screen';
+import { RELEVANCE_EXPLANATION } from '../../utils/relevance';
 import { MATCH_LIMIT } from '../../config/env';
 import { useNearby } from '../../context/NearbyContext';
 import type { NearbyPerson } from '../../nearby/types';
@@ -41,7 +42,7 @@ export function NearbyPersonSummary({
           <Text style={styles.h3}>{card.h}</Text>
           {!!card.r && <Text style={styles.sub}>{card.r}</Text>}
         </View>
-        <Pill label={percent ?? scoreLabel(person)} tone="positive" />
+        <View style={styles.score}><Pill label={percent ?? `${scoreLabel(person)} relevance`} tone="positive" /></View>
       </View>
       <Text style={styles.label}>Looking for</Text>
       <Text style={styles.want}>{card.w}</Text>
@@ -67,11 +68,12 @@ export function NearbyPeopleScreen({ navigation }: Props) {
       <View>
         <Text style={styles.eyebrow}>Nearby</Text>
         <Text style={styles.h2}>People near you</Text>
+        <Text style={styles.sub}>{RELEVANCE_EXPLANATION} A ~ marks an estimate made on this phone.</Text>
       </View>
 
       {shown.length === 0 && (
         <Card>
-          <Text style={styles.sub}>Nobody nearby right now. People appear here as they come close and go live.</Text>
+          <Text style={styles.sub}>{available ? 'No nearby people found right now. Keep Ol-ga open while Nearby is on.' : 'Bluetooth Nearby is off. Turn it on from Anywhere to discover people close by.'}</Text>
         </Card>
       )}
 
@@ -110,7 +112,8 @@ const makeStyles = (colors: ThemeColors) =>
     sub: { fontSize: typeSize.supporting, lineHeight: 21, color: colors.muted, marginTop: 2 },
     label: { fontFamily: fonts.monoBold, fontSize: 10, letterSpacing: 1.2, textTransform: 'uppercase', color: colors.muted, fontWeight: semibold, marginTop: 12 },
     want: { fontSize: 13, lineHeight: 19, color: colors.text, marginTop: 4 },
-    row: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+    score: { maxWidth: '100%' },
+    row: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 12 },
     actions: { flexDirection: 'row', gap: 10, marginTop: 12 },
     footer: { fontSize: 11, lineHeight: 16, color: colors.muted, textAlign: 'center' },
   });

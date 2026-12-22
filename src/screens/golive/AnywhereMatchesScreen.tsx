@@ -17,6 +17,7 @@ import { useTheme } from '../../theme/ThemeContext';
 import { fonts, semibold, typeSize } from '../../theme/typography';
 import { commitErrorMessage } from '../../utils/commitText';
 import { haptics } from '../../utils/haptics';
+import { RELEVANCE_EXPLANATION } from '../../utils/relevance';
 import { MatchSummary } from './LiveMatchesScreen';
 
 type Props = NativeStackScreenProps<GoLiveStackParamList, 'AnywhereMatches'>;
@@ -76,13 +77,14 @@ export function AnywhereMatchesScreen({ navigation }: Props) {
       <BackHeader onBack={() => navigation.goBack()} />
       <View>
         <Text style={styles.eyebrow}>Anywhere</Text>
-        <Text style={styles.h2}>Matches</Text>
+        <Text style={styles.h2}>Relevant people</Text>
+        <Text style={styles.sub}>{RELEVANCE_EXPLANATION}</Text>
         {shown.length > 0 && <Text style={styles.sub}>Names are shared if they accept your connection request.</Text>}
       </View>
 
       {shown.length === 0 && (
         <Card>
-          <Text style={styles.sub}>No matches yet. Try making what you’re looking for more specific: the role, the industry and the market.</Text>
+          <Text style={styles.sub}>{generalMatches === null ? 'No completed search yet. Return to Anywhere to start matching.' : 'No relevant people found in this search. Try a more specific role, industry or market.'}</Text>
         </Card>
       )}
 

@@ -1,13 +1,15 @@
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { ApiError } from '../../api/client';
+import { ApiError, REQUEST_CANCELLED } from '../../api/client';
 import { MatchCard, MatchingError } from '../../api/matching';
 import { BackHeader } from '../../components/BackHeader';
 import { MATCH_LIMIT } from '../../config/env';
 import { Button } from '../../components/Button';
 import { Card } from '../../components/Card';
 import { Pill } from '../../components/Pill';
+import { MatchingProgress } from '../../components/MatchingProgress';
+import { RELEVANCE_EXPLANATION, relevanceLabel } from '../../utils/relevance';
 import { ReportMemberLink, ReportMemberSheet } from '../../components/ReportMemberSheet';
 import { Screen } from '../../components/Screen';
 import { Silhouette } from '../../components/Silhouette';
@@ -44,9 +46,9 @@ export function MatchSummary({ card, percent }: { card: MatchCard; percent?: str
           <Text style={styles.h3}>{profile?.headline || 'Attendee'}</Text>
           {profile?.role_category && <Text style={styles.sub}>{profile.role_category}</Text>}
         </View>
-        <Pill label={percent ?? `${Math.round(match.score * 100)}%`} tone="positive" />
+        <View style={styles.score}><Pill label={percent ?? relevanceLabel(match.score)} tone="positive" /></View>
       </View>
-      {!!reason && <Text style={styles.reason}><Text style={styles.h3}>Why you fit: </Text>{reason}</Text>}
+      {!!reason && <Text style={styles.reason}><Text style={styles.h3}>Why this is relevant: </Text>{reason}</Text>}
     </>
   );
 }
@@ -56,29 +58,32 @@ export function LiveMatchesScreen({ navigation }: Props) {
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const { activeEvent, activeUntil, matches, runMatching, passedIds, pass, committedIds } = useLive();
   const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
   // The member being reported (SAF-01), if any.
   const [reporting, setReporting] = useState<MatchCard | null>(null);
   const shown = topMatches(matches, passedIds);
 
   // Go Live already ran matching; only run it here when there's nothing yet.
   const load = useCallback(async () => {
-    if (!activeEvent) return;
+    if (!activeEvent || loading) return;
+    setLoading(true);
     setError(null);
     try {
       const found = await runMatching();
-      if (!found.length) navigation.replace('EmptyRoom');
+      if (!found.length && navigation.isFocused()) navigation.replace('EmptyRoom');
     } catch (e) {
+      if (e instanceof ApiError && e.code === REQUEST_CANCELLED) { setError('Search stopped. Return to Go Live to review who can see you.'); return; }
       if (e instanceof MatchingError)
         setError(
           e.reason === 'TIMED_OUT'
-            ? 'Still matching. Try again in a moment.'
+            ? 'Matching is delayed. Try again; this is not a no-results response.'
             : e.reason === 'CONSENT_DENIED'
               ? 'Matching is off.'
               : "Couldn't find relevant people right now."
         );
       else setError(e instanceof ApiError && e.status > 0 ? "Couldn't load matches. Try again." : "Couldn't connect. Try again.");
-    }
-  }, [activeEvent, runMatching, navigation]);
+    } finally { setLoading(false); }
+  }, [activeEvent, runMatching, navigation, loading]);
 
   useEffect(() => {
     if (matches === null) load();
@@ -95,12 +100,14 @@ export function LiveMatchesScreen({ navigation }: Props) {
       />
       <View>
         <Text style={styles.eyebrow}>{activeEvent?.name ?? 'Event'}</Text>
-        <Text style={styles.h2}>Who fits you here</Text>
+        <Text style={styles.h2}>Relevant people</Text>
+        <Text style={styles.sub}>{RELEVANCE_EXPLANATION}</Text>
         <Text style={styles.sub}>Names after both accept.</Text>
       </View>
 
-      {matches === null && !error && <Text style={styles.sub}>Finding people worth meeting…</Text>}
-      {error && <Text style={[styles.sub, { color: colors.danger }]}>{error}</Text>}
+      {loading && <MatchingProgress previousCount={shown.length} />}
+      {matches === null && !loading && !error && <Text style={styles.sub}>No completed search yet. Return to Go Live to start matching.</Text>}
+      {error && <View><Text style={[styles.sub, { color: colors.danger }]} accessibilityRole="alert">{error}</Text><Button track="retry_live_matches" label="Try matching again" variant="secondary" loading={loading} onPress={load} /></View>}
       {matches !== null && matches.length > 0 && shown.length === 0 && (
         <Card>
           <Text style={styles.sub}>You've passed on everyone for now. More relevant people appear when someone new goes live.</Text>
@@ -144,7 +151,8 @@ const makeStyles = (colors: ThemeColors) =>
     h3: { fontFamily: fonts.headingBold, fontSize: 14, fontWeight: semibold, color: colors.text },
     sub: { fontSize: typeSize.supporting, lineHeight: 21, color: colors.muted, marginTop: 2 },
     reason: { fontSize: typeSize.supporting, lineHeight: 21, color: colors.text, marginTop: 10 },
-    row: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+    score: { maxWidth: '100%' },
+    row: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 12 },
     actions: { flexDirection: 'row', gap: 10, marginTop: 12 },
     footer: { fontSize: 11, color: colors.muted, textAlign: 'center' },
   });

@@ -148,7 +148,7 @@ export function SciPersonSheet({
           <View style={styles.sheetTop}>
             <SciScoreDial score={score} band={c.band} estimated={c.is_estimated} size={64} />
             <View style={styles.text}>
-              <Text style={styles.fit}>{score === null ? 'No score yet' : `${score}% fit`}</Text>
+              <Text style={styles.fit}>{score === null ? 'No score yet' : `${score}% relevance`}</Text>
               <Text style={styles.sub}>{[b, lifecycleLabel(c.lifecycle_state)].filter(Boolean).join(' · ')}</Text>
             </View>
           </View>

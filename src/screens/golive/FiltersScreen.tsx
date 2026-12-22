@@ -115,7 +115,7 @@ export function FiltersScreen({ navigation, route }: Props) {
 
       <View style={styles.groupTight}>
         <View style={styles.matchRow}>
-          <Text style={styles.heading}>Minimum match</Text>
+          <Text style={styles.heading}>Minimum relevance</Text>
           <Text style={styles.matchValue}>{minMatch}%</Text>
         </View>
         <Text style={styles.hint}>Only people who fit at least this well show up.</Text>

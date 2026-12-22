@@ -9,10 +9,12 @@ import { REQUEST_CANCELLED, ApiError } from '../../api/client';
 import { GENERAL_DURATIONS, MatchCard, MatchingError, MatchingFailure } from '../../api/matching';
 import { BleDebugPanel } from '../../components/BleDebugPanel';
 import { Button } from '../../components/Button';
+import { DiscoveryGuide } from '../../components/DiscoveryGuide';
+import { MatchingProgress } from '../../components/MatchingProgress';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { showDialog } from '../../components/DialogHost';
 import { FilterSummary } from '../../components/FilterSummary';
-import { GoLiveModeSwitch, GoLiveTop, HEADER_ABOVE_WITH_SWITCH } from '../../components/GoLiveModeSwitch';
+import { GoLiveModeSwitch, GoLiveTop, useGoLiveHeaderHeight } from '../../components/GoLiveModeSwitch';
 import { AVATAR_INK, GoLiveRadar, pastelFor, RadarPerson, RadarPhase, useCountUp } from '../../components/GoLiveRadar';
 import { NearbyAvatar } from '../../components/NearbyAvatar';
 import { Pill } from '../../components/Pill';
@@ -87,6 +89,7 @@ type Props = {
 // over Bluetooth (Nearby). Both land on the same radar; with no internet,
 // only the Bluetooth half runs.
 export function AnywhereView({ navigation, onSwitchMode }: Props) {
+  const discoveryHeaderHeight = useGoLiveHeaderHeight();
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const {
@@ -315,7 +318,7 @@ export function AnywhereView({ navigation, onSwitchMode }: Props) {
       ? 'idle'
       : count > 0
         ? 'found'
-        : generalMatches !== null && !nearbyOn
+        : generalMatches !== null && !nearbyOn && !error
           ? 'empty'
           : 'live';
   const openFound = useCallback(() => (shown.length > 0 ? openMatches() : openNearby()), [shown.length, openMatches, openNearby]);
@@ -375,16 +378,17 @@ export function AnywhereView({ navigation, onSwitchMode }: Props) {
           : `Your role and what you’re looking for may appear in matches for up to ${GENERAL_DURATIONS[durationIndex].label}. Nearby can also use Bluetooth while Ol-ga is open.`}
         onOpenMatches={openFound}
         beforeConfirm={() => confirmVisible(privacy.paused, () => setPrivacy({ paused: false }))}
-        headerAbove={HEADER_ABOVE_WITH_SWITCH}
+        headerAbove={discoveryHeaderHeight}
       />
 
+      <DiscoveryGuide />
       {(live || searching || stopping || attemptedSharing.current) && (
         <View style={[styles.visible, stopping && styles.dimmed]}>
           <View>
             <Text style={styles.h3}>{sharing ? 'Sharing your intent' : nearbyOn ? 'Visible close by' : searching ? 'Finding matches' : 'Sharing status unconfirmed'}</Text>
             <Text style={styles.sub}>{visibleSub}</Text>
           </View>
-          <Button track="end_go_live" label="End Go Live" variant="secondary" small loading={stopping} onPress={stop} />
+          <Button track="end_go_live" label="Stop Anywhere & Nearby" variant="secondary" small loading={stopping} onPress={stop} />
         </View>
       )}
 
@@ -394,14 +398,14 @@ export function AnywhereView({ navigation, onSwitchMode }: Props) {
           <Text style={styles.center}>Use Go Live without an event to find matches anywhere and discover people nearby.</Text>
         </>
       )}
-      {phase === 'searching' && <Text style={styles.searching}>Finding the most relevant people…</Text>}
+      {searching && <MatchingProgress previousCount={shown.length} />}
       {phase === 'live' && nearbyOn && (
         <>
-          <Text style={styles.lead}>{generalMatches?.length === 0 ? 'No matches anywhere yet' : 'Looking around you…'}</Text>
+          <Text style={styles.lead}>{!error && generalMatches?.length === 0 ? 'No matches anywhere yet' : 'Nearby discovery is on'}</Text>
           <Text style={styles.center}>Keep Ol-ga open. People close by appear as they come near.</Text>
         </>
       )}
-      {phase === 'found' && shown.length > 0 && (
+      {(phase === 'found' || searching) && shown.length > 0 && (
         <Pressable track="view_matches"
           onPress={openMatches}
           accessibilityRole="button"
@@ -418,13 +422,13 @@ export function AnywhereView({ navigation, onSwitchMode }: Props) {
           <View style={styles.flex}>
             <Text style={styles.h3}>Matches found</Text>
             <Text style={styles.sub}>
-              {Math.max(1, counted)} great {counted <= 1 ? 'connection' : 'connections'}, anywhere
+              {searching ? shown.length : Math.max(1, counted)} relevant people, anywhere
             </Text>
           </View>
           <ChevronRight size={20} color={colors.muted} />
         </Pressable>
       )}
-      {phase === 'found' && close.length > 0 && (
+      {(phase === 'found' || searching) && close.length > 0 && (
         <Pressable track="view_nearby"
           onPress={openNearby}
           accessibilityRole="button"
@@ -453,7 +457,7 @@ export function AnywhereView({ navigation, onSwitchMode }: Props) {
           <Text style={styles.center}>Try making what you’re looking for more specific: the role, the industry and the market.</Text>
         </>
       )}
-      {error && <Text style={styles.error}>{error}</Text>}
+      {error && <Text style={styles.error} accessibilityRole="alert">{error}</Text>}
       {bluetoothNote && <Text style={styles.error}>{bluetoothNote}</Text>}
       {offline && (
         <Text style={styles.center}>Nearby discovery and new Commits are paused until Ol-ga can reach your privacy settings.</Text>

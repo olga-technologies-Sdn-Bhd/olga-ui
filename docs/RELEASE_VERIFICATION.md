@@ -29,3 +29,9 @@ Run from each repository in CI or an explicitly authorized verification environm
 - Portal: `npm run lint`, `npm run typecheck`, and `npm test`.
 
 PostgreSQL-dependent tests require `OLGA_TEST_POSTGRES` pointing to a disposable PostgreSQL 17 database with the intended schema and migration set. In-memory tests do not validate SQL permissions, triggers, transactions, or deployed services. Complete device and staging checks before rollout. No local runtime checks were performed as part of this change.
+
+## Focused UX checks
+
+Use the local Go Live and Commit reference videos for visual comparison. Verify that the ring remains the main action and the visibility guide stays secondary. Check Event Live, Anywhere and Bluetooth Nearby separately and together; closing the app must not imply that Anywhere has stopped. Verify that check-in copy follows the event policy.
+
+Check searching, delayed, failed and completed-empty searches, including a refresh with previous results. Relevance labels describe ranking, not probability. Confirm that server-provided reasons are available on match rows and profiles. On iOS and Android, check large text, reduced motion, VoiceOver/TalkBack order, separate profile/Commit actions and reachable stop controls. These device checks have not been run locally.
