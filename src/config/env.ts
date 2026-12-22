@@ -37,8 +37,7 @@ if (APP_ENV === 'local' && !__DEV__) {
   throw new Error("APP_ENV 'local' can't be used in a release build");
 }
 
-// Both Olga.Core and olga-nlp-api run without authentication for the MVP
-// (deliberate scope decision); calls carry X-Member-Id, not a token.
+// Core and NLP require the same revocable member bearer session.
 export const CORE_API_URL = requireUrl('Core API URL', environment.coreApiUrl);
 
 // Chat has no real-time channel yet, so it polls while the screen is focused.

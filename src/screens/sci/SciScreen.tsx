@@ -182,7 +182,7 @@ export function SciScreen({ navigation, route }: Props) {
             <Info size={14} color={colors.muted} strokeWidth={2.2} />
           </Pressable>
           <NetworkRing count={sciCount} goal={countOrNull(displayedSummary?.goal?.goal_value)} people={closest} meInitials={initialsOf(name ?? '')} />
-          {updating && <SciRefreshStatus slow={timedOut} onRetry={restartPolling} />}
+          {(updating || !!summary) && <SciRefreshStatus updating={updating} slow={timedOut} onRetry={restartPolling} />}
 
           <View style={styles.legend}>
             {LAYERS.map((l) => (

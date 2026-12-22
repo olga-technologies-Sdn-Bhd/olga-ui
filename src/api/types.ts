@@ -40,6 +40,8 @@ export type RegisterMemberRequest = {
 };
 
 export type RegisterMemberBody = {
+  session_token?: string;
+  session_expires_at?: string;
   member_id: string;
   email_hint?: string;
   phone_hint?: string;
@@ -54,6 +56,8 @@ export type MemberLookupRequest = {
 };
 
 export type MemberLookupBody = {
+  session_token?: string;
+  session_expires_at?: string;
   member_id: string;
   email_verified?: boolean;
   phone_verified?: boolean;

@@ -2,18 +2,18 @@ import { StyleSheet, Text, View } from 'react-native';
 import { useTheme } from '../../theme/ThemeContext';
 import { Pressable } from '../Pressable';
 
-type Props = { slow: boolean; onRetry: () => void; color?: string };
+type Props = { updating: boolean; slow: boolean; onRetry: () => void; color?: string };
 
 // Keep the last confirmed SCI visible. Status is inline and never blocks use.
-export function SciRefreshStatus({ slow, onRetry, color }: Props) {
+export function SciRefreshStatus({ updating, slow, onRetry, color }: Props) {
   const { colors } = useTheme();
   const textColor = color ?? colors.muted;
   return (
     <View style={styles.wrap}>
       <Text accessibilityLiveRegion="polite" style={[styles.text, { color: textColor }]}>
-        {slow ? 'Still refreshing. You can keep exploring.' : 'Refreshing your SCI…'}
+        {updating ? (slow ? 'Still refreshing. You can keep exploring.' : 'Refreshing your SCI…') : 'Latest Data'}
       </Text>
-      {slow && (
+      {updating && slow && (
         <Pressable
           track="sci_refresh_retry"
           accessibilityRole="button"

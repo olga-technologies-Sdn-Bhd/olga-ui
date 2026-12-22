@@ -38,9 +38,7 @@ export class ApiError extends Error {
   }
 }
 
-// X-Member-Id source. AuthContext registers this once the member ID is stored
-// after POST /v1/members; until then no header is sent (the server then
-// silently acts as dev member A123, so member-scoped calls must wait for it).
+// Member ID is used for local cache keys only; the API derives identity from the session.
 let memberIdProvider: () => string | null = () => null;
 
 export function setMemberIdProvider(provider: () => string | null) {
@@ -51,11 +49,10 @@ export function getMemberId() {
   return memberIdProvider();
 }
 
-// Entra access token for `Authorization: Bearer` (Docs/MOBILE_ENTRA_EXTERNAL_ID
-// §7). Olga.Core doesn't validate it yet (MVP: X-Member-Id still identifies
-// the member) — sent so the app is ready when the API starts enforcing it.
-// Never logged.
+// Revocable application session token. Never logged.
 let accessTokenProvider: () => string | null = () => null;
+let sessionRejected: (token: string) => Promise<void> = async () => {};
+export function setSessionRejectedHandler(handler: (token: string) => Promise<void>) { sessionRejected = handler; }
 
 export function setAccessTokenProvider(provider: () => string | null) {
   accessTokenProvider = provider;
@@ -65,8 +62,6 @@ export function setAccessTokenProvider(provider: () => string | null) {
 // the same member and token headers every other Core call carries.
 export function imageHeaders(): Record<string, string> {
   const headers: Record<string, string> = {};
-  const memberId = memberIdProvider();
-  if (memberId) headers['X-Member-Id'] = memberId;
   const token = accessTokenProvider();
   if (token) headers.Authorization = `Bearer ${token}`;
   return headers;
@@ -145,8 +140,6 @@ async function send<T>(
   const isForm = typeof FormData !== 'undefined' && body instanceof FormData;
   const finalHeaders: Record<string, string> = { Accept: 'application/json' };
   if (body !== undefined && !isForm) finalHeaders['Content-Type'] = 'application/json';
-  const memberId = memberIdProvider();
-  if (memberId) finalHeaders['X-Member-Id'] = memberId;
   if (method !== 'GET' && idempotencyKey !== null) finalHeaders['Idempotency-Key'] = idempotencyKey ?? newIdempotencyKey();
   Object.assign(finalHeaders, headers);
 
@@ -169,7 +162,12 @@ async function send<T>(
       signal: controller.signal,
     });
     const text = response.status === 204 ? '' : await response.text();
-    if (!response.ok) throw toApiError(response, text);
+    if (!response.ok) {
+      if (response.status === 401 && finalHeaders.Authorization?.startsWith('Bearer olg_')) {
+        await sessionRejected(finalHeaders.Authorization.slice(7));
+      }
+      throw toApiError(response, text);
+    }
     let data: T;
     try {
       data = (text ? JSON.parse(text) : undefined) as T;
@@ -248,7 +246,7 @@ async function sendTracked<T>(baseUrl: string, method: Method, path: string, bod
 }
 
 type ClientConfig = {
-  // Add the signed-in user's Entra access token as a Bearer header.
+  // Add the signed-in member's application session as a Bearer header.
   sendAccessToken?: boolean;
 };
 

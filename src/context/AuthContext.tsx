@@ -1,5 +1,6 @@
+import { apiSessionRevision, invalidateApiSessionRequests, clearApiSession, getApiSessionToken, getApiSessionMemberId, hasApiSession, onApiSessionRejected, rejectApiSession, restoreApiSession } from '../auth/apiSession';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { ApiError, newIdempotencyKey, setAccessTokenProvider, setMemberIdProvider, withRetries } from '../api/client';
+import { ApiError, newIdempotencyKey, setAccessTokenProvider, setMemberIdProvider, setSessionRejectedHandler, withRetries } from '../api/client';
 import { clearCache } from '../api/offlineCache';
 import { clearConnectedContacts } from '../sci/connectedContacts';
 import { forgetAllSources } from '../sci/contactSources';
@@ -91,9 +92,8 @@ const AuthContext = createContext<AuthState | undefined>(undefined);
 // The reads that decide who signs in are retried while Core wakes up (dev
 // scales to zero), instead of one long wait that can run out.
 const memberApi: MemberApi = {
-  getMyProfile: (memberId) => withRetries((timeoutMs) => coreApi.getMyProfile({ headers: { 'X-Member-Id': memberId }, timeoutMs })),
-  updateMyProfile: (memberId, body, ifMatch) =>
-    coreApi.updateMyProfile(body, ifMatch, { headers: { 'X-Member-Id': memberId } }),
+  getMyProfile: (_memberId) => withRetries((timeoutMs) => coreApi.getMyProfile({ timeoutMs })),
+  updateMyProfile: (_memberId, body, ifMatch) => coreApi.updateMyProfile(body, ifMatch),
   // Lookup changes nothing, so one key for every attempt is enough.
   lookupMember: (email) => {
     const idempotencyKey = newIdempotencyKey();
@@ -113,14 +113,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [store, setStore] = useState<MemberStore | null>(null);
   const [member, setMember] = useState<StoredMember | null>(null);
   const memberRef = useRef<StoredMember | null>(null);
-  // Latest Entra access token for the Bearer header (read at request time).
-  const accessTokenRef = useRef<string | null>(null);
-  accessTokenRef.current = accessToken;
   const registrationKey = useRef<string | null>(null);
   // The number being verified and, once the code is checked, its proof.
   // Memory only: never stored or logged.
   const phoneRef = useRef<{ phone: string; proof?: PhoneProof } | null>(null);
   const restoreChecked = useRef(false);
+  const endingSession = useRef(false);
   const [restoreLookup, setRestoreLookup] = useState(true);
   const [notice, setNotice] = useState<string | null>(null);
   const clearNotice = useCallback(() => setNotice(null), []);
@@ -149,6 +147,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         await clearPendingText(cached.member_id).catch(() => false);
         await clearNearby(cached.member_id);
       }
+      await clearApiSession();
       await entraLogOut();
       await persist({ ...withoutMember(latest, forEmail), current: null });
       registrationKey.current = null;
@@ -159,10 +158,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     [entraLogOut, persist, applyMember]
   );
 
-  // Every Olga API call reads X-Member-Id from here.
+  // Cache identity and API credential are independent of the Entra login proof.
   useEffect(() => {
     setMemberIdProvider(() => memberRef.current?.member_id ?? null);
-    setAccessTokenProvider(() => accessTokenRef.current);
+    setAccessTokenProvider(getApiSessionToken);
+    setSessionRejectedHandler(rejectApiSession);
     setEmailProofProvider(getEmailProof);
   }, [getEmailProof]);
 
@@ -184,7 +184,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [signedInMemberId]);
 
   useEffect(() => {
-    loadMemberStore().then((loaded) => {
+    Promise.all([loadMemberStore(), restoreApiSession()]).then(([loaded]) => {
       setStore(loaded);
 
     });
@@ -203,41 +203,54 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (!storesLoaded || restoreChecked.current || !store) return;
     restoreChecked.current = true;
-    const sessionKey = accessToken && email ? email : !accessToken && isPhoneKey(store.current) ? store.current : null;
+    const expectedRevision = apiSessionRevision();
+    const stillCurrent = () => expectedRevision === apiSessionRevision();
+    const sessionKey = accessToken && email ? email : hasApiSession() ? store.current : null;
     const storedMember = sessionKey ? store.members[sessionKey] : undefined;
-    const cached = storedMember;
+    const cached = storedMember && hasApiSession() && getApiSessionMemberId() === storedMember.member_id ? storedMember : undefined;
     if (accessToken && email) {
       // Recheck the identity-to-member binding, since an email may have been
       // changed while this device was signed in. A saved session can still be
       // used offline when the server cannot be reached.
       lookupExistingMember(email, memberApi)
         .then(async (lookup) => {
+          if (!stillCurrent()) return;
           if (lookup.status === 'deletion_pending') return signOutPendingDeletion(email, lookup.dueAt);
           if (lookup.status === 'found' && lookup.member.email_verified === true) {
             const latest = await loadMemberStore();
+            if (!stillCurrent()) return;
             await persist(withMember({ ...latest, current: email }, email, lookup.member));
-            applyMember(lookup.member);
+            if (stillCurrent()) applyMember(lookup.member);
           } else if (lookup.status === 'unavailable' && cached) {
-            applyMember(cached);
+            if (stillCurrent()) applyMember(cached);
           } else if (cached || lookup.status !== 'not_registered') {
-            await persist({ ...withoutMember(await loadMemberStore(), email), current: null });
+            const latest = await loadMemberStore();
+            if (!stillCurrent()) return;
+            await persist({ ...withoutMember(latest, email), current: null });
+            if (!stillCurrent()) return;
             await entraLogOut();
-            applyMember(null);
+            if (stillCurrent()) applyMember(null);
             if (lookup.status === 'unavailable') setNotice('Could not check your registered account. Please sign in again when connected.');
           }
         })
         .finally(() => setRestoreLookup(false));
       return;
     }
-    applyMember(cached ?? null);
+    if (!cached && store.current) {
+      void persist({ ...store, current: null });
+      setNotice('Please sign in again to continue.');
+    }
+    if (stillCurrent()) applyMember(cached ?? null);
     setRestoreLookup(false);
     if (!cached || !sessionKey) return;
     refreshMember(cached, memberApi).then(async (result) => {
+      if (!stillCurrent()) return;
       if (memberRef.current?.member_id !== cached.member_id) return; // logged out meanwhile
       const latest = await loadMemberStore();
+      if (!stillCurrent()) return;
       if (result.status === 'stale') {
         await persist(withoutMember(latest, sessionKey));
-        applyMember(null); // -> onboarding (name + mobile, no new OTP)
+        if (stillCurrent()) applyMember(null); // -> onboarding (name + mobile, no new OTP)
       } else if (result.status === 'not_active') {
         // Only an email can be looked up without a fresh code.
         if (!accessToken || !email) return;
@@ -245,7 +258,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         if (lookup.status === 'deletion_pending') await signOutPendingDeletion(email, lookup.dueAt);
       } else {
         await persist(withMember({ ...latest, current: sessionKey }, sessionKey, result.member));
-        applyMember((isPhoneKey(sessionKey) ? result.member.phone_verified : result.member.email_verified) === true ? result.member : null);
+        if (stillCurrent()) applyMember((isPhoneKey(sessionKey) ? result.member.phone_verified : result.member.email_verified) === true ? result.member : null);
       }
     });
   }, [storesLoaded, store, accessToken, email, applyMember, persist, signOutPendingDeletion, entraLogOut]);
@@ -490,22 +503,36 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   );
 
   const logOut = useCallback(async () => {
-    setNeedsWorkSetup(false);
-    // Before the member is cleared: the call needs X-Member-Id.
-    await removeDevice().catch(() => {});
-    // What was kept on the phone for offline use goes with the session.
-    memberRef.current = null;
-    clearConnectedContacts();
-    if (member?.member_id) await forgetAllSources(member.member_id).catch(() => undefined);
-    if (member?.member_id) await Promise.all([clearCache(member.member_id), clearPendingText(member.member_id).catch(() => false)]);
-    await entraLogOut();
-    // Keep the member records so the same email signs straight back in.
-    const latest = await loadMemberStore();
-    await persist({ ...latest, current: null });
-    registrationKey.current = null;
-    phoneRef.current = null;
-    applyMember(null);
+    if (endingSession.current) return;
+    endingSession.current = true;
+    invalidateApiSessionRequests();
+    try {
+      setNeedsWorkSetup(false);
+      // Revoke the server session before clearing this device.
+      await removeDevice().catch(() => {});
+      await coreApi.revokeSession().catch(() => {});
+      await clearApiSession();
+      // What was kept on the phone for offline use goes with the session.
+      memberRef.current = null;
+      clearConnectedContacts();
+      if (member?.member_id) await forgetAllSources(member.member_id).catch(() => undefined);
+      if (member?.member_id) await Promise.all([clearCache(member.member_id), clearPendingText(member.member_id).catch(() => false)]);
+      await entraLogOut();
+      // Keep the member records so the same email signs straight back in.
+      const latest = await loadMemberStore();
+      await persist({ ...latest, current: null });
+      registrationKey.current = null;
+      phoneRef.current = null;
+      applyMember(null);
+    } finally { endingSession.current = false; }
   }, [entraLogOut, applyMember, persist, member?.member_id]);
+
+  useEffect(() => {
+    onApiSessionRejected(() => {
+      void logOut().finally(() => setNotice('Your session ended. Please sign in again.'));
+    });
+    return () => onApiSessionRejected(null);
+  }, [logOut]);
 
   const contactUpdated = useCallback(async (profile: Profile, provider: ContactProvider, value: string) => {
     const current = memberRef.current;
@@ -556,6 +583,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       await clearCache(memberId);
       await clearPendingText(memberId).catch(() => false);
       await clearNearby(memberId);
+      await clearApiSession();
       await entraLogOut();
       const latest = await loadMemberStore();
       await persist({ ...withoutMember(latest, memberKey), current: null });

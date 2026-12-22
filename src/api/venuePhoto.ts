@@ -6,11 +6,7 @@ import { imageHeaders } from './client';
 // and never saved.
 export async function fetchVenuePhoto(venueId: string, signal?: AbortSignal): Promise<Response | null> {
   const url = `${CORE_API_URL}/v1/venues/${encodeURIComponent(venueId)}/image`;
-  const { Authorization, ...memberOnly } = imageHeaders();
-  // Dev accepts X-Member-Id only when no token is sent. Elsewhere Core asks
-  // for a token, so a 401 is tried again with it.
-  let res = await fetch(url, { headers: memberOnly, signal });
-  if (res.status === 401 && Authorization) res = await fetch(url, { headers: { ...memberOnly, Authorization }, signal });
+  const res = await fetch(url, { headers: imageHeaders(), signal });
   return res.ok ? res : null;
 }
 

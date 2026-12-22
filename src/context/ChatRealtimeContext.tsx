@@ -34,7 +34,7 @@ export function ChatRealtimeProvider({ children }: { children: React.ReactNode }
     let stopped = false;
 
     // The SignalR client's own negotiate edits URL.pathname, which React
-    // Native's URL doesn't allow. So the app asks Core (X-Member-Id) for the
+    // Native's URL doesn't allow. So the app asks Core with its member session for the
     // Azure SignalR address and token itself and opens the WebSocket straight
     // there; every (re)connect negotiates again for a fresh token.
     const connect = async () => {

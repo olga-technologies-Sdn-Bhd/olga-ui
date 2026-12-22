@@ -344,7 +344,7 @@ export function HomeScreen({ navigation }: Props) {
                   {!!goalTarget && <Text style={styles.countLabel}>of {formatCount(goalTarget)}</Text>}
                 </View>
                 {!goalTarget && <Text style={styles.countLabel}>Qualifying connections</Text>}
-                {updatingSci && <SciRefreshStatus slow={sciSlow} onRetry={restartSciPolling} color={colors.onInk} />}
+                {(updatingSci || !!sci) && <SciRefreshStatus updating={updatingSci} slow={sciSlow} onRetry={restartSciPolling} color={colors.onInk} />}
                 {changesThisMonth > 0 && (
                   <View style={styles.delta}>
                     {/* Growth: an up-trend mark before the count. */}

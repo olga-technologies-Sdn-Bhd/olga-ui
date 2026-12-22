@@ -18,7 +18,7 @@ import type {
   VentureIntentSetResponse,
 } from './types';
 
-const client = makeApiClient(NLP_API_URL);
+const client = makeApiClient(NLP_API_URL, { sendAccessToken: true });
 
 export type MatchCandidate = MatchResult;
 

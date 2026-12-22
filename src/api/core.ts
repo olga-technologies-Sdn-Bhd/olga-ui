@@ -1,3 +1,4 @@
+import { acceptMemberSession, apiSessionRevision, type SessionCredentials } from '../auth/apiSession';
 import { CORE_API_URL } from '../config/env';
 import { ApiError, imageHeaders, INVALID_RESPONSE, makeApiClient, RequestOptions, withEtag } from './client';
 import { cached, cachedWithStatus, isOffline, readCachedValue } from './offlineCache';
@@ -131,13 +132,21 @@ export function pagedPath(base: string, params: { limit?: number; cursor?: strin
 let emailProofProvider: () => string | null = () => null;
 export function setEmailProofProvider(provider: () => string | null) { emailProofProvider = provider; }
 
+async function sessionResponse<T extends SessionCredentials & { e_tag?: string }>(pending: Promise<{ data: T; headers: Headers }>) {
+  const expectedRevision = apiSessionRevision();
+  const response = await pending;
+  await acceptMemberSession(response.data, expectedRevision);
+  return withEtag(response);
+}
+
 export const coreApi = {
-  // Once, right after Entra OTP succeeds. X-Member-Id isn't set yet.
+  revokeSession: () => client.del<void>('/v1/auth/session'),
+  // After identity verification, Core returns the application session.
   registerMember: async (body: RegisterMemberRequest, options?: RequestOptions) =>
-    withEtag(await client.send<RegisterMemberBody>('POST', '/v1/members', body, options)),
+    sessionResponse(client.send<RegisterMemberBody>('POST', '/v1/members', body, options)),
 
   linkVerifiedEmail: async (email: string, phone: string, proof: string, emailToken: string, options?: RequestOptions) =>
-    withEtag(await client.send<MemberLookupBody>('POST', '/v1/members/link-email', {
+    sessionResponse(client.send<MemberLookupBody>('POST', '/v1/members/link-email', {
       email, phone, phone_verification_token: proof,
     }, { ...options, headers: { ...options?.headers, Authorization: `Bearer ${emailToken}` } })),
 
@@ -145,7 +154,7 @@ export const coreApi = {
   // recovery). No X-Member-Id. 404 MEMBER_NOT_REGISTERED = new user.
   lookupMember: async (email: string, options?: RequestOptions) => {
     const proof = emailProofProvider();
-    return withEtag(await client.send<MemberLookupBody>('POST', '/v1/members/lookup', { email } satisfies MemberLookupRequest,
+    return sessionResponse(client.send<MemberLookupBody>('POST', '/v1/members/lookup', { email } satisfies MemberLookupRequest,
       { ...options, headers: { ...options?.headers, ...(proof ? { Authorization: `Bearer ${proof}` } : {}) } }));
   },
 
@@ -169,8 +178,8 @@ export const coreApi = {
   // Existing member for a verified phone. No X-Member-Id. 404
   // MEMBER_NOT_REGISTERED = new user.
   lookupMemberByPhone: async (phone: string, verificationToken: string, options?: RequestOptions) =>
-    withEtag(
-      await client.send<MemberLookupBody>(
+    sessionResponse(
+      client.send<MemberLookupBody>(
         'POST',
         '/v1/members/lookup/phone',
         { phone, verification_token: verificationToken } satisfies MemberPhoneLookupRequest,
@@ -524,7 +533,7 @@ export const coreApi = {
   unblockMember: (memberId: string) => client.del<void>(`/v1/members/block/${encodeURIComponent(memberId)}`),
 
   // Where this member's chat events come from (Azure SignalR) and a
-  // short-lived token for it. The member is X-Member-Id, as everywhere.
+  // short-lived token for it. The caller is identified by the application session.
   negotiateChatRealtime: () =>
     client.post<{ url: string; accessToken: string }>('/v1/realtime/chat/negotiate?negotiateVersion=1'),
   // This phone, registered on sign-in and removed on sign-out.
