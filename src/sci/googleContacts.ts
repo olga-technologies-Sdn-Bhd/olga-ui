@@ -13,7 +13,7 @@ const MAX_PAGES = 10;
 const PERSON_FIELDS = 'names,emailAddresses,phoneNumbers,organizations,addresses';
 
 const config = environment.googleContacts;
-export const googleContactsReady = !!config;
+export const googleContactsReady = !!(Platform.OS === 'ios' ? config?.iosClientId : config?.androidClientId);
 
 type GooglePerson = {
   resourceName: string;

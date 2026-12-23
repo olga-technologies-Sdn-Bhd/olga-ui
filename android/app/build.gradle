@@ -94,11 +94,19 @@ def olgaInviteHost = olgaEnv == "prod" ? "ca-olga-core-api-prod.blueground-4e984
 def olgaAppLabel = olgaEnv == "prod" ? "Ol-ga" : "Ol-ga Dev"
 
 /**
- * Crash reports (Firebase Crashlytics). google-services.json lists the apps
- * registered in Firebase. An app that isn't in it builds and runs as before,
- * without crash reports, so production needs its own entry there first.
+ * Firebase (push, Crashlytics, analytics). Each environment has its own
+ * Firebase project: firebase/dev/google-services.json (olga-dev) and
+ * firebase/prod/google-services.json (olga-prod). The plugin only reads
+ * app/google-services.json, so this build's file is copied there. An app
+ * missing from that file builds and runs without Firebase, as before.
  */
+def googleServicesSource = file("firebase/${olgaEnv == "prod" ? "prod" : "dev"}/google-services.json")
 def googleServices = file("google-services.json")
+if (googleServicesSource.exists()) {
+    googleServices.text = googleServicesSource.text
+} else if (googleServices.exists()) {
+    googleServices.delete()
+}
 if (googleServices.exists() && googleServices.text.contains("\"${olgaApplicationId}\"")) {
     apply plugin: "com.google.gms.google-services"
     apply plugin: "com.google.firebase.crashlytics"

@@ -32,6 +32,7 @@ export type Environment = {
   // code is entered on the Microsoft-hosted page instead.
   inAppEmailOtp: boolean;
   // Importing Google contacts: the OAuth client ID of each app (public, like
-  // entra.clientId) from Google Cloud. Not set: the Google option is off.
-  googleContacts?: { androidClientId: string; iosClientId: string; androidPackage: string };
+  // entra.clientId) from Google Cloud. Not set: the Google option is off,
+  // and a platform without its client ID has the option off too.
+  googleContacts?: { androidClientId?: string; iosClientId?: string; androidPackage: string };
 };
