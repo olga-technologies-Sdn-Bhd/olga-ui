@@ -13,6 +13,7 @@ import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { Screen } from '../../components/Screen';
 import { useAuth } from '../../context/AuthContext';
 import { HomeStackParamList } from '../../navigation/types';
+import { useDataExport } from '../../profile/useDataExport';
 import { radius, ThemeColors } from '../../theme/colors';
 import { useTheme } from '../../theme/ThemeContext';
 import { fonts, semibold, typeSize } from '../../theme/typography';
@@ -32,7 +33,8 @@ const DELETED = [
 export function DeleteAccountScreen({ navigation }: Props) {
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
-  const { deleteAccount } = useAuth();
+  const { deleteAccount, memberId } = useAuth();
+  const { exporting, chooseFormat } = useDataExport(memberId);
   const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // One request: a retry or a double tap reuses the same key.
@@ -74,7 +76,7 @@ export function DeleteAccountScreen({ navigation }: Props) {
   }
 
   function confirm() {
-    if (!busy.current) setAsking(true);
+    if (!busy.current && !exporting) setAsking(true);
   }
 
   return (
@@ -96,9 +98,15 @@ export function DeleteAccountScreen({ navigation }: Props) {
         <Text style={[styles.body, styles.strong]}>This can't be undone.</Text>
       </View>
 
+      <Card>
+        <Text style={styles.label}>Save your information</Text>
+        <Text style={styles.body}>You can download your professional information, contacts and chat history before deleting your account.</Text>
+        <Button track="export_before_delete" label={exporting ? 'Preparing your data…' : 'Download my data'} variant="secondary" loading={exporting} disabled={deleting || asking || !!profile || !memberId} onPress={chooseFormat} />
+      </Card>
+
       {error && <Text style={styles.error}>{error}</Text>}
-      <Button track="delete_account_confirm" label={error ? 'Try again' : 'Delete account'} variant="danger" loading={deleting} onPress={confirm} />
-      <Button track="keep_my_account" label="Keep my account" variant="secondary" disabled={deleting} onPress={() => navigation.goBack()} />
+      <Button track="delete_account_confirm" label={error ? 'Try again' : 'Delete account'} variant="danger" loading={deleting} disabled={exporting} onPress={confirm} />
+      <Button track="keep_my_account" label="Keep my account" variant="secondary" disabled={deleting || exporting} onPress={() => navigation.goBack()} />
 
       {/* The safe choice is the ink button; deleting is the quiet one below it. */}
       <ConfirmDialog

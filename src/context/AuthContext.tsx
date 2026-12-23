@@ -143,6 +143,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const cached = latest.members[forEmail];
       if (cached) {
         if (memberRef.current?.member_id === cached.member_id) memberRef.current = null;
+        await forgetAllSources(cached.member_id).catch(() => undefined);
         await clearCache(cached.member_id);
         await clearPendingText(cached.member_id).catch(() => false);
         await clearNearby(cached.member_id);
@@ -570,6 +571,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           // Not a member any more: back to sign-up, as at app start.
           if (error instanceof ApiError && error.status === 404 && error.code === 'MEMBER_NOT_REGISTERED') {
             if (memberRef.current?.member_id === memberId) memberRef.current = null;
+            await forgetAllSources(memberId).catch(() => undefined);
             await clearCache(memberId);
             await clearPendingText(memberId).catch(() => false);
             await persist(withoutMember(await loadMemberStore(), memberKey));
@@ -580,6 +582,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
       // Requested: nothing of this member stays on the phone.
       if (memberRef.current?.member_id === memberId) memberRef.current = null;
+      await forgetAllSources(memberId).catch(() => undefined);
       await clearCache(memberId);
       await clearPendingText(memberId).catch(() => false);
       await clearNearby(memberId);

@@ -106,9 +106,17 @@ export type InviteAttempt = {
 export const attemptSignature = (ventureId: string | undefined, people: DeviceContact[]) =>
   `${ventureId ?? ''}|${people.map((p) => p.id).sort().join(',')}`;
 
+function stableContactSuffix(memberId: string, sourceRecordId: string): string {
+  return Array.from(sha256(Uint8Array.from(encodeURIComponent(JSON.stringify([memberId, sourceRecordId])), c => c.charCodeAt(0))), b => b.toString(16).padStart(2, '0')).join('').slice(0, 32);
+}
+
+export function importedContactRecordId(memberId: string, sourceRecordId: string): string {
+  return `contact_${stableContactSuffix(memberId, sourceRecordId)}`;
+}
+
 export function buildContactImport(people: DeviceContact[], memberId?: string, now = Date.now()): ImportContactsRequest {
   return { contacts: people.map((p) => {
-    const stable = memberId ? Array.from(sha256(Uint8Array.from(encodeURIComponent(JSON.stringify([memberId, p.id])), c => c.charCodeAt(0))), b => b.toString(16).padStart(2, '0')).join('').slice(0, 32) : null;
+    const stable = memberId ? stableContactSuffix(memberId, p.id) : null;
     return {
       contact_record_id: stable ? `contact_${stable}` : newId('contact', now),
       link_id: stable ? `link_${stable}` : newId('link', now),

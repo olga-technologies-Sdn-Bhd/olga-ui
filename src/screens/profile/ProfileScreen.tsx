@@ -23,7 +23,7 @@ import { useTheme } from '../../theme/ThemeContext';
 import { fonts, semibold } from '../../theme/typography';
 import { showDialog } from '../../components/DialogHost';
 import { openLink } from '../../errors/openLink';
-import { downloadMyData } from '../../profile/exportMyData';
+import { useDataExport } from '../../profile/useDataExport';
 
 type Props = NativeStackScreenProps<HomeStackParamList, 'Profile'>;
 
@@ -43,20 +43,7 @@ export function ProfileScreen({ navigation }: Props) {
   const picture = useMyPicture(memberId);
   const [photoSheet, setPhotoSheet] = useState(false);
   const photoBusy = picture.busy !== null;
-  const [exporting, setExporting] = useState(false);
-
-  async function exportData() {
-    setExporting(true);
-    try {
-      if ((await downloadMyData()) === 'saved') {
-        showDialog('Done', Platform.OS === 'android' ? 'Your data is in your Downloads folder.' : 'Your data file was saved or shared.', undefined, { icon: Download });
-      }
-    } catch {
-      showDialog("Couldn't download your data", 'Check your connection and try again.');
-    } finally {
-      setExporting(false);
-    }
-  }
+  const { exporting, chooseFormat } = useDataExport(memberId);
 
   useEffect(() => {
     if (!memberId) return;
@@ -300,25 +287,20 @@ export function ProfileScreen({ navigation }: Props) {
             </Pressable>
           </View>
         ))}
-        {/* Dev builds only until Core checks the member's token on this route. */}
-        {TEAM_TOOLS && (
-          <>
-            <View style={styles.divider} />
-            <Pressable track="download_my_data"
-              onPress={exportData}
-              disabled={exporting}
-              accessibilityRole="button"
-              accessibilityState={{ busy: exporting }}
-              style={({ pressed }) => [styles.row, (pressed || exporting) && styles.pressed]}
-            >
-              <RowIcon icon={Download} styles={styles} colors={colors} />
-              <View style={styles.rowText}>
-                <Text style={styles.label}>{exporting ? 'Preparing your data…' : 'Download my data'}</Text>
-              </View>
-              <ChevronRight size={18} color={colors.muted} />
-            </Pressable>
-          </>
-        )}
+        <View style={styles.divider} />
+        <Pressable track="download_my_data"
+          onPress={chooseFormat}
+          disabled={exporting || loggingOut || !memberId}
+          accessibilityRole="button"
+          accessibilityState={{ busy: exporting }}
+          style={({ pressed }) => [styles.row, (pressed || exporting) && styles.pressed]}
+        >
+          <RowIcon icon={Download} styles={styles} colors={colors} />
+          <View style={styles.rowText}>
+            <Text style={styles.label}>{exporting ? 'Preparing your data…' : 'Download my data'}</Text>
+          </View>
+          <ChevronRight size={18} color={colors.muted} />
+        </Pressable>
       </Card>
 
       <Text style={styles.sectionTitle}>Display</Text>
@@ -329,7 +311,7 @@ export function ProfileScreen({ navigation }: Props) {
       <Card style={styles.list}>
         <Pressable track="sign_out"
           onPress={confirmLogOut}
-          disabled={loggingOut}
+          disabled={loggingOut || exporting}
           accessibilityRole="button"
           style={({ pressed }) => [styles.row, pressed && styles.pressed]}
         >
@@ -344,6 +326,7 @@ export function ProfileScreen({ navigation }: Props) {
       )}
       <Pressable track="delete_account"
         onPress={() => navigation.navigate('DeleteAccount')}
+        disabled={exporting || loggingOut}
         accessibilityRole="button"
         hitSlop={8}
         style={({ pressed }) => [styles.delete, pressed && styles.pressed]}

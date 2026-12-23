@@ -8,6 +8,7 @@ export type ContactSource = 'phone' | 'google';
 type Connected = { phone?: RawContact[]; google?: Record<string, RawContact[]> };
 
 let connected: Connected = {};
+export const connectedContactSources = () => connected;
 const listeners = new Set<() => void>();
 
 function update(next: Connected) {
