@@ -1,9 +1,7 @@
-import { AppState, Linking, Platform } from 'react-native';
+import { AppState, Linking } from 'react-native';
 import * as Keychain from 'react-native-keychain';
 import { newIdempotencyKey } from '../api/client';
-import NativeHandoff from '../bluetooth/specs/NativeOlgaDeferredCheckIn';
 import { keychainService } from '../config/env';
-import { environment } from '../config/environments/selected';
 import { CheckInCode, checkInLinkBase, readCheckInCode } from '../events/checkInCode';
 
 type Pending = { code: CheckInCode; expiresAt: number } | { ticket: string; expiresAt: number };
@@ -16,11 +14,7 @@ let opener: ((code: CheckInCode) => boolean) | null = null;
 let storage = Promise.resolve();
 let resolving = false;
 let startup: Promise<void> | null = null;
-let recovering = false;
-let recoveryFinished = false;
-let restored = false;
 let retryTimer: ReturnType<typeof setTimeout> | undefined;
-let recoveryRetries = 0;
 
 function save(value: Pending | null) {
   const operation = storage.then(async () => {
@@ -42,8 +36,7 @@ function capture(url: string | null | undefined) {
   if (!code) return;
   revision++;
   pending = { code, expiresAt: Date.now() + lifetime };
-  void save(pending).then(() => NativeHandoff?.complete()).catch(() => {});
-  recoveryFinished = true;
+  void save(pending).catch(() => {});
   flushCheckInLinks();
 }
 
@@ -106,34 +99,6 @@ export function flushCheckInLinks() {
   }
 }
 
-async function recoverInstall() {
-  if (recovering || recoveryFinished || pending || !NativeHandoff || environment.name === 'local') return;
-  recovering = true;
-  const before = revision;
-  try {
-    const ticket = await NativeHandoff.recover(checkInLinkBase + '/check-in-resume', environment.linkScheme);
-    if (revision !== before || pending) return;
-    if (/^[A-Za-z0-9_-]{40,256}$/.test(ticket)) {
-      pending = { ticket, expiresAt: Date.now() + lifetime };
-      // Commit the handoff before consuming the platform referrer.
-      await save(pending);
-    }
-    recoveryFinished = true;
-    void NativeHandoff.complete().catch(() => {});
-    flushCheckInLinks();
-  } catch {
-    if (Platform.OS === 'ios') {
-      // The member can continue to sign in if browser consent is declined.
-      recoveryFinished = true;
-    } else if (AppState.currentState === 'active' && recoveryRetries < 3) {
-      recoveryRetries++;
-      setTimeout(() => { if (AppState.currentState === 'active') void recoverInstall(); }, 15000);
-    }
-  } finally {
-    recovering = false;
-  }
-}
-
 async function restore() {
   const before = revision;
   const url = await Linking.getInitialURL().catch(() => null);
@@ -152,22 +117,15 @@ async function restore() {
           ? typeof value.ticket === 'string' && /^[A-Za-z0-9_-]{40,256}$/.test(value.ticket)
           : typeof value.code?.eventId === 'string' && typeof value.code?.token === 'string');
       if (valid) {
-        // A fresh installation may have a new browser/referrer ticket even if
-        // iOS retained a previous Keychain entry after an uninstall.
-        await recoverInstall();
-        if (revision !== before || pending) return;
         pending = value;
-        recoveryFinished = true;
-        void NativeHandoff?.complete().catch(() => {});
         flushCheckInLinks();
         return;
       }
       await save(null);
     }
   } catch {
-    // Recover from the platform if secure storage is unavailable or invalid.
+    // A storage failure must not block normal app startup.
   }
-  if (revision === before) await recoverInstall();
 }
 
 export function startCheckInLinks(): Promise<void> {
@@ -176,10 +134,9 @@ export function startCheckInLinks(): Promise<void> {
   AppState.addEventListener('change', (state) => {
     if (state === 'active') {
       flushCheckInLinks();
-      if (restored && Platform.OS === 'android') void recoverInstall();
     }
   });
-  startup = restore().catch(() => {}).finally(() => { restored = true; });
+  startup = restore().catch(() => {});
   return startup;
 }
 
@@ -187,5 +144,4 @@ export function startCheckInLinks(): Promise<void> {
 export function setCheckInOpener(open: ((code: CheckInCode) => boolean) | null) {
   opener = open;
   flushCheckInLinks();
-  if (open && restored && Platform.OS === 'android') void recoverInstall();
 }

@@ -29,28 +29,33 @@
       reject(@"HANDOFF_INVALID", @"Invalid check-in recovery configuration", nil);
       return;
     }
+    __block __weak ASWebAuthenticationSession *expectedSession = nil;
     self->_session = [[ASWebAuthenticationSession alloc]
         initWithURL:url callbackURLScheme:callbackScheme
         completionHandler:^(NSURL *callback, NSError *error) {
-          if (!self->_session) return;
-          self->_session = nil;
-          if (error || ![callback.scheme isEqualToString:callbackScheme] ||
-              ![callback.host isEqualToString:@"deferred-check-in"]) {
-            reject(@"HANDOFF_UNAVAILABLE", @"Check-in recovery was not completed", nil);
-            return;
-          }
-          resolve(callback.fragment ?: @"");
+          // Completion may arrive synchronously from start; defer session cleanup.
+          dispatch_async(dispatch_get_main_queue(), ^{
+            if (!expectedSession || self->_session != expectedSession) return;
+            self->_session = nil;
+            if (error || ![callback.scheme isEqualToString:callbackScheme] ||
+                ![callback.host isEqualToString:@"deferred-check-in"]) {
+              reject(@"HANDOFF_UNAVAILABLE", @"Check-in recovery was not completed", nil);
+              return;
+            }
+            resolve(callback.fragment ?: @"");
+          });
         }];
+    expectedSession = self->_session;
     self->_session.presentationContextProvider = self;
     self->_session.prefersEphemeralWebBrowserSession = NO;
-    if (![self->_session start]) {
+    ASWebAuthenticationSession *session = self->_session;
+    if (![session start]) {
       self->_session = nil;
       reject(@"HANDOFF_UNAVAILABLE", @"Could not open check-in recovery", nil);
       return;
     }
 
     // A network failure must not leave the member stuck at the launch screen.
-    ASWebAuthenticationSession *session = self->_session;
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 30 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
       if (self->_session != session) return;
       self->_session = nil;
