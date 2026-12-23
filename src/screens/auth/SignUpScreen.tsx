@@ -256,10 +256,10 @@ export function SignUpScreen() {
     }
   }
 
-  function handleSkipMobile() {
+  function handleSkipMobile(enteredName = name) {
     cancelPhone();
     setPhoneShown('');
-    register(name);
+    register(enteredName);
   }
 
   function handleUsePhone() {
@@ -386,7 +386,15 @@ export function SignUpScreen() {
       }
       // Same name and proof on the next try, so no second member is created.
       setStep('name');
-      showDialog("Couldn't create your profile", 'Please check your connection and try again.', undefined, { icon: CircleAlert, tone: 'danger' });
+      // Signing up by email, the mobile is optional: let it be left out
+      // rather than failing again the same way.
+      const skipMobile = !viaPhone && !!phoneShown
+        ? [{ text: 'Skip mobile', onPress: () => handleSkipMobile(value) }]
+        : [];
+      showDialog("Couldn't create your profile", 'Please check your connection and try again.', [...skipMobile, { text: 'OK' }], {
+        icon: CircleAlert,
+        tone: 'danger',
+      });
     }
   }
 
@@ -488,11 +496,14 @@ export function SignUpScreen() {
           busyLabel="Checking your code…"
         />
       )}
+      {step === 'phoneOtp' && !viaPhone && (
+        <Button track="skip_mobile_code" label="Skip for now" variant="ghost" onPress={() => handleSkipMobile()} />
+      )}
       {step === 'name' && <ChatComposer placeholder="Your name" submitLabel="Continue" inputLabel="Full name" onSubmit={handleNameSubmit} />}
       {step === 'mobile' && (
         <>
           <ChatComposer placeholder="+60 12 345 6789" submitLabel="Send code" inputLabel="Mobile number" keyboardType="phone-pad" onSubmit={handlePhoneSubmit} />
-          <Button track="skip_mobile" label="Skip for now" variant="ghost" onPress={handleSkipMobile} />
+          <Button track="skip_mobile" label="Skip for now" variant="ghost" onPress={() => handleSkipMobile()} />
         </>
       )}
     </Screen>
