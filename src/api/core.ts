@@ -1,6 +1,7 @@
 import { acceptMemberSession, apiSessionRevision, type SessionCredentials } from '../auth/apiSession';
+import { reconcilePendingScores } from '../sci/pendingScores';
 import { CORE_API_URL } from '../config/env';
-import { ApiError, imageHeaders, INVALID_RESPONSE, makeApiClient, RequestOptions, withEtag } from './client';
+import { ApiError, getMemberId, imageHeaders, INVALID_RESPONSE, makeApiClient, RequestOptions, withEtag } from './client';
 import { cached, cachedWithStatus, isOffline, readCachedValue } from './offlineCache';
 import type {
   MemberUpdate,
@@ -218,7 +219,12 @@ export const coreApi = {
   // The Social Capital Index (SCI), the member's own (not per business).
   // Summary: counts, projection_status and the goal. Contacts: the people, with
   // flags that say what counts. Reach-out: who to contact next, in rank order.
-  getSciSummary: (options?: RequestOptions) => client.get<SciSummary>('/v1/sci/summary', options),
+  getSciSummary: async (options?: RequestOptions) => {
+    const memberId = getMemberId();
+    const summary = await client.get<SciSummary>('/v1/sci/summary', options);
+    if (memberId && getMemberId() === memberId) await reconcilePendingScores(memberId, summary);
+    return summary;
+  },
 
   getSciContacts: (params?: { limit?: number; cursor?: string | null; band?: 'NETWORK' | 'WAITLIST' | 'REPOSITORY' }, options?: RequestOptions) =>
     client.get<SciPage>(pagedPath('/v1/sci/contacts', params) + (params?.band ? `&band=${params.band}` : ''), options),

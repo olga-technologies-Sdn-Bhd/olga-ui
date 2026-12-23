@@ -18,7 +18,7 @@ import { SciPersonSheet } from '../../components/sci/SciPerson';
 import { SciStartSteps } from '../../components/sci/SciStartSteps';
 import { useAuth } from '../../context/AuthContext';
 import { HomeStackParamList } from '../../navigation/types';
-import { LayerKey, LAYERS, layerColor, layerOf, statusTag } from '../../sci/layers';
+import { LayerKey, LAYERS, layerColor, layerOf, sciContactTag } from '../../sci/layers';
 import { isUpdatingScores } from '../../sci/pendingScores';
 import { connectionProblem, GENERIC_PROBLEM, safeLogLine } from '../../sci/problems';
 import { countOrNull, displayScore, formatCount, interactionLabel, isHistory } from '../../sci/score';
@@ -44,7 +44,12 @@ type Filter = 'ALL' | LayerKey;
 // circles (Strategic 5, Deal 15, Verified 50, Active 150) as a legend and
 // filter chips, then everyone by match score. Every number is the server's;
 // scoring runs in the background, so the last numbers stay while it updates.
-export function SciScreen({ navigation, route }: Props) {
+export function SciScreen(props: Props) {
+  const { memberId } = useAuth();
+  return <MemberSciScreen key={memberId ?? 'signed-out'} {...props} />;
+}
+
+function MemberSciScreen({ navigation, route }: Props) {
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const { name, memberId } = useAuth();
@@ -60,6 +65,7 @@ export function SciScreen({ navigation, route }: Props) {
   const [filter, setFilter] = useState<Filter>('ALL');
   const [explain, setExplain] = useState(false);
   const isTabRoot = navigation.getState().routes[0]?.key === route.key;
+  const loadSequence = useRef(0);
   const itemsRef = useRef<SciContact[]>([]);
 
   const report = (what: string, e: unknown) => {
@@ -70,6 +76,7 @@ export function SciScreen({ navigation, route }: Props) {
   // Whatever is on screen stays if a call fails; the list reports its own
   // failure only when it has nothing to show.
   const loadAll = useCallback(async () => {
+    const sequence = ++loadSequence.current;
     const readPeople = async () => {
       const all: SciContact[] = [];
       let cursor: string | null = null;
@@ -81,16 +88,31 @@ export function SciScreen({ navigation, route }: Props) {
       }
       return all;
     };
-    const [s, c] = await Promise.allSettled([coreApi.getSciSummary(), readPeople()]);
-    if (s.status === 'fulfilled') setSummary(s.value);
-    else report('Load SCI summary', s.reason);
-    if (c.status === 'fulfilled') {
-      itemsRef.current = c.value;
-      setItems(c.value);
-      setProblem(null);
-    } else {
-      report('Load SCI contacts', c.reason);
-      if (itemsRef.current.length === 0) setProblem(connectionProblem(c.reason) ?? GENERIC_PROBLEM);
+    try {
+      let before = await coreApi.getSciSummary();
+      for (let attempt = 0; attempt < 2; attempt++) {
+        if (sequence !== loadSequence.current) return;
+        const people = await readPeople();
+        const after = await coreApi.getSciSummary();
+        if (sequence !== loadSequence.current) return;
+        // Reject pages spanning a publication, block or removal.
+        const sameSnapshot = before.e_tag && after.e_tag
+          ? before.e_tag === after.e_tag
+          : before.as_of === after.as_of;
+        if (sameSnapshot && before.projection_version === after.projection_version) {
+          setSummary(after);
+          itemsRef.current = people;
+          setItems(people);
+          setProblem(null);
+          break;
+        }
+        if (attempt === 1) throw new Error('SCI changed during refresh');
+        before = after;
+      }
+    } catch (error) {
+      if (sequence !== loadSequence.current) return;
+      report('Load SCI contacts', error);
+      if (itemsRef.current.length === 0) setProblem(connectionProblem(error) ?? GENERIC_PROBLEM);
     }
     setLooked(true);
   }, [setSummary]);
@@ -102,7 +124,7 @@ export function SciScreen({ navigation, route }: Props) {
       const sub = AppState.addEventListener('change', state => {
         if (state === 'active') loadAll();
       });
-      return () => sub.remove();
+      return () => { loadSequence.current++; sub.remove(); };
     }, [loadAll])
   );
 
@@ -112,12 +134,14 @@ export function SciScreen({ navigation, route }: Props) {
   const updating = isUpdatingScores(memberId, summary);
   const { timedOut, refresh: restartPolling } = useBackoffPoll(
     async () => {
+      const sequence = loadSequence.current;
       const s = await coreApi.getSciSummary();
+      if (sequence !== loadSequence.current) return false;
       const changed = s.as_of !== summary?.as_of || s.e_tag !== summary?.e_tag;
-      setSummary(s);
-      if (isUpdatingScores(memberId, s)) return false;
-      if (changed) await loadAll();
-      return true;
+      const pending = isUpdatingScores(memberId, s);
+      if (changed && (!pending || s.published_projection_version != null)) await loadAll();
+      else setSummary(s);
+      return !pending;
     },
     { enabled: !!memberId, slowDelayMs: 30000, settledDelayMs: 15000 }
   );
@@ -268,7 +292,7 @@ export function SciScreen({ navigation, route }: Props) {
             {countOrNull(summary?.goal?.goal_value) ? ` Your goal is ${countOrNull(summary?.goal?.goal_value)!.toLocaleString('en-US')}.` : ''}
           </Text>
           <Text style={styles.explainText}>
-            <Text style={styles.explainStrong}>The % by each person</Text> is how well they fit your business and what you’re looking for. Estimated: worked out before they join Ol-ga.
+            <Text style={styles.explainStrong}>The % by each person</Text> is how well they fit your business and what you’re looking for. Estimated matches use profile or contact details. They count from 30% once connected, and can change when the person adds their offer and needs.
           </Text>
           <Text style={styles.explainText}>
             <Text style={styles.explainStrong}>The circles</Text> (Strategic 5, Deal 15, Verified 50, Active 150) are your closest people. Meetings you both confirm move people inward.
@@ -286,7 +310,7 @@ type Styles = ReturnType<typeof makeStyles>;
 
 function PersonRow({ c, role, onPress, styles, colors }: { c: SciContact; role?: string; onPress: () => void; styles: Styles; colors: ThemeColors }) {
   const layer = layerOf(c);
-  const tag = layer ? `${layer.label} ${layer.size}` : statusTag(c);
+  const tag = sciContactTag(c);
   const score = displayScore(c.score);
   const ring = layer ? layerColor(layer.key, colors) : 'transparent';
   return (

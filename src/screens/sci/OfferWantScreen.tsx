@@ -114,7 +114,7 @@ export function OfferWantScreen({ navigation, route }: Props) {
       .catch(() => null);
     try {
       await withRetries((timeoutMs) => nlpApi.submitVentureIntentSet(request, { timeoutMs }));
-      if (current.versionBefore !== null) expectNewScores(memberId, current.versionBefore);
+      if (current.versionBefore !== null) await expectNewScores(memberId, current.versionBefore);
       const next: SavedIntentSet = { venture_id: ventureId, offer_text: cleanOffer, want_text: cleanWant, tags: preview.canonical_tags };
       await saveIntentSet(memberId, next).catch(() => undefined);
       attempt.current = null;

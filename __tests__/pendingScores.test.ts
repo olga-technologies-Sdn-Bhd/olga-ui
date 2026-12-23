@@ -1,4 +1,7 @@
-import { expectNewScores, isUpdatingScores } from '../src/sci/pendingScores';
+import { readCachedValue, savePendingSciVersion } from '../src/api/offlineCache';
+jest.mock('../src/api/offlineCache', () => ({ readCachedValue: jest.fn(), savePendingSciVersion: jest.fn() }));
+
+import { expectNewScores, isUpdatingScores, reconcilePendingScores } from '../src/sci/pendingScores';
 
 const ready = (version: number) => ({ projection_status: 'READY', projection_version: version });
 
@@ -15,6 +18,17 @@ describe('scores after saving an intent', () => {
     expect(isUpdatingScores('mem_a', ready(3))).toBe(true);
     expect(isUpdatingScores('mem_a', { projection_status: 'RECALCULATING', projection_version: 4 })).toBe(true);
     expect(isUpdatingScores('mem_a', ready(4))).toBe(false);
+  });
+
+  it('restores pending work and only clears it after a newer READY publication', async () => {
+    (readCachedValue as jest.Mock).mockResolvedValueOnce(5);
+    await reconcilePendingScores('mem_restart', ready(5));
+    expect(isUpdatingScores('mem_restart', ready(5))).toBe(true);
+    await reconcilePendingScores('mem_restart', { projection_status: 'RECALCULATING', projection_version: 6 });
+    expect(savePendingSciVersion).not.toHaveBeenCalledWith('mem_restart', null);
+    await reconcilePendingScores('mem_restart', ready(6));
+    expect(savePendingSciVersion).toHaveBeenCalledWith('mem_restart', null);
+    expect(isUpdatingScores('mem_restart', ready(6))).toBe(false);
   });
 
   it('does not make another member wait', () => {

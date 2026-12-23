@@ -43,13 +43,15 @@ export function CommitScreen({ route, navigation }: Props) {
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notLive, setNotLive] = useState(false);
-  const [sent, setSent] = useState(!meetAgain && committedIds.includes(memberId));
+  const [duplicate, setDuplicate] = useState(!meetAgain && committedIds.includes(memberId));
+  const [sent, setSent] = useState(false);
   // One key per Commit: reused if the same send is retried.
   const sendKey = useRef(newIdempotencyKey());
   useEffect(() => {
     if (!attemptId) return;
     sendKey.current = attemptId;
     setSent(false);
+    setDuplicate(false);
     setError(null);
     setNotLive(false);
   }, [attemptId]);
@@ -83,7 +85,7 @@ export function CommitScreen({ route, navigation }: Props) {
       if (__DEV__ && e instanceof ApiError) console.warn(`Send commit failed (${e.code}), correlation_id=${e.correlationId ?? 'none'}`);
       if (e instanceof ApiError && e.code === 'COMMIT_ALREADY_SENT') {
         markCommitted(memberId);
-        setSent(true);
+        setDuplicate(true);
       }
       if (e instanceof ApiError && e.code === 'COMMIT_SENDER_NOT_LIVE') setNotLive(true);
       if (e instanceof ApiError && e.code === 'COMMIT_LIMIT_REACHED') setQuota((q) => (q ? { ...q, used: q.limit, remaining: 0 } : q));
@@ -141,12 +143,14 @@ export function CommitScreen({ route, navigation }: Props) {
         </>
       )}
 
-      {error && <Text style={styles.error}>{error}</Text>}
+      {duplicate ? (
+        <Text style={styles.sub}>You’ve already sent a request to this person. No new Commit was sent.</Text>
+      ) : error && <Text style={styles.error}>{error}</Text>}
       {notLive && (
         <Button track="go_live" label="Go Live" variant="secondary" onPress={() => navigation.navigate('GoLive')} />
       )}
 
-      {sent ? (
+      {sent || duplicate ? (
         <View style={styles.confirmationActions}>
           <Button track="back_to_matches" label="Back to matches" variant="secondary" onPress={() => navigation.goBack()} />
           {!!card && <ReportMemberLink track="report" onPress={() => setReporting(true)} />}

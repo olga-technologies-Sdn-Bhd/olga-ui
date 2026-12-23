@@ -71,21 +71,31 @@ export function CommitsPanel() {
   // One key per answer, reused if that same answer is retried.
   const answerKeys = useRef<Record<string, string>>({});
 
+  const [sentError, setSentError] = useState<string | null>(null);
+  const refreshId = useRef(0);
   const load = useCallback(async () => {
+    const id = ++refreshId.current;
     refreshInvitations();
-    try {
-      const [inc, out, meet] = await Promise.all([
-        coreApi.getIncomingCommits(),
-        coreApi.getOutgoingCommits(),
-        coreApi.getMeetings().catch(() => null),
-      ]);
-      setIncoming(inc);
-      setOutgoing(out);
-      if (meet) setMeetings(meet.items.filter((m) => m.plan));
-      setLoadError(null);
-    } catch (e) {
-      setLoadError(commitErrorMessage(e, "Couldn't load your requests"));
-    }
+    // Render each section as it arrives. Ignore older polls after a manual refresh.
+    await Promise.all([
+      coreApi.getIncomingCommits().then((items) => {
+        if (id !== refreshId.current) return;
+        setIncoming(items);
+        setLoadError(null);
+      }).catch((e) => {
+        if (id === refreshId.current) setLoadError(commitErrorMessage(e, "Couldn't load your requests"));
+      }),
+      coreApi.getOutgoingCommits().then((items) => {
+        if (id !== refreshId.current) return;
+        setOutgoing(items);
+        setSentError(null);
+      }).catch((e) => {
+        if (id === refreshId.current) setSentError(commitErrorMessage(e, "Couldn't load sent requests"));
+      }),
+      coreApi.getMeetings().then((meet) => {
+        if (id === refreshId.current) setMeetings(meet.items.filter((m) => m.plan));
+      }).catch(() => null),
+    ]);
   }, [refreshInvitations]);
 
   usePollWhileFocused(load, REFRESH_MS);
@@ -136,6 +146,7 @@ export function CommitsPanel() {
       await coreApi.declineCommit(commit.request_id, { idempotencyKey: keyFor(commit.request_id, 'DECLINE') });
       setIncoming((list) => (list ?? []).filter((c) => c.request_id !== commit.request_id));
       setNotice("Declined. They won't be told.");
+      void load();
     } catch (e) {
       setRowErrors((r) => ({ ...r, [commit.request_id]: commitErrorMessage(e, "Couldn't decline") }));
       load();
@@ -162,6 +173,7 @@ export function CommitsPanel() {
     setRowErrors(({ [commit.request_id]: _, ...rest }) => rest);
     try {
       await coreApi.blockCommitSender(commit.request_id);
+      void load();
       setIncoming((list) => (list ?? []).filter((c) => c.request_id !== commit.request_id));
       setNotice("Blocked. They won't be told.");
     } catch (e) {
@@ -185,7 +197,7 @@ export function CommitsPanel() {
       {incoming === null && !loadError && <OlgaSpinner color={colors.brand} />}
       {loadError && <Text style={styles.error}>{loadError}</Text>}
       {notice && <Text style={styles.sub}>{notice}</Text>}
-      {incoming?.length === 0 && <Text style={styles.sub}>No Commits right now. Commits from people at your events appear here.</Text>}
+      {!loadError && incoming?.length === 0 && <Text style={styles.sub}>No Commits right now. Commits from people at your events appear here.</Text>}
 
       {!!incoming?.length && (
         <View>
@@ -267,6 +279,7 @@ export function CommitsPanel() {
         </>
       )}
 
+      {sentError && <Text style={styles.error}>{sentError}</Text>}
       {outgoing.length > 0 && (
         <>
           <Text style={styles.sectionTitle}>Sent</Text>

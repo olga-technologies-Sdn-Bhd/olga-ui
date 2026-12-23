@@ -49,6 +49,7 @@ const COMMIT_ERRORS: Record<string, string> = {
   MEETING_SPOT_NOT_FOUND: "That spot isn't available any more. Pick another.",
   PLAN_INVALID: 'Pick where and when, then try again.',
   PROFILE_NOT_FOUND: "This person isn't available.",
+  INCOMING_REQUEST_EXISTS: 'This person has already sent you a request. Open Chat to respond.',
   CONNECTION_EXISTS: "You're already connected.",
   CONNECTION_NOTE_INVALID: 'Your note is too long.',
   IDEMPOTENCY_KEY_REUSED: 'Something went wrong. Please try again.',

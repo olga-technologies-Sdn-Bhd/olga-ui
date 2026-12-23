@@ -1,18 +1,32 @@
 import type { SciSummary } from '../api/types';
+import { readCachedValue, savePendingSciVersion } from '../api/offlineCache';
 import { isRecalculating } from './score';
 
-// Saving an intent is answered with 202: the work is only queued, so for a
-// moment the summary can still be the old one, marked READY. The version from
-// before the save is kept, and scores count as updating until a newer one.
+type Scores = Pick<SciSummary, 'projection_status' | 'projection_version'>;
 let pending: { memberId: string; version: number } | null = null;
 
-export function expectNewScores(memberId: string, versionBefore: number): void {
-  pending = { memberId, version: versionBefore };
+// A 202 can precede activation. Keep the pre-save version across app restarts.
+export function expectNewScores(memberId: string, versionBefore: number) {
+  const version = pending?.memberId === memberId ? Math.max(pending.version, versionBefore) : versionBefore;
+  pending = { memberId, version };
+  return savePendingSciVersion(memberId, version);
 }
 
-type Scores = Pick<SciSummary, 'projection_status' | 'projection_version'> | null | undefined;
+export async function reconcilePendingScores(memberId: string, summary: Scores) {
+  const before = pending;
+  if (before?.memberId !== memberId) {
+    const version = await readCachedValue<number | null>('sci-pending');
+    if (pending !== before || typeof version !== 'number' || !Number.isSafeInteger(version)) return;
+    pending = { memberId, version };
+  }
+  if (pending?.memberId === memberId && summary.projection_status === 'READY'
+      && summary.projection_version > pending.version) {
+    pending = null;
+    await savePendingSciVersion(memberId, null);
+  }
+}
 
-export function isUpdatingScores(memberId: string | null | undefined, summary: Scores): boolean {
+export function isUpdatingScores(memberId: string | null | undefined, summary: Scores | null | undefined): boolean {
   if (isRecalculating(summary)) return true;
   if (!pending || pending.memberId !== memberId) return false;
   return !summary || !(summary.projection_version > pending.version);

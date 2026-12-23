@@ -291,7 +291,7 @@ export function WorkSetupScreen() {
       const request = intentAttempt.current.request;
       const version = await coreApi.getSciSummary().then(s => s.projection_version).catch(() => null);
       await withRetries(timeoutMs => nlpApi.submitVentureIntentSet(request, { timeoutMs }));
-      if (version != null) expectNewScores(memberId, version);
+      if (version != null) await expectNewScores(memberId, version);
       await saveIntentSet(memberId, { venture_id: business.venture_id, offer_text: offerText, want_text: wantText, tags: request.tags }).catch(() => undefined);
       haptics.success();
       setPhase('welcome');

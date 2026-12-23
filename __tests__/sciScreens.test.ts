@@ -1,5 +1,6 @@
 import { ApiError, NETWORK_ERROR } from '../src/api/client';
 import type { PrimaryIntentPreview, SciContact } from '../src/api/types';
+import { sciContactTag } from '../src/sci/layers';
 import { businessesFrom, chooseBusiness } from '../src/sci/business';
 import { buildIntentSet, cleanIntentText, cleanTags, expiresAt, INTENT_TEXT_MAX, intentProblem, MAX_TAGS, previewProblem } from '../src/sci/intents';
 import { intentLengthMessage, profileOfferText } from '../src/utils/intentText';
@@ -35,6 +36,14 @@ const contact = (id: string, over: Partial<SciContact> = {}): SciContact => ({
 });
 
 describe('score', () => {
+  it('keeps estimates visible and follows the server membership flag', () => {
+    const estimated = contact('estimate', { score: 53, is_estimated: true, counts_in_sci: true });
+    expect(sciContactTag(estimated)).toBe('Connected · Estimated');
+    expect(sciContactTag({ ...estimated, layer_code: 'ACTIVE_NETWORK' })).toContain('Estimated');
+    expect(sciContactTag({ ...estimated, counts_in_sci: false })).toBe('Estimated');
+    expect(sciContactTag({ ...estimated, is_estimated: false })).not.toContain('Estimated');
+  });
+
   it('rounds the server score to a whole number and copes with none', () => {
     expect(displayScore(81.6)).toBe(82);
     expect(displayScore(30)).toBe(30);

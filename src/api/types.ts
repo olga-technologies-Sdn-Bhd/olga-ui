@@ -887,7 +887,7 @@ export type PendingInvitation = {
 // are shown as sent and never worked out in the app.
 
 // GET /v1/sci/summary. sci_count counts accepted, Connected people whose rounded
-// primary-intent score is 30 or more. It is never capped (1,742 shows as 1,742).
+// Network score is 30 or more, including eligible estimates. It is never capped (1,742 shows as 1,742).
 export type SciGoalMilestone = { percent: number; reached_at: string };
 
 export type SciGoal = {
@@ -911,6 +911,7 @@ export type SciSummary = {
   core_count: number;
   month_change: number;
   intent_update_count: number;
+  published_projection_version?: number | null;
   projection_status: string;
   projection_version: number;
   scorer_version?: string | null;

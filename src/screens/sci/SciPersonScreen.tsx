@@ -18,7 +18,7 @@ import { DueSheet } from './DueSheet';
 import { dueLabel, isLate } from '../../reminders/due';
 import type { RelationshipInteraction, SciContact } from '../../api/types';
 import { HomeStackParamList } from '../../navigation/types';
-import { layerColor, layerOf, statusTag } from '../../sci/layers';
+import { layerColor, layerOf, sciContactTag } from '../../sci/layers';
 import { displayScore, humanize, interactionLabel } from '../../sci/score';
 import { useQuickInvite } from '../../sci/useQuickInvite';
 import { initialsOf } from '../../sci/visual';
@@ -103,7 +103,7 @@ export function PersonPage({
   const layer = layerOf(c);
   const ring = layer ? layerColor(layer.key, colors) : colors.line;
   const score = displayScore(c.score);
-  const tag = layer ? `${layer.label} ${layer.size}` : statusTag(c);
+  const tag = sciContactTag(c);
   const first = anonymous ? 'them' : c.label.split(/\s+/)[0];
 
   // How you met: the event of your Commit with them, if there was one.
@@ -137,7 +137,7 @@ export function PersonPage({
     : c.reason_code
     ? humanize(c.reason_code)
     : score !== null
-      ? `A ${score}% match with what you're looking for${c.is_estimated ? ', estimated from their contact details' : ''}.`
+      ? `A ${score}% match with what you're looking for${c.is_estimated ? ', estimated from their profile or contact details' : ''}.`
       : null;
 
   // Saved as you type (a moment after you stop), and when you leave.
@@ -213,7 +213,7 @@ export function PersonPage({
               </View>
               {c.counts_in_sci && (
                 <View style={[styles.tag, styles.tagPositive]}>
-                  <Text style={[styles.tagText, { color: colors.positive }]}>Counts in your 150</Text>
+                  <Text style={[styles.tagText, { color: colors.positive }]}>Counts in your SCI</Text>
                 </View>
               )}
             </View>
