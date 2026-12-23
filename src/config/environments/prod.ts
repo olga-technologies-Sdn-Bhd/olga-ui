@@ -19,10 +19,10 @@ export const environment: Environment = {
   // on the Microsoft-hosted page, never in the app.
   linkScheme: 'olgaapp',
   inAppEmailOtp: false,
-  // Google Cloud project olga-prod. iOS has no client yet, so Google import
-  // stays off on iPhone until one is added here.
+  // Google Cloud project olga-prod.
   googleContacts: {
     androidClientId: '900198494407-jj7kqr5292fo81a43ghkr7pd64hbc320.apps.googleusercontent.com',
+    iosClientId: '900198494407-2ukpch1pt9d0svk45vdobnjni46lq766.apps.googleusercontent.com',
     androidPackage: 'com.olga.connect',
   },
 };
