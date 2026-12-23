@@ -226,8 +226,9 @@ export const coreApi = {
     return summary;
   },
 
-  getSciContacts: (params?: { limit?: number; cursor?: string | null; band?: 'NETWORK' | 'WAITLIST' | 'REPOSITORY' }, options?: RequestOptions) =>
-    client.get<SciPage>(pagedPath('/v1/sci/contacts', params) + (params?.band ? `&band=${params.band}` : ''), options),
+  getSciContacts: (params?: { limit?: number; cursor?: string | null; band?: 'NETWORK' | 'WAITLIST' | 'REPOSITORY'; contact_member_id?: string }, options?: RequestOptions) =>
+    client.get<SciPage>(pagedPath('/v1/sci/contacts', params) + (params?.band ? `&band=${params.band}` : '')
+      + (params?.contact_member_id ? `&contact_member_id=${encodeURIComponent(params.contact_member_id)}` : ''), options),
 
   getSciHistory: (range: SciHistoryRange = '30d', options?: RequestOptions) =>
     client.get<SciHistory>(`/v1/sci/history?range=${range}`, options),

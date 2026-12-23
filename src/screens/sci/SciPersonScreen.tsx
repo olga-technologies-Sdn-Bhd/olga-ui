@@ -48,6 +48,7 @@ export function PersonPage({
   ventureId,
   about,
   details,
+  discoveryScore,
   why: whyGiven,
   howMet: howMetGiven,
   onCommit,
@@ -62,6 +63,7 @@ export function PersonPage({
   // Titled lines above About; one without a value says so.
   details?: { label: string; value?: string }[];
   // Instead of what the network link says (a Go Live match).
+  discoveryScore?: number;
   why?: string;
   howMet?: string;
   onCommit?: () => void;
@@ -103,7 +105,7 @@ export function PersonPage({
   const layer = layerOf(c);
   const ring = layer ? layerColor(layer.key, colors) : colors.line;
   const score = displayScore(c.score);
-  const tag = sciContactTag(c);
+  const tag = c.projection_state === 'UNAVAILABLE' ? null : sciContactTag(c);
   const first = anonymous ? 'them' : c.label.split(/\s+/)[0];
 
   // How you met: the event of your Commit with them, if there was one.
@@ -131,7 +133,7 @@ export function PersonPage({
     };
   }, [c.contact_member_id, c.lifecycle_state, events]);
 
-  const howMet = howMetGiven ?? met?.event ?? (met || c.lifecycle_state === 'CONNECTED' ? 'Connected on Ol-ga' : 'From your contacts');
+  const howMet = howMetGiven ?? met?.event ?? (met || c.lifecycle_state === 'CONNECTED' ? 'Connected on Ol-ga' : c.projection_state === 'UNAVAILABLE' ? 'On Ol-ga' : 'From your contacts');
   const why = whyGiven
     ? whyGiven
     : c.reason_code
@@ -204,8 +206,11 @@ export function PersonPage({
               <Text style={styles.name}>{c.label}</Text>
               {!!role && <Text style={styles.role}>{role}</Text>}
             </View>
-            {score !== null && <Text style={[styles.score, c.is_estimated && { color: colors.muted }]}>{score}%</Text>}
+            {score !== null && <Text style={[styles.score, c.is_estimated && { color: colors.muted }]}>{score}% SCI match</Text>}
           </View>
+          {typeof discoveryScore === 'number' && Number.isFinite(discoveryScore) && (
+            <Text style={styles.role}>Discovery relevance {Math.round(Math.max(0, Math.min(1, discoveryScore)) * 100)}%. SCI uses a separate match score.</Text>
+          )}
           {!!tag && (
             <View style={styles.tags}>
               <View style={[styles.tag, { backgroundColor: colors.accentFill }]}>

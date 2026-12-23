@@ -21,7 +21,7 @@ import { HomeStackParamList } from '../../navigation/types';
 import { LayerKey, LAYERS, layerColor, layerOf, sciContactTag } from '../../sci/layers';
 import { isUpdatingScores } from '../../sci/pendingScores';
 import { connectionProblem, GENERIC_PROBLEM, safeLogLine } from '../../sci/problems';
-import { countOrNull, displayScore, formatCount, interactionLabel, isHistory } from '../../sci/score';
+import { countOrNull, displayScore, formatCount, interactionLabel, isHistory, readSciPages, sameSciSnapshot } from '../../sci/score';
 import { useBackoffPoll } from '../../sci/useBackoffPoll';
 import { useSciSummaryState } from '../../sci/useSciSummaryState';
 import { useBusiness } from '../../sci/useBusiness';
@@ -34,9 +34,8 @@ import { fonts, semibold } from '../../theme/typography';
 
 type Props = NativeStackScreenProps<HomeStackParamList, 'Sci'>;
 
-// Pages of 100 read on open; the rest stays on the People page (search).
+// Follow every cursor so the layer filters include all contacts.
 const PAGE = 100;
-const MAX_PAGES = 5;
 
 type Filter = 'ALL' | LayerKey;
 
@@ -77,17 +76,10 @@ function MemberSciScreen({ navigation, route }: Props) {
   // failure only when it has nothing to show.
   const loadAll = useCallback(async () => {
     const sequence = ++loadSequence.current;
-    const readPeople = async () => {
-      const all: SciContact[] = [];
-      let cursor: string | null = null;
-      for (let i = 0; i < MAX_PAGES; i++) {
-        const page = await coreApi.getSciContacts({ limit: PAGE, cursor });
-        all.push(...(Array.isArray(page.items) ? page.items : []));
-        cursor = page.next_cursor ?? null;
-        if (!cursor) break;
-      }
-      return all;
-    };
+    const readPeople = () => readSciPages(
+      cursor => coreApi.getSciContacts({ limit: PAGE, cursor }),
+      () => sequence === loadSequence.current,
+    );
     try {
       let before = await coreApi.getSciSummary();
       for (let attempt = 0; attempt < 2; attempt++) {
@@ -96,10 +88,8 @@ function MemberSciScreen({ navigation, route }: Props) {
         const after = await coreApi.getSciSummary();
         if (sequence !== loadSequence.current) return;
         // Reject pages spanning a publication, block or removal.
-        const sameSnapshot = before.e_tag && after.e_tag
-          ? before.e_tag === after.e_tag
-          : before.as_of === after.as_of;
-        if (sameSnapshot && before.projection_version === after.projection_version) {
+        if (sameSciSnapshot(before, after)) {
+          setPerson(old => old ? people.find(p => p.link_id === old.link_id) ?? null : null);
           setSummary(after);
           itemsRef.current = people;
           setItems(people);

@@ -1,3 +1,4 @@
+import { useFocusEffect } from '@react-navigation/native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { LayoutAnimation, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
@@ -12,7 +13,7 @@ import { SciPeopleList, SciPersonSheet } from '../../components/sci/SciPerson';
 import { HomeStackParamList } from '../../navigation/types';
 import { sciColors } from '../../sci/palette';
 import { connectionProblem, GENERIC_PROBLEM, safeLogLine } from '../../sci/problems';
-import { appendPage, countOrNull, displayScore, formatCount, isHistory, refreshFirstPage } from '../../sci/score';
+import { appendPage, countOrNull, displayScore, formatCount, isHistory, sameSciSnapshot } from '../../sci/score';
 import type { BandKey } from '../../sci/visual';
 import { useQuickInvite } from '../../sci/useQuickInvite';
 import { useReduceMotion } from '../../components/sci/useReduceMotion';
@@ -65,7 +66,7 @@ export function SciPeopleScreen({ navigation, route }: Props) {
   const [summary, setSummary] = useState<SciSummary | null>(null);
   const { inviteState, invite: quickInvite } = useQuickInvite(route.params?.ventureId);
   const itemsRef = useRef<SciContact[]>([]);
-  const pagedOn = useRef(false);
+  const generation = useRef(0);
 
   const show = (next: SciContact[]) => {
     itemsRef.current = next;
@@ -77,46 +78,64 @@ export function SciPeopleScreen({ navigation, route }: Props) {
   };
 
   const load = useCallback(async () => {
-    // The band totals come from the summary, so they're right before every
-    // page of people has loaded.
-    coreApi.getSciSummary().then(setSummary).catch((e) => report('Load SCI summary', e));
+    const id = ++generation.current;
+    const current = () => generation.current === id && currentBand.current === band;
+    show([]);
+    setPerson(null);
+    setSummary(null);
+    setCursor(null);
+    setProblem(null);
+    setLooked(false);
+    setLoadingMore(false);
     try {
-      const page = await coreApi.getSciContacts({ band: band ?? undefined });
-      if (currentBand.current !== band) return;
-      show(refreshFirstPage(itemsRef.current, Array.isArray(page.items) ? page.items : []));
-      if (!pagedOn.current) setCursor(page.next_cursor ?? null);
-      setProblem(null);
+      let before = await coreApi.getSciSummary();
+      for (let attempt = 0; attempt < 2 && current(); attempt++) {
+        const page = await coreApi.getSciContacts({ band: band ?? undefined });
+        const after = await coreApi.getSciSummary();
+        if (!current()) return;
+        if (sameSciSnapshot(before, after)) {
+          show(page.items);
+          setSummary(after);
+          setCursor(page.next_cursor ?? null);
+          return;
+        }
+        before = after;
+      }
+      if (current()) throw new Error('SCI changed during refresh');
     } catch (e) {
+      if (!current()) return;
       report('Load SCI people', e);
-      if (currentBand.current === band && itemsRef.current.length === 0) setProblem(connectionProblem(e) ?? GENERIC_PROBLEM);
+      setProblem(connectionProblem(e) ?? GENERIC_PROBLEM);
     } finally {
-      if (currentBand.current === band) setLooked(true);
+      if (current()) setLooked(true);
     }
   }, [band]);
 
-  useEffect(() => {
-    pagedOn.current = false;
-    show([]);
-    setCursor(null);
-    setLooked(false);
-    setLoadingMore(false);
-    load();
-  }, [load]);
+  useFocusEffect(useCallback(() => {
+    void load();
+    return () => { generation.current++; };
+  }, [load]));
 
   const more = async () => {
-    if (!cursor || loadingMore) return;
+    if (!cursor || loadingMore || !summary) return;
+    const id = ++generation.current;
+    const current = () => generation.current === id && currentBand.current === band;
     setLoadingMore(true);
     try {
       const page = await coreApi.getSciContacts({ cursor, band: band ?? undefined });
-      if (currentBand.current !== band) return;
-      pagedOn.current = true;
+      const after = await coreApi.getSciSummary();
+      if (!current()) return;
+      if (!sameSciSnapshot(summary, after)) return await load();
+      if (page.next_cursor === cursor) throw new Error('Repeated SCI cursor');
       show(appendPage(itemsRef.current, page.items));
       setCursor(page.next_cursor ?? null);
+      setProblem(null);
     } catch (e) {
+      if (!current()) return;
       report('Load more SCI people', e);
-      if (currentBand.current === band) setProblem(connectionProblem(e) ?? GENERIC_PROBLEM);
+      setProblem(connectionProblem(e) ?? GENERIC_PROBLEM);
     } finally {
-      if (currentBand.current === band) setLoadingMore(false);
+      if (current()) setLoadingMore(false);
     }
   };
 

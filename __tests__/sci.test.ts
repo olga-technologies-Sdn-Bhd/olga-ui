@@ -108,6 +108,12 @@ describe('Core calls for businesses and SCI', () => {
     expect(page.items).toEqual([]);
   });
 
+  it('looks up the specific connected member without paging through other members', async () => {
+    const sent = mockFetch(200, { items: [], next_cursor: null });
+    await coreApi.getSciContacts({ contact_member_id: 'mem_a&b', limit: 1 });
+    expect(sent[0].url).toMatch(/\/v1\/sci\/contacts\?limit=1&contact_member_id=mem_a%26b$/);
+  });
+
   it('reads the SCI summary and the first three reach-out items', async () => {
     const sent = mockFetch(200, { sci_count: 1742, projection_status: 'READY' });
     const summary = await coreApi.getSciSummary();
