@@ -89,8 +89,9 @@ export function CommitScreen({ route, navigation }: Props) {
       }
       if (e instanceof ApiError && e.code === 'COMMIT_SENDER_NOT_LIVE') setNotLive(true);
       if (e instanceof ApiError && e.code === 'COMMIT_LIMIT_REACHED') setQuota((q) => (q ? { ...q, used: q.limit, remaining: 0 } : q));
-      // A failed send that reached the server won't be replayed: next try is a new Commit.
-      if (e instanceof ApiError && e.status > 0) sendKey.current = newIdempotencyKey();
+      // A network or gateway failure may follow a successful insert. Preserve the key.
+      if (e instanceof ApiError && e.status >= 400 && e.status < 500 && e.status !== 408 && e.status !== 429)
+        sendKey.current = newIdempotencyKey();
       setError(commitErrorMessage(e, "Couldn't send your meeting request"));
     } finally {
       setSending(false);

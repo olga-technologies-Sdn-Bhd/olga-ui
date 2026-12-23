@@ -1,7 +1,8 @@
+import type { NearbyDecision } from '../nearby/types';
 import { acceptMemberSession, apiSessionRevision, type SessionCredentials } from '../auth/apiSession';
 import { reconcilePendingScores } from '../sci/pendingScores';
 import { CORE_API_URL } from '../config/env';
-import { ApiError, getMemberId, imageHeaders, INVALID_RESPONSE, makeApiClient, RequestOptions, withEtag } from './client';
+import { ApiError, getMemberId, imageHeaders, INVALID_RESPONSE, makeApiClient, RequestOptions, withEtag, withRetries } from './client';
 import { cached, cachedWithStatus, isOffline, readCachedValue } from './offlineCache';
 import type {
   MemberUpdate,
@@ -74,6 +75,7 @@ import type {
   EventSummary,
   LiveModeRequest,
   LiveModeSession,
+  LiveStatus,
   MemberContactUpdateRequest,
   MemberLookupBody,
   MemberLookupRequest,
@@ -139,6 +141,68 @@ async function sessionResponse<T extends SessionCredentials & { e_tag?: string }
   await acceptMemberSession(response.data, expectedRevision);
   return withEtag(response);
 }
+
+// Share reads within one login. Publish each page to the screen, but only cache a complete feed.
+type PageListener<T> = (items: T[]) => void;
+function commitFeed<T extends { request_id: string }>(direction: 'incoming' | 'outgoing') {
+  type Flight = {
+    revision: ReturnType<typeof apiSessionRevision>;
+    listeners: Set<PageListener<T>>;
+    snapshot: T[];
+    promise: Promise<T[]>;
+  };
+  let current: Flight | undefined;
+  function read(listener?: PageListener<T>): Promise<T[]> {
+    const revision = apiSessionRevision();
+    if (current && current.revision === revision) {
+      if (listener) {
+        current.listeners.add(listener);
+        if (current.snapshot.length) listener(current.snapshot);
+      }
+      return current.promise;
+    }
+    const listeners = new Set<PageListener<T>>();
+    if (listener) listeners.add(listener);
+    const name = direction === 'incoming' ? 'commits-in' : 'commits-out';
+    const flight: Flight = { revision, listeners, snapshot: [], promise: Promise.resolve([]) };
+    current = flight;
+    const check = () => {
+      if (apiSessionRevision() !== revision || current !== flight) throw new Error('Request feed changed');
+    };
+    flight.promise = cached<T[]>(name, async () => {
+      const rows = new Map<string, T>();
+      const cursors = new Set<string>();
+      let cursor: string | null = null;
+      try {
+        do {
+          const path: string = '/v1/me/commits/' + direction + (cursor ? '?cursor=' + encodeURIComponent(cursor) : '');
+          const page = await withRetries(timeoutMs => {
+            check();
+            return client.send<T[]>('GET', path, undefined, { timeoutMs });
+          }, [10000, 12000], 2000);
+          check();
+          for (const item of page.data) rows.set(item.request_id, item);
+          cursor = page.headers.get('X-Next-Cursor');
+          if (cursor) {
+            if (cursors.has(cursor)) throw new Error('Repeated request cursor');
+            cursors.add(cursor);
+            flight.snapshot = Array.from(rows.values());
+            for (const notify of listeners) notify(flight.snapshot);
+          }
+        } while (cursor);
+        return Array.from(rows.values());
+      } catch (error) {
+        // An offline cached first page must not overwrite freshly received pages.
+        if (rows.size && isOffline(error)) throw new Error('Could not finish loading requests');
+        throw error;
+      }
+    }).finally(() => { if (current === flight) current = undefined; });
+    return flight.promise;
+  }
+  return { read, invalidate: () => { current = undefined; } };
+}
+const inbox = commitFeed<IncomingCommit>('incoming');
+const sent = commitFeed<OutgoingCommit>('outgoing');
 
 export const coreApi = {
   revokeSession: () => client.del<void>('/v1/auth/session'),
@@ -321,7 +385,11 @@ export const coreApi = {
 
   // Invitations waiting for me (no link needed), and accepting one of them:
   // the same answer as accepting by link.
-  listPendingInvitations: () => client.get<PendingInvitation[]>('/v1/me/invitations'),
+  listPendingInvitations: (cursor?: string) =>
+    client.get<PendingInvitation[] | { items: PendingInvitation[]; next_cursor?: string | null }>(
+      '/v1/me/invitations?limit=50' + (cursor ? '&cursor=' + encodeURIComponent(cursor) : ''),
+      { timeoutMs: 10000 }
+    ),
   acceptPendingInvitation: (invitationId: string, options?: RequestOptions) =>
     client.post<AcceptInvitationResponse>(`/v1/me/invitations/${encodeURIComponent(invitationId)}/accept`, undefined, options),
 
@@ -420,25 +488,43 @@ export const coreApi = {
   checkInToEvent: (eventId: string, token: string, options?: RequestOptions) =>
     client.post<EventRegistration>(`/v1/events/${encodeURIComponent(eventId)}/check-in`, { token }, options),
   // Starts Live Mode, or extends the same session when already live.
+  liveStatus: () => client.get<LiveStatus>('/v1/me/live-status', { timeoutMs: 10000 }),
+  saveLivePreferences: (paused: boolean, commitFrom: LiveStatus['commit_from'], version: string) =>
+    client.put<LiveStatus>('/v1/me/live-preferences', { paused, commit_from: commitFrom },
+      { headers: { 'If-Match': version }, timeoutMs: 12000 }),
+  publishSharing: (intentId: string, until: string, version: string, options: RequestOptions, shareId?: string) =>
+    client.post<LiveStatus>('/v1/me/share-intent', { intent_id: intentId, until, share_id: shareId },
+      { ...options, headers: { 'If-Match': version } }),
+  intentVisibility: () => client.get<{ items: { field_code: string; audience: string; e_tag: string }[] }>('/v1/me/field-visibility'),
+  saveIntentVisibility: (show: boolean, version: string) =>
+    client.put('/v1/me/field-visibility/INTENT', { audience: show ? 'CONNECTED' : 'PRIVATE' }, { headers: { 'If-Match': version } }),
   startLiveMode: async (eventId: string, body: LiveModeRequest, options?: RequestOptions): Promise<LiveModeSession> => {
     return client.post<LiveModeSession>(`/v1/events/${eventId}/live-mode`, body, options);
   },
   // GOL-02: more time on the same session (same matches, no new search),
   // never past the event's end. 409 LIVE_MODE_NOT_ACTIVE once it has ended.
-  extendLiveMode: async (eventId: string, durationMinutes: number, options?: RequestOptions): Promise<LiveModeSession> => {
-    return client.post<LiveModeSession>(`/v1/events/${eventId}/live-mode/extend`, { duration_minutes: durationMinutes }, options);
+  extendLiveMode: async (eventId: string, durationMinutes: number, sessionId: string, options?: RequestOptions): Promise<LiveModeSession> => {
+    return client.post<LiveModeSession>(`/v1/events/${eventId}/live-mode/extend`, { duration_minutes: durationMinutes, session_id: sessionId }, options);
   },
   // 404 LIVE_MODE_NOT_ACTIVE means already stopped/expired — treat as success.
-  stopLiveMode: async (eventId: string, options?: RequestOptions) => {
-    return client.del<void>(`/v1/events/${eventId}/live-mode`, options);
+  stopLiveMode: async (eventId: string, sessionId: string, options?: RequestOptions) => {
+    return client.del<void>(`/v1/events/${eventId}/live-mode?session_id=${encodeURIComponent(sessionId)}`, options);
   },
   recordPresence: async (eventId: string, body: PresenceRequest, options?: RequestOptions) => {
     return client.post<void>(`/v1/events/${eventId}/presence`, body, options);
   },
 
   // Commits (Docs/Core Commit API (for mobile).md).
-  sendCommit: (body: SendCommitRequest, options?: RequestOptions) =>
-    client.post<SendCommitResponse>('/v1/connection-requests', body, options),
+  sendCommit: (body: SendCommitRequest, options?: RequestOptions) => {
+    const path = '/v1/connection-requests';
+    if (!options?.idempotencyKey || options.timeoutMs || options.signal)
+      return client.post<SendCommitResponse>(path, body, options);
+    const revision = apiSessionRevision();
+    return withRetries(timeoutMs => {
+      if (apiSessionRevision() !== revision) throw new Error('Session changed');
+      return client.post<SendCommitResponse>(path, body, { ...options, timeoutMs });
+    }, [10000, 12000], 2000);
+  },
   getUpdates: () => client.get<MemberUpdate[]>('/v1/me/updates'),
   // Events the member hosts. Every change after create sends the event's e_tag as If-Match.
   getHostedEvents: () => client.get<HostedEvent[]>('/v1/me/hosted-events'),
@@ -471,20 +557,20 @@ export const coreApi = {
     client.get<CommitQuota>(`/v1/events/${encodeURIComponent(eventId)}/commits/quota`),
   getMeetingSpots: (eventId: string) =>
     client.get<MeetingSpot[]>(`/v1/events/${encodeURIComponent(eventId)}/meeting-spots`),
-  getIncomingCommits: () => cached('commits-in', () => client.get<IncomingCommit[]>('/v1/me/commits/incoming')),
-  getOutgoingCommits: () => cached('commits-out', () => client.get<OutgoingCommit[]>('/v1/me/commits/outgoing')),
+  getIncomingCommits: inbox.read,
+  getOutgoingCommits: sent.read,
   acceptCommit: (requestId: string, options?: RequestOptions) =>
-    client.patch<AcceptCommitResponse>(`/v1/connection-requests/${encodeURIComponent(requestId)}`, { decision: 'ACCEPT' }, options),
+    client.patch<AcceptCommitResponse>(`/v1/connection-requests/${encodeURIComponent(requestId)}`, { decision: 'ACCEPT' }, options).then(value => { inbox.invalidate(); return value; }),
   // SAF-01 by request ID: the sender of a Commit sent to me stays anonymous.
   // Report: 201 (never names them), 409 REPORT_ALREADY_OPEN. Block: 204, also
   // when already blocked; a pending Commit is declined silently. Both 404
   // COMMIT_NOT_FOUND for anyone but the recipient.
   reportCommitSender: (requestId: string, body: Pick<MemberReportRequest, 'category' | 'description'>) =>
     client.post<MemberReportResponse>(`/v1/me/commits/incoming/${encodeURIComponent(requestId)}/report`, body),
-  blockCommitSender: (requestId: string) => client.post<void>(`/v1/me/commits/incoming/${encodeURIComponent(requestId)}/block`),
+  blockCommitSender: (requestId: string) => client.post<void>(`/v1/me/commits/incoming/${encodeURIComponent(requestId)}/block`).then(value => { inbox.invalidate(); return value; }),
   // 204, nothing changes for the sender.
   declineCommit: (requestId: string, options?: RequestOptions) =>
-    client.patch<void>(`/v1/connection-requests/${encodeURIComponent(requestId)}`, { decision: 'DECLINE' }, options),
+    client.patch<void>(`/v1/connection-requests/${encodeURIComponent(requestId)}`, { decision: 'DECLINE' }, options).then(value => { inbox.invalidate(); return value; }),
   // Accepted Commits become conversations; meetings read their plan and names.
   // Confirmed relationships (an accepted Commit creates one).
   getConnections: () => cached('connections', () => client.get<Connection[]>('/v1/connections')),
@@ -494,6 +580,15 @@ export const coreApi = {
 
   // Nearby: a plain connection request (no event). A pending request between
   // the same two members is returned rather than duplicated.
+  nearbyDecisions: (ids: string[]) =>
+    client.get<NearbyDecision[]>('/v1/me/nearby-requests?' +
+      ids.map(id => 'request_id=' + encodeURIComponent(id)).join('&'), { timeoutMs: 10000 }),
+  checkNearbyDelivery: (requestId: string, nearbyId: string, peerId: string, kind: 'commit' | 'accept' | 'name') =>
+    client.get<{ allowed: boolean }>(
+      '/v1/connection-requests/' + encodeURIComponent(requestId) + '/nearby-delivery?nearby_id=' +
+        encodeURIComponent(nearbyId) + '&peer_id=' + encodeURIComponent(peerId) + '&kind=' + kind,
+      { timeoutMs: 5000 }
+    ),
   sendConnectionRequest: (body: ConnectionRequestCreate, options?: RequestOptions) =>
     client.post<ConnectionRequestResponse>('/v1/connection-requests', body, options),
   // This member's change feed (requests sent to them, new connections).

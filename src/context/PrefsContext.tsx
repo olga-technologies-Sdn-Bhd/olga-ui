@@ -79,6 +79,7 @@ const DEFAULT_PREFS: MemberPrefs = { goLiveColor: 'charcoal', liveDuration: 60, 
 const ASK_AGAIN_MS = 24 * 3600 * 1000;
 
 type PrefsState = {
+  initialPrivacy?: Privacy | null;
   prefs: MemberPrefs;
   setGoLiveColor: (color: GoLiveColorKey) => void;
   setLiveDuration: (duration: LiveDuration) => void;
@@ -121,6 +122,7 @@ function withDefaults(stored?: Partial<MemberPrefs>): MemberPrefs {
 export function PrefsProvider({ children }: { children: React.ReactNode }) {
   const { memberId } = useAuth();
   const [prefs, setPrefs] = useState<MemberPrefs>(DEFAULT_PREFS);
+  const [initial, setInitial] = useState<{ member: typeof memberId; privacy: Privacy | null }>();
   const all = useRef<Stored>({});
 
   useEffect(() => {
@@ -128,6 +130,8 @@ export function PrefsProvider({ children }: { children: React.ReactNode }) {
     setPrefs(DEFAULT_PREFS);
     loadAll().then((stored) => {
       if (cancelled) return;
+      const saved = memberId ? stored[memberId]?.privacy : undefined;
+      setInitial({ member: memberId, privacy: saved ? { ...DEFAULT_PRIVACY, ...saved } : null });
       all.current = stored;
       setPrefs(withDefaults(memberId ? stored[memberId] : undefined));
     });
@@ -186,7 +190,8 @@ export function PrefsProvider({ children }: { children: React.ReactNode }) {
     }),
     [update]
   );
-  const value = useMemo(() => ({ prefs, ...actions }), [prefs, actions]);
+  const initialPrivacy = initial && initial.member === memberId ? initial.privacy : undefined;
+  const value = useMemo(() => ({ prefs, initialPrivacy, ...actions }), [prefs, initialPrivacy, actions]);
 
   return <PrefsContext.Provider value={value}>{children}</PrefsContext.Provider>;
 }

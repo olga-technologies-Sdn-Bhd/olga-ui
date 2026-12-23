@@ -5,6 +5,7 @@ import { ChatTabIcon, EventsTabIcon, HomeTabIcon } from '../components/ProductTa
 import { GoLiveMark } from '../components/GoLiveMark';
 import { NetworkMark } from '../components/NetworkMark';
 import { NearbyBanner } from '../components/NearbyBanner';
+import { useAuth } from '../context/AuthContext';
 import { InvitationsProvider, useInvitations } from '../context/InvitationsContext';
 import { useLive } from '../context/LiveContext';
 import { useNearby } from '../context/NearbyContext';
@@ -26,8 +27,9 @@ const Tab = createBottomTabNavigator<MainTabParamList>();
 
 // Invitations are fetched once here, so the Chat tab can show a dot and Chat > Commits the list.
 export function MainTabs() {
+  const { memberId } = useAuth();
   return (
-    <InvitationsProvider>
+    <InvitationsProvider key={memberId}>
       <MainTabsContent />
     </InvitationsProvider>
   );

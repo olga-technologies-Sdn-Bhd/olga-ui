@@ -1,3 +1,6 @@
+import { nearbyInbox } from '../../nearby/types';
+import { useNearby } from '../../context/NearbyContext';
+import { navigationRef } from '../../navigation/navigationRef';
 import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { Ban, Check, X } from 'lucide-react-native';
@@ -30,7 +33,7 @@ import { haptics } from '../../utils/haptics';
 // working on dev, hidden for now at the client's request. true shows them.
 const SHOW_COMMIT_SAFETY = false;
 
-// Incoming Commits have no push yet, so refresh while the screen is open.
+// Poll while focused to recover missed pushes.
 const REFRESH_MS = 15000;
 
 const STATUS_LABELS: Record<OutgoingCommit['status'], string> = {
@@ -58,8 +61,12 @@ export function CommitsPanel() {
   const navigation = useNavigation<NativeStackNavigationProp<ChatStackParamList>>();
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
-  const { pending: invitations, refresh: refreshInvitations } = useInvitations();
-  const [incoming, setIncoming] = useState<IncomingCommit[] | null>(null);
+  const { pending: invitations, refresh: refreshInvitations, loading: invitesLoading,
+    error: inviteError, retry: retryInvites, loadMore, hasMore } = useInvitations();
+  const [serverInbox, setIncoming] = useState<IncomingCommit[] | null>(null);
+  const { requests } = useNearby();
+  const { nearby, showServer } = nearbyInbox(requests);
+  const incoming = serverInbox?.filter(showServer) ?? null;
   const [outgoing, setOutgoing] = useState<OutgoingCommit[]>([]);
   const [meetings, setMeetings] = useState<Meeting[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -75,22 +82,34 @@ export function CommitsPanel() {
   const refreshId = useRef(0);
   const load = useCallback(async () => {
     const id = ++refreshId.current;
+    let receivedPage = false;
+    let sentPage = false;
     refreshInvitations();
     // Render each section as it arrives. Ignore older polls after a manual refresh.
     await Promise.all([
-      coreApi.getIncomingCommits().then((items) => {
+      coreApi.getIncomingCommits((items) => {
+        if (id !== refreshId.current) return;
+        receivedPage = true;
+        setIncoming(items);
+        setLoadError(null);
+      }).then((items) => {
         if (id !== refreshId.current) return;
         setIncoming(items);
         setLoadError(null);
       }).catch((e) => {
-        if (id === refreshId.current) setLoadError(commitErrorMessage(e, "Couldn't load your requests"));
+        if (id === refreshId.current) setLoadError(receivedPage ? "Some older requests couldn’t load. Retrying automatically." : commitErrorMessage(e, "Couldn't load your requests"));
       }),
-      coreApi.getOutgoingCommits().then((items) => {
+      coreApi.getOutgoingCommits((items) => {
+        if (id !== refreshId.current) return;
+        sentPage = true;
+        setOutgoing(items);
+        setSentError(null);
+      }).then((items) => {
         if (id !== refreshId.current) return;
         setOutgoing(items);
         setSentError(null);
       }).catch((e) => {
-        if (id === refreshId.current) setSentError(commitErrorMessage(e, "Couldn't load sent requests"));
+        if (id === refreshId.current) setSentError(sentPage ? "Some older requests couldn’t load. Retrying automatically." : commitErrorMessage(e, "Couldn't load sent requests"));
       }),
       coreApi.getMeetings().then((meet) => {
         if (id === refreshId.current) setMeetings(meet.items.filter((m) => m.plan));
@@ -112,6 +131,7 @@ export function CommitsPanel() {
     try {
       const result = await coreApi.acceptCommit(commit.request_id, { idempotencyKey: keyFor(commit.request_id, 'ACCEPT') });
       haptics.success();
+      refreshId.current++;
       setIncoming((list) => (list ?? []).filter((c) => c.request_id !== commit.request_id));
       if (commit.plan) {
         navigation.navigate('Meetup', {
@@ -144,6 +164,7 @@ export function CommitsPanel() {
     setRowErrors(({ [commit.request_id]: _, ...rest }) => rest);
     try {
       await coreApi.declineCommit(commit.request_id, { idempotencyKey: keyFor(commit.request_id, 'DECLINE') });
+      refreshId.current++;
       setIncoming((list) => (list ?? []).filter((c) => c.request_id !== commit.request_id));
       setNotice("Declined. They won't be told.");
       void load();
@@ -173,8 +194,9 @@ export function CommitsPanel() {
     setRowErrors(({ [commit.request_id]: _, ...rest }) => rest);
     try {
       await coreApi.blockCommitSender(commit.request_id);
-      void load();
+      refreshId.current++;
       setIncoming((list) => (list ?? []).filter((c) => c.request_id !== commit.request_id));
+      void load();
       setNotice("Blocked. They won't be told.");
     } catch (e) {
       setRowErrors((r) => ({ ...r, [commit.request_id]: commitErrorMessage(e, "Couldn't block") }));
@@ -189,15 +211,31 @@ export function CommitsPanel() {
 
       {invitations.length > 0 && (
         <>
-          <Text style={styles.sectionTitle}>Invitations · {invitations.length}</Text>
+          <Text style={styles.sectionTitle}>Invitations · {invitations.length}{hasMore ? '+' : ''}</Text>
           <PendingInvitations />
         </>
+      )}
+
+      {inviteError && <Text style={styles.error} accessibilityRole="alert">{inviteError}</Text>}
+      {(hasMore || inviteError) && (
+        <Pressable track="invitations_page" accessibilityRole="button" disabled={invitesLoading}
+          onPress={() => void (inviteError ? retryInvites() : loadMore())} style={styles.chip}>
+          <Text style={styles.sub}>{invitesLoading ? 'Loading invitations…' : inviteError ? 'Retry invitations' : 'Load more invitations'}</Text>
+        </Pressable>
       )}
 
       {incoming === null && !loadError && <OlgaSpinner color={colors.brand} />}
       {loadError && <Text style={styles.error}>{loadError}</Text>}
       {notice && <Text style={styles.sub}>{notice}</Text>}
-      {!loadError && incoming?.length === 0 && <Text style={styles.sub}>No Commits right now. Commits from people at your events appear here.</Text>}
+      {nearby.length > 0 && <View>
+        <Text style={styles.sectionTitle}>Nearby requests · {nearby.length}</Text>
+        {nearby.map(r => <Pressable key={r.id} style={styles.request} accessibilityRole="button"
+          onPress={() => navigationRef.navigate('GoLiveTab', { screen: 'NearbyRequest', params: { requestId: r.id } })}>
+          <Text style={styles.sectionTitle}>{r.peer.h || 'Nearby member'}</Text>
+          <Text style={styles.sub}>Review request</Text>
+        </Pressable>)}
+      </View>}
+      {!inviteError && !invitesLoading && !invitations.length && !loadError && !nearby.length && incoming?.length === 0 && <Text style={styles.sub}>No Commits right now. Commits from people at your events appear here.</Text>}
 
       {!!incoming?.length && (
         <View>
@@ -210,7 +248,7 @@ export function CommitsPanel() {
                   <Text style={styles.h3}>{c.sender.headline || 'Attendee'}</Text>
                   {typeof c.sender.score === 'number' && <Text style={styles.relevant}>{Math.round(c.sender.score * 100)}% relevant</Text>}
                   <Text style={styles.meta}>
-                    {c.plan ? `${WHEN_LABELS[c.plan.when] ?? c.plan.when} · ${whereLabel(c.plan.where)}` : 'Connection request'}
+                    {c.plan ? `${WHEN_LABELS[c.plan.when] ?? c.plan.when} · ${whereLabel(c.plan.where)}` : c.context_id === 'SCI_INVITATION' ? 'Accepted your invitation' : 'Connection request'}
                   </Text>
                 </View>
                 <Pressable

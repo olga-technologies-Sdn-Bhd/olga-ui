@@ -1,10 +1,10 @@
 import { ShieldAlert } from 'lucide-react-native';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import {  } from 'react-native';
-import { ApiError, REQUEST_CANCELLED } from '../api/client';
+import { AppState } from 'react-native';
+import { ApiError, getMemberId, newIdempotencyKey, REQUEST_CANCELLED, withRetries } from '../api/client';
 import { coreApi } from '../api/core';
-import { findMatches, GENERAL_CONTEXT, GENERAL_DURATIONS, loadGeneralIntents, MatchCard, MatchingError, stopGeneralSharing } from '../api/matching';
-import type { ConsentDecision, LiveModeSession } from '../api/types';
+import { checkSharingTarget, findMatches, GENERAL_CONTEXT, GENERAL_DURATIONS, loadGeneralIntents, MatchCard, MatchingError, stopGeneralSharing } from '../api/matching';
+import type { ConsentDecision, LiveModeSession, LiveStatus } from '../api/types';
 import {
   LIVE_MODE_DURATION_MINUTES,
   PRESENCE_DEFAULT_CELL,
@@ -62,6 +62,9 @@ export type ConsentStatus = 'GRANTED' | 'ASK' | 'NO_POLICY' | 'UNKNOWN';
 const TAKEN_OFFLINE_MESSAGE = "You've been taken offline. Contact support if you think this is a mistake.";
 
 type LiveState = {
+  updateVisibility: (change: Partial<{ paused: boolean; commitFrom: LiveStatus['commit_from'] }>) => Promise<void>;
+  refreshStatus: () => Promise<void>;
+  visibilityConfirmed: boolean;
   activeEvent: ActiveEvent;
   setActiveEvent: (event: ActiveEvent) => void;
   // Live while the server session's active_until is in the future.
@@ -144,13 +147,21 @@ export function LiveProvider({ children }: { children: React.ReactNode }) {
   const [session, setSession] = useState<LiveModeSession | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const {
+    initialPrivacy,
     prefs: { filters, liveDuration },
+    setPrivacy,
     setFilters,
     completeTip,
   } = usePrefs();
+  const statusRevision = useRef(0);
+  const statusRef = useRef<LiveStatus | null>(null);
+  const [visibilityConfirmed, setVisibilityConfirmed] = useState(false);
+  const eventBusy = useRef(false);
+  const savingPrivacy = useRef(false);
+  const serverOffset = useRef(0);
   const sessionRef = useRef<LiveModeSession | null>(null);
   const eventSearch = useRef<{ controller: AbortController; done: Promise<MatchCard[]> } | null>(null);
-  const generalSearch = useRef<{ controller: AbortController; done: Promise<MatchCard[]> } | null>(null);
+  const generalSearch = useRef<{ shareId: string; controller: AbortController; done: Promise<MatchCard[]> } | null>(null);
   const generalRevision = useRef(0);
   const generalStopping = useRef(false);
   const eventStopping = useRef(false);
@@ -158,6 +169,9 @@ export function LiveProvider({ children }: { children: React.ReactNode }) {
   const [intentEditSession, setIntentEditSession] = useState<string | null>(null);
   const [matches, setMatches] = useState<MatchCard[] | null>(null);
   const [generalMatches, setGeneralMatches] = useState<MatchCard[] | null>(null);
+  // Capture the grant represented by the rendered Stop action. A later poll
+  // may update statusRef while Bluetooth is being switched off.
+  const [displayedShareId, setDisplayedShareId] = useState<string>();
   const [generalUntil, setGeneralUntil] = useState<Date | null>(null);
   const [generalDurationMs, setGeneralDurationMs] = useState(GENERAL_DURATIONS[1].ms);
   const intentRef = useRef(intentText);
@@ -176,6 +190,8 @@ export function LiveProvider({ children }: { children: React.ReactNode }) {
   const applySession = useCallback((next: LiveModeSession | null) => {
     const previous = sessionRef.current;
     if (previous && !next) {
+      eventSearch.current?.controller.abort();
+      setMatches(null);
       const started = startedAt.current?.id === previous.session_id ? startedAt.current.at : undefined;
       const name = eventRef.current?.eventId === previous.event_id ? eventRef.current.name : '';
       setLastEnded({ eventId: previous.event_id, eventName: name, startedAt: started, endedAt: Date.now() });
@@ -185,14 +201,125 @@ export function LiveProvider({ children }: { children: React.ReactNode }) {
     setSession(next);
   }, []);
 
+  const applyStatus = useCallback((status: LiveStatus) => {
+    if (status.general_share_id && generalSearch.current && status.general_share_id !== generalSearch.current.shareId)
+      generalSearch.current.controller.abort();
+    setDisplayedShareId(status.general_until ? status.general_share_id : undefined);
+    const previousShare = statusRef.current?.general_share_id;
+    if (previousShare && previousShare !== status.general_share_id) {
+      setGeneralMatches(null);
+      if (generalSearch.current?.shareId === previousShare) generalSearch.current.controller.abort();
+    }
+    statusRef.current = status;
+    serverOffset.current = Date.parse(status.server_time) - Date.now();
+    setNow(Date.now() + serverOffset.current);
+    setVisibilityConfirmed(true);
+    setPrivacy({ paused: status.paused, commitFrom: status.commit_from });
+    const restored = status.sessions[0] ?? null;
+    if (restored?.session_id !== sessionRef.current?.session_id ||
+        restored?.active_until !== sessionRef.current?.active_until || restored?.e_tag !== sessionRef.current?.e_tag) {
+      if (restored) {
+        const known = getEvent(restored.event_id);
+        setActiveEvent({ eventId: restored.event_id, name: known?.name ?? 'Live event',
+          endsAt: known?.ends_at ?? restored.active_until, liveCount: known?.live_count });
+      }
+      applySession(restored);
+    }
+    const until = status.general_until ? new Date(status.general_until) : null;
+    setGeneralUntil(prev => prev?.getTime() === until?.getTime() ? prev : until);
+    if (!until) setGeneralMatches(null);
+    if (status.paused) {
+      generalRevision.current++;
+      generalSearch.current?.controller.abort();
+    }
+  }, [applySession, getEvent, setPrivacy]);
+
+  // Import a private device choice only when the server has never recorded an audience.
+  useEffect(() => {
+    if (!memberId || initialPrivacy?.showIntent !== false) return;
+    let cancelled = false;
+    void (async () => {
+      const field = (await coreApi.intentVisibility()).items.find(item => item.field_code === 'INTENT');
+      if (cancelled || getMemberId() !== memberId || field?.e_tag !== '"0"') return;
+      await coreApi.saveIntentVisibility(false, field.e_tag);
+      if (!cancelled && getMemberId() === memberId) setPrivacy({ showIntent: false });
+    })().catch(e => logApiError('Import intent audience', e));
+    return () => { cancelled = true; };
+  }, [initialPrivacy, memberId, setPrivacy]);
+
+  const refreshStatus = useCallback(async () => {
+    if (!memberId || initialPrivacy === undefined || eventBusy.current || eventStopping.current || savingPrivacy.current || generalStopping.current) return;
+    const id = ++statusRevision.current;
+    try {
+      let status = await coreApi.liveStatus();
+      if (id !== statusRevision.current || getMemberId() !== memberId) return;
+      // Migration 028 and legacy phones can create a sharing row before the first privacy write.
+      const unmanaged = status.privacy_initialized === false || status.e_tag === '"0"';
+      if (initialPrivacy && unmanaged && (initialPrivacy.paused || initialPrivacy.commitFrom !== 'fits')) {
+        try {
+          status = await coreApi.saveLivePreferences(initialPrivacy.paused || status.paused,
+            status.commit_from === 'fits' ? initialPrivacy.commitFrom : status.commit_from, status.e_tag);
+        } catch (e) {
+          if (!(e instanceof ApiError && e.status === 412) || getMemberId() !== memberId) throw e;
+          status = await coreApi.liveStatus();
+          if (!status.privacy_initialized) throw e;
+        }
+      }
+      if (id === statusRevision.current && getMemberId() === memberId) applyStatus(status);
+    } catch (e) {
+      if (id === statusRevision.current) setVisibilityConfirmed(false);
+      logApiError('Live status', e);
+    }
+  }, [memberId, applyStatus, initialPrivacy]);
+
+  const updateVisibility = useCallback(async (change: Partial<{ paused: boolean; commitFrom: LiveStatus['commit_from'] }>) => {
+    if (savingPrivacy.current) throw new Error('Saving visibility');
+    savingPrivacy.current = true;
+    statusRevision.current++;
+    if (change.paused) {
+      generalRevision.current++;
+      generalSearch.current?.controller.abort();
+      eventSearch.current?.controller.abort();
+    }
+    try {
+      const current = statusRef.current ?? await coreApi.liveStatus();
+      if (!memberId || getMemberId() !== memberId) throw new Error('Session changed');
+      const result = await coreApi.saveLivePreferences(change.paused ?? current.paused,
+        change.commitFrom ?? current.commit_from, current.e_tag);
+      if (getMemberId() === memberId) applyStatus(result);
+    } finally {
+      savingPrivacy.current = false;
+      void refreshStatus();
+    }
+  }, [memberId, applyStatus, refreshStatus]);
+
+  useEffect(() => {
+    if (!generalUntil) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const expire = () => {
+      const left = generalUntil.getTime() - Date.now() - serverOffset.current;
+      if (left > 0) {
+        timer = setTimeout(expire, Math.min(left, 2_147_483_647));
+        return;
+      }
+      generalRevision.current++;
+      generalSearch.current?.controller.abort();
+      setDisplayedShareId(undefined);
+      setGeneralUntil(null);
+      setGeneralMatches(null);
+    };
+    expire();
+    return () => { if (timer !== undefined) clearTimeout(timer); };
+  }, [generalUntil]);
+
   const activeUntil = session ? new Date(session.active_until) : null;
   const isLive = Boolean(activeUntil && activeUntil.getTime() > now);
 
   // Re-check every 30 s while live so isLive and the countdown follow active_until.
   useEffect(() => {
     if (!session) return;
-    setNow(Date.now());
-    const timer = setInterval(() => setNow(Date.now()), 30000);
+    setNow(Date.now() + serverOffset.current);
+    const timer = setInterval(() => setNow(Date.now() + serverOffset.current), 10000);
     return () => clearInterval(timer);
   }, [session]);
 
@@ -212,12 +339,29 @@ export function LiveProvider({ children }: { children: React.ReactNode }) {
     setGeneralMatches(null);
     setGeneralUntil(null);
     decisions.current = {};
+    statusRevision.current++;
+    setDisplayedShareId(undefined);
+    statusRef.current = null;
+    setIntentText('');
+    setVisibilityConfirmed(false);
+    setActiveEvent(null);
     return () => {
       eventSearch.current?.controller.abort();
       generalSearch.current?.controller.abort();
       generalRevision.current++;
     };
   }, [memberId, applySession]);
+
+  useEffect(() => {
+    if (!memberId) return;
+    const read = () => {
+      if (AppState.currentState === 'active') void refreshStatus();
+    };
+    void refreshStatus();
+    const timer = setInterval(read, 30000);
+    const listener = AppState.addEventListener('change', state => { if (state === 'active') read(); });
+    return () => { statusRevision.current++; clearInterval(timer); listener.remove(); };
+  }, [memberId, refreshStatus]);
 
   // Matches (and passes) belong to one event.
   useEffect(() => {
@@ -307,6 +451,9 @@ export function LiveProvider({ children }: { children: React.ReactNode }) {
 
   const goLive = useCallback(async (): Promise<GoLiveBlocker | null> => {
     if (!activeEvent) return 'EVENT_NOT_FOUND';
+    if (eventBusy.current || eventStopping.current || savingPrivacy.current) throw new ApiError(0, REQUEST_CANCELLED, 'Busy');
+    eventBusy.current = true;
+    statusRevision.current++;
     try {
       // The member's choice (GOL-02). 'Until it ends' asks for the time left in
       // the event; the server also caps every session at the event's end.
@@ -314,6 +461,7 @@ export function LiveProvider({ children }: { children: React.ReactNode }) {
       const untilEnd = Math.ceil((new Date(activeEvent.endsAt).getTime() - Date.now()) / 60000);
       const minutes = chosen === 'event' ? Math.min(240, Math.max(5, untilEnd)) : chosen;
       const started = await coreApi.startLiveMode(activeEvent.eventId, { duration_minutes: minutes });
+      if (getMemberId() !== memberId || savingPrivacy.current) throw new ApiError(0, REQUEST_CANCELLED, 'Session changed');
       startedAt.current = { id: started.session_id, at: Date.now() };
       applySession(started);
       completeTip('wentLive');
@@ -326,8 +474,11 @@ export function LiveProvider({ children }: { children: React.ReactNode }) {
       if (blocker === 'TAKEN_OFFLINE') applySession(null);
       if (blocker) return blocker;
       throw e;
+    } finally {
+      eventBusy.current = false;
+      void refreshStatus();
     }
-  }, [activeEvent, applySession, markGone, completeTip, liveDuration]);
+  }, [memberId, activeEvent, applySession, markGone, completeTip, liveDuration, refreshStatus]);
 
   const checkConsent = useCallback(async (purpose: ConsentPurpose): Promise<ConsentStatus> => {
     if (decisions.current[purpose] === 'GRANTED') return 'GRANTED';
@@ -364,33 +515,62 @@ export function LiveProvider({ children }: { children: React.ReactNode }) {
   );
 
   const stopLive = useCallback(async () => {
+    if (eventStopping.current) throw new ApiError(0, REQUEST_CANCELLED, 'Already stopping');
+    statusRevision.current++;
     eventStopping.current = true;
     const pending = eventSearch.current;
     pending?.controller.abort();
-    await pending?.done.catch(() => undefined);
     const current = sessionRef.current;
     if (!current) { eventStopping.current = false; return; }
     try {
-      await coreApi.stopLiveMode(current.event_id);
+      const idempotencyKey = newIdempotencyKey();
+      await withRetries(timeoutMs => {
+        if (getMemberId() !== memberId) throw new ApiError(0, REQUEST_CANCELLED, 'Session changed');
+        return coreApi.stopLiveMode(current.event_id, current.session_id, {
+          timeoutMs, idempotencyKey, headers: current.e_tag ? { 'If-Match': current.e_tag } : undefined,
+        });
+      }, [9000, 12000], 2000);
     } catch (e) {
       // Already stopped/expired, or the event was removed: that's success.
       if (!(e instanceof ApiError && (e.code === 'LIVE_MODE_NOT_ACTIVE' || e.code === 'EVENT_NOT_FOUND'))) {
-        eventStopping.current = false;
-        logApiError('Stop Live Mode', e);
-        throw e;
+        try {
+          if (getMemberId() !== memberId) return;
+          const status = await coreApi.liveStatus();
+          if (getMemberId() !== memberId) return;
+          const same = status.sessions.find(s => s.session_id === current.session_id);
+          if (same && same.e_tag && same.e_tag !== current.e_tag) {
+            await coreApi.stopLiveMode(current.event_id, same.session_id, {
+              idempotencyKey: newIdempotencyKey(), timeoutMs: 12000, headers: { 'If-Match': same.e_tag },
+            });
+          } else if (same) throw e;
+          else applyStatus(status);
+        } finally {
+          eventStopping.current = false;
+          void refreshStatus();
+        }
       }
     }
-    applySession(null);
-    setMatches(null);
+    if (sessionRef.current?.session_id === current.session_id) applySession(null);
     eventStopping.current = false;
-  }, [applySession]);
+    void refreshStatus();
+  }, [memberId, applyStatus, applySession, refreshStatus]);
 
+  const extension = useRef<{ action: string; key: string } | null>(null);
   const extendLive = useCallback(
     async (minutes: number) => {
       const current = sessionRef.current;
       if (!current) return 'ENDED' as const;
+      if (eventBusy.current || eventStopping.current || savingPrivacy.current) throw new ApiError(0, REQUEST_CANCELLED, 'Busy');
+      eventBusy.current = true;
+      statusRevision.current++;
       try {
-        const next = await coreApi.extendLiveMode(current.event_id, minutes);
+        const action = [current.session_id, current.active_until, current.e_tag, minutes].join(':');
+        if (extension.current?.action !== action) extension.current = { action, key: newIdempotencyKey() };
+        const next = await coreApi.extendLiveMode(current.event_id, minutes, current.session_id,
+          { idempotencyKey: extension.current.key, timeoutMs: 12000,
+            headers: current.e_tag ? { 'If-Match': current.e_tag } : undefined });
+        extension.current = null;
+        if (eventStopping.current || sessionRef.current?.session_id !== current.session_id) return 'ENDED' as const;
         const moved = new Date(next.active_until).getTime() > new Date(current.active_until).getTime();
         applySession(next);
         return moved ? ('EXTENDED' as const) : ('AT_EVENT_END' as const);
@@ -401,9 +581,12 @@ export function LiveProvider({ children }: { children: React.ReactNode }) {
         }
         logApiError('Extend Live Mode', e);
         throw e;
+      } finally {
+        eventBusy.current = false;
+        void refreshStatus();
       }
     },
-    [applySession]
+    [applySession, refreshStatus]
   );
 
   const runMatching = useCallback(async (next?: { intentText?: string; minMatch?: number; timeoutMs?: number }) => {
@@ -434,7 +617,6 @@ export function LiveProvider({ children }: { children: React.ReactNode }) {
   const runGeneralMatching = useCallback(async () => {
     if (generalStopping.current) throw new ApiError(0, REQUEST_CANCELLED, 'Request cancelled');
     if (decisions.current.MATCHING === 'DENIED') throw new MatchingError('CONSENT_DENIED');
-    const until = generalUntil && generalUntil.getTime() > Date.now() ? generalUntil : new Date(Date.now() + generalDurationMs);
     const revision = ++generalRevision.current;
     const previous = generalSearch.current;
     previous?.controller.abort();
@@ -442,34 +624,80 @@ export function LiveProvider({ children }: { children: React.ReactNode }) {
     if (generalStopping.current || revision !== generalRevision.current)
       throw new ApiError(0, REQUEST_CANCELLED, 'Request cancelled');
     const controller = new AbortController();
+    const status = await coreApi.liveStatus();
+    if (getMemberId() !== memberId || generalStopping.current || revision !== generalRevision.current || status.paused)
+      throw new ApiError(409, 'SHARING_CHANGED', 'Check your visibility settings');
+    const until = status.general_until ? new Date(status.general_until) : new Date(Date.parse(status.server_time) + generalDurationMs);
+    if (generalUntil && (!status.general_until || status.general_share_id !== displayedShareId)) {
+      applyStatus(status);
+      throw new ApiError(409, 'SHARING_CHANGED', 'Sharing changed. Review the current session.');
+    }
+    const shareId = status.general_share_id ?? newIdempotencyKey();
     const done = findMatches({
+      onPublished: published => {
+        if (revision !== generalRevision.current || getMemberId() !== memberId || controller.signal.aborted) return;
+        checkSharingTarget(shareId, published);
+        if (!published.general_until) throw new ApiError(409, 'SHARING_CHANGED', 'Sharing ended.');
+        // Discard any read that started before the publish acknowledgement.
+        statusRevision.current++;
+        setDisplayedShareId(shareId);
+        setGeneralUntil(new Date(published.general_until));
+      },
+      shareId, sharingVersion: status.e_tag,
       contextId: GENERAL_CONTEXT, expiresAt: until.toISOString(), wantText: intentText,
       keepUnchanged: true, signal: controller.signal,
     });
-    generalSearch.current = { controller, done };
+    generalSearch.current = { shareId, controller, done };
     try {
       const found = await done;
       if (controller.signal.aborted) throw new ApiError(0, REQUEST_CANCELLED, 'Request cancelled');
-      setGeneralUntil(until);
       setGeneralMatches(found);
       return found;
     } catch (e) {
       if (!(e instanceof ApiError && e.code === REQUEST_CANCELLED)) logApiError('General matching', e);
       throw e;
     } finally {
-      if (generalSearch.current?.controller === controller) generalSearch.current = null;
+      if (generalSearch.current?.controller === controller) {
+        generalSearch.current = null;
+        void refreshStatus();
+      }
     }
-  }, [intentText, generalUntil, generalDurationMs]);
+  }, [memberId, intentText, generalUntil, displayedShareId, generalDurationMs, refreshStatus, applyStatus]);
 
   const stopGeneral = useCallback(async () => {
+    if (generalStopping.current) throw new ApiError(0, REQUEST_CANCELLED, 'Already stopping');
+    statusRevision.current++;
     generalStopping.current = true;
     generalRevision.current++;
+    const target = displayedShareId ?? generalSearch.current?.shareId;
     const pending = generalSearch.current;
     pending?.controller.abort();
     try {
-      // Finish already-sent sharing writes before the authoritative stop.
-      await pending?.done.catch(() => undefined);
-      await stopGeneralSharing();
+      // A versioned stop fences in-flight writes without waiting for a slow search.
+      const cached = statusRef.current;
+      const latest = !pending && cached?.general_until && cached.general_share_id === target
+        ? cached : await coreApi.liveStatus();
+      if (getMemberId() !== memberId) throw new ApiError(0, REQUEST_CANCELLED, 'Session changed');
+      checkSharingTarget(target, latest);
+      try {
+        await stopGeneralSharing(latest.e_tag);
+      } catch (e) {
+        if (getMemberId() !== memberId || !(e instanceof ApiError) ||
+            !(e.code === 'SHARING_CHANGED' || e.status === 412 || e.status === 0 || e.status >= 500)) throw e;
+        // A lost response may mean stop already committed. A new grant must never be stopped by this retry.
+        const confirmed = await coreApi.liveStatus();
+        if (getMemberId() !== memberId) return;
+        if (confirmed.general_until) {
+          checkSharingTarget(target, confirmed);
+          if (confirmed.e_tag === latest.e_tag) throw e;
+          await stopGeneralSharing(confirmed.e_tag);
+        } else if (confirmed.e_tag === latest.e_tag && pending) {
+          // The pending publication has not yet been fenced.
+          throw e;
+        }
+      }
+      if (getMemberId() !== memberId) return;
+      setDisplayedShareId(undefined);
       setGeneralUntil(null);
       setGeneralMatches(null);
     } catch (e) {
@@ -477,17 +705,17 @@ export function LiveProvider({ children }: { children: React.ReactNode }) {
       throw e;
     } finally {
       generalStopping.current = false;
+      void refreshStatus();
     }
-  }, []);
+  }, [memberId, displayedShareId, refreshStatus]);
 
   const refreshGeneral = useCallback(async () => {
     const revision = generalRevision.current;
     try {
-      const { want, until } = await loadGeneralIntents();
+      const { want } = await loadGeneralIntents();
       if (revision !== generalRevision.current || generalStopping.current) return;
       if (want && !intentRef.current.trim()) setIntentText(want);
-      setGeneralUntil(until);
-      if (!until) setGeneralMatches(null);
+      // Only Core can confirm that the member is sharing.
     } catch (e) {
       logApiError('General sharing', e);
     }
@@ -501,6 +729,7 @@ export function LiveProvider({ children }: { children: React.ReactNode }) {
 
   const value = useMemo(
     () => ({
+      updateVisibility, refreshStatus, visibilityConfirmed,
       activeEvent,
       setActiveEvent,
       isLive,
@@ -536,7 +765,7 @@ export function LiveProvider({ children }: { children: React.ReactNode }) {
     }),
     // activeUntil is derived from session; listing session keeps it stable.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [activeEvent, isLive, session, goLive, checkConsent, recordConsentDecision, stopLive, extendLive, intentText, matches, runMatching, generalMatches, generalUntil, generalDurationMs, runGeneralMatching, stopGeneral, refreshGeneral, filters, setFilters, intentEditSession, passedIds, committedIds, lastEnded]
+    [updateVisibility, refreshStatus, visibilityConfirmed, activeEvent, isLive, session, goLive, checkConsent, recordConsentDecision, stopLive, extendLive, intentText, matches, runMatching, generalMatches, generalUntil, generalDurationMs, runGeneralMatching, stopGeneral, refreshGeneral, filters, setFilters, intentEditSession, passedIds, committedIds, lastEnded]
   );
 
   return <LiveContext.Provider value={value}>{children}</LiveContext.Provider>;

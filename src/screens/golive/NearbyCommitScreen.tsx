@@ -1,3 +1,4 @@
+import { awaitingNearbyConfirmation, nearbyFailure } from '../../nearby/types';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useMemo, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
@@ -41,6 +42,8 @@ export function NearbyCommitScreen({ route, navigation }: Props) {
     if (!request) setError('They’re no longer nearby. Your request wasn’t sent.');
   }
 
+  const failure = sent && nearbyFailure(sent);
+  const waiting = sent && awaitingNearbyConfirmation(sent);
   const status = !sent
     ? null
     : sent.status === 'accepted'
@@ -70,17 +73,11 @@ export function NearbyCommitScreen({ route, navigation }: Props) {
 
       {sent ? (
         <View style={styles.consequence}>
-          <Text style={styles.h3}>{sent.status === 'accepted' ? 'Connected' : sent.delivered ? 'Commit sent' : 'Sending…'}</Text>
-          <Text style={styles.consequenceText}>{status}</Text>
-          <Text style={styles.small}>
-            {sent.sync.outcome === 'already-connected'
-              ? 'You were already connected on Ol-ga.'
-              : sent.sync.outcome === 'not-allowed'
-                ? "Ol-ga couldn't save this one."
-                : sent.sync.created
-                  ? 'Saved to Ol-ga.'
-                  : 'Saved on your phone; Ol-ga gets it when you’re online.'}
-          </Text>
+          <Text style={styles.h3}>{failure ? 'Request closed' : waiting ? 'Awaiting confirmation' : sent.status === 'accepted' ? 'Connected' : sent.delivered ? 'Commit sent' : 'Sending…'}</Text>
+          <Text style={styles.consequenceText}>{waiting ? 'Your answer is saved on this phone. It will sync when online.' : failure ?? status}</Text>
+          {!failure && !waiting && <Text style={styles.small}>
+            {sent.sync.created ? 'Saved to Ol-ga.' : 'Saved on your phone. Syncs when you’re online.'}
+          </Text>}
         </View>
       ) : (
         <>

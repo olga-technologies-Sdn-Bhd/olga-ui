@@ -84,7 +84,7 @@ export function HomeScreen({ navigation }: Props) {
   const askBand = Math.max(MIN_ASK_BAND, askHeight + 12);
   // Shared, admin-managed list (soonest first): always the latest data.
   const { events, refresh: refreshEvents, refreshIfStale } = useEvents();
-  const { pending: invitations } = useInvitations();
+  const { pending: invitations, hasMore: moreInvitations } = useInvitations();
   // The Social Capital Index from Ol-ga (null until loaded).
   const { summary: sci, displayedSummary: displayedSci, acceptSummary: setSci } = useSciSummaryState(memberId);
   const [meetings, setMeetings] = useState<Meeting[]>([]);
@@ -292,7 +292,7 @@ export function HomeScreen({ navigation }: Props) {
     open: () => navigation.navigate('GoLiveTab', { screen: 'NearbyRequest', params: { requestId: incomingNearby.id } }),
   } : invitations.length ? {
     label: 'Needs your response',
-    title: invitations.length === 1 ? '1 invitation' : `${invitations.length} invitations`,
+    title: invitations.length === 1 ? '1 invitation' : `${invitations.length}${moreInvitations ? '+' : ''} invitations`,
     detail: 'Review invitations',
     open: () => navigation.navigate('ChatTab', { screen: 'ChatHome', params: { tab: 'commits' } }),
   } : { title: 'Find matches', open: findMatches, label: undefined, detail: undefined };

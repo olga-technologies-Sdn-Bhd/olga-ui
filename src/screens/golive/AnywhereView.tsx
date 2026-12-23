@@ -24,6 +24,7 @@ import { useLive } from '../../context/LiveContext';
 import { usePrefs } from '../../context/PrefsContext';
 import { confirmVisible } from '../../sci/pausedVisibility';
 import { GoLiveMode, useNearby } from '../../context/NearbyContext';
+import { nearbyFailure } from '../../nearby/types';
 import type { NearbyRequest } from '../../nearby/types';
 import { GoLiveStackParamList } from '../../navigation/types';
 import { ThemeColors } from '../../theme/colors';
@@ -86,8 +87,7 @@ type Props = {
 // Go Live > Everywhere: no event needed. One hold shares your intent with
 // matching members anywhere (general matching, 1 to 30 days, with the switch
 // to stop) and, while Ol-ga is open, makes you findable by people close by
-// over Bluetooth (Nearby). Both land on the same radar; with no internet,
-// only the Bluetooth half runs.
+// over Bluetooth (Nearby). Discovery pauses offline and queued answers wait for sync.
 export function AnywhereView({ navigation, onSwitchMode }: Props) {
   const discoveryHeaderHeight = useGoLiveHeaderHeight();
   const { colors } = useTheme();
@@ -96,8 +96,10 @@ export function AnywhereView({ navigation, onSwitchMode }: Props) {
     intentText,
     filters,
     checkConsent,
+    updateVisibility,
     recordConsentDecision,
     generalMatches,
+    visibilityConfirmed,
     generalUntil,
     generalDurationMs,
     setGeneralDurationMs,
@@ -107,7 +109,6 @@ export function AnywhereView({ navigation, onSwitchMode }: Props) {
   } = useLive();
   const {
     prefs: { privacy },
-    setPrivacy,
   } = usePrefs();
   const { available: nearbyOn, setAvailable, grantConsent, people: nearbyPeople, requests, ble, online } = useNearby();
   const [searching, setSearching] = useState(false);
@@ -124,8 +125,7 @@ export function AnywhereView({ navigation, onSwitchMode }: Props) {
       refreshGeneral();
     }, [refreshGeneral])
   );
-  // Sharing, but no search on this phone yet: search once, as Go Live does.
-  const autoSearched = useRef(false);
+  // Keep Stop available after an ambiguous network outcome.
   const attemptedSharing = useRef(false);
   const sharing = Boolean(generalUntil);
 
@@ -212,7 +212,7 @@ export function AnywhereView({ navigation, onSwitchMode }: Props) {
       return;
     }
     setError(null);
-    if (!(await confirmVisible(privacy.paused, () => setPrivacy({ paused: false })))) return;
+    if (!(await confirmVisible(privacy.paused, () => updateVisibility({ paused: false })))) return;
     const consent = await checkConsent('MATCHING');
     if (consent === 'ASK') {
       askForConsent();
@@ -267,8 +267,8 @@ export function AnywhereView({ navigation, onSwitchMode }: Props) {
   // One switch ends both: Bluetooth at once, sharing once Ol-ga confirms.
   async function stop() {
     if (stopping) return;
-    if (nearbyOn) setAvailable(false);
-    if (!generalUntil && !searching && !attemptedSharing.current) {
+    await setAvailable(false);
+    if (visibilityConfirmed && !generalUntil && !searching && !attemptedSharing.current) {
       haptics.success();
       return;
     }
@@ -280,7 +280,9 @@ export function AnywhereView({ navigation, onSwitchMode }: Props) {
       setSearching(false);
       haptics.success();
     } catch (e) {
-      setError(e instanceof ApiError && e.status > 0 ? "Couldn't stop sharing. Try again." : "Couldn't connect. Try again.");
+      setError(e instanceof ApiError && e.code === 'SHARING_CHANGED'
+        ? 'Sharing changed on another device. Review the current session before stopping.'
+        : e instanceof ApiError && e.status > 0 ? "Couldn't stop sharing. Try again." : "Couldn't connect. Try again.");
     } finally {
       setStopping(false);
     }
@@ -288,14 +290,7 @@ export function AnywhereView({ navigation, onSwitchMode }: Props) {
 
   const goLiveRef = useRef(goLive);
   goLiveRef.current = goLive;
-  const findRef = useRef(find);
-  findRef.current = find;
-  useEffect(() => {
-    if (sharing && generalMatches === null && !autoSearched.current && cleanIntentText(intentText)) {
-      autoSearched.current = true;
-      findRef.current();
-    }
-  }, [sharing, generalMatches, intentText]);
+  // A restored session is read-only until the member explicitly searches.
   const onHoldComplete = useCallback(() => {
     goLiveRef.current();
   }, []);
@@ -326,7 +321,7 @@ export function AnywhereView({ navigation, onSwitchMode }: Props) {
   const incoming = requests.filter((r) => r.direction === 'in' && r.status === 'pending');
   // One row per person, however many Commits went between you.
   const recent = requests
-    .filter((r) => r.status === 'accepted')
+    .filter((r) => r.status === 'accepted' && r.sync.outcome === 'connected' && !nearbyFailure(r))
     .filter((r, i, all) => all.findIndex((x) => x.peer.m === r.peer.m) === i)
     .slice(0, 3);
 
@@ -377,15 +372,15 @@ export function AnywhereView({ navigation, onSwitchMode }: Props) {
           ? 'Nearby pauses when Ol-ga can’t reach your privacy settings.'
           : `Your role and what you’re looking for may appear in matches for up to ${GENERAL_DURATIONS[durationIndex].label}. Nearby can also use Bluetooth while Ol-ga is open.`}
         onOpenMatches={openFound}
-        beforeConfirm={() => confirmVisible(privacy.paused, () => setPrivacy({ paused: false }))}
+        beforeConfirm={() => confirmVisible(privacy.paused, () => updateVisibility({ paused: false }))}
         headerAbove={discoveryHeaderHeight}
       />
 
       <DiscoveryGuide />
-      {(live || searching || stopping || attemptedSharing.current) && (
+      {(!visibilityConfirmed || live || searching || stopping || attemptedSharing.current) && (
         <View style={[styles.visible, stopping && styles.dimmed]}>
           <View>
-            <Text style={styles.h3}>{sharing ? 'Sharing your intent' : nearbyOn ? 'Visible close by' : searching ? 'Finding matches' : 'Sharing status unconfirmed'}</Text>
+            <Text style={styles.h3}>{!visibilityConfirmed ? 'Sharing status unconfirmed' : sharing ? 'Sharing your intent' : nearbyOn ? 'Visible close by' : searching ? 'Finding matches' : 'Sharing status unconfirmed'}</Text>
             <Text style={styles.sub}>{visibleSub}</Text>
           </View>
           <Button track="end_go_live" label="Stop Anywhere & Nearby" variant="secondary" small loading={stopping} onPress={stop} />
@@ -462,7 +457,7 @@ export function AnywhereView({ navigation, onSwitchMode }: Props) {
       {offline && (
         <Text style={styles.center}>Nearby discovery and new Commits are paused until Ol-ga can reach your privacy settings.</Text>
       )}
-      {sharing && !searching && generalMatches !== null && <Button track="search_again" label="Search again" variant="secondary" small style={styles.again} onPress={find} />}
+      {sharing && !searching && !stopping && <Button track="search_again" label="Search again" variant="secondary" small style={styles.again} onPress={find} />}
       {/* Live close by only (matching declined or failed): share anywhere too. */}
       {nearbyOn && !sharing && !searching && !offline && <Button track="share_anywhere_too" label="Share anywhere too" variant="secondary" small style={styles.again} onPress={find} />}
 
