@@ -13,6 +13,7 @@ import { OlgaSpinner } from '../../components/OlgaSpinner';
 import { Pressable } from '../../components/Pressable';
 import { Screen } from '../../components/Screen';
 import { ToggleSwitch } from '../../components/ToggleSwitch';
+import { useNearby } from '../../context/NearbyContext';
 import { useLive } from '../../context/LiveContext';
 import { CommitFrom, usePrefs } from '../../context/PrefsContext';
 import { HomeStackParamList } from '../../navigation/types';
@@ -35,12 +36,25 @@ const COMMIT_FROM: { value: CommitFrom; label: string }[] = [
 
 // Who can see me (prototype): private by default. The Go Live fit level is
 // the match filter; pausing ends any live sharing and asks before the next.
-// Contact discovery is saved in Core; the rest stays on this phone for now.
+// Contact discovery, visibility and intent audience are independently versioned.
 export function DiscoveryScreen({ navigation }: Props) {
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const { prefs, setFilters, setPrivacy } = usePrefs();
-  const { isLive, stopLive, generalUntil, stopGeneral, runMatching } = useLive();
+  const { isLive, updateVisibility, refreshStatus, visibilityConfirmed, runMatching } = useLive();
+  const { setAvailable } = useNearby();
+  const privacyWrite = useRef(false);
+  const [privacySaving, setPrivacySaving] = useState(false);
+  const [audienceVersion, setAudienceVersion] = useState<string | null>(null);
+  const loadAudience = useCallback(async () => {
+    try {
+      const field = (await coreApi.intentVisibility()).items.find(item => item.field_code === 'INTENT');
+      if (!field) throw new Error('Missing visibility');
+      setAudienceVersion(field.e_tag);
+      setPrivacy({ showIntent: field.audience === 'CONNECTED' });
+    } catch { setAudienceVersion(null); }
+  }, [setPrivacy]);
+  useEffect(() => { void loadAudience(); }, [loadAudience]);
   const { filters, privacy } = prefs;
   const [setting, setSetting] = useState<Setting | null>(null);
   const [failed, setFailed] = useState(false);
@@ -91,12 +105,26 @@ export function DiscoveryScreen({ navigation }: Props) {
     if (isLive) runMatching({ minMatch: level }).catch(() => {});
   };
 
-  const togglePause = () => {
-    const paused = !privacy.paused;
-    setPrivacy({ paused });
-    if (paused) {
-      if (isLive) stopLive().catch(() => {});
-      if (generalUntil) stopGeneral().catch(() => {});
+  const savePrivacy = async (change: { paused?: boolean; commitFrom?: CommitFrom; showIntent?: boolean }) => {
+    if (privacyWrite.current) return;
+    privacyWrite.current = true;
+    setPrivacySaving(true);
+    try {
+      if (change.paused) await setAvailable(false);
+      if (change.showIntent !== undefined) {
+        if (!audienceVersion) throw new Error('Unknown intent audience');
+        await coreApi.saveIntentVisibility(change.showIntent, audienceVersion);
+        await loadAudience();
+      } else {
+        await updateVisibility(change);
+      }
+    } catch {
+      showDialog('Visibility unconfirmed', 'Check your connection and retry. You may still be visible until the server confirms the change.');
+      void refreshStatus();
+      void loadAudience();
+    } finally {
+      privacyWrite.current = false;
+      setPrivacySaving(false);
     }
   };
 
@@ -110,11 +138,11 @@ export function DiscoveryScreen({ navigation }: Props) {
       <Segmented options={FIT_LEVELS.map((l) => ({ value: l, label: `${l}%+` }))} value={fit} onChange={chooseFit} styles={styles} track="visibility_fit" />
 
       <Text style={[styles.section, styles.sectionGap]} accessibilityRole="header">WHO CAN SEND ME A COMMIT</Text>
-      <Segmented options={COMMIT_FROM} value={privacy.commitFrom} onChange={(commitFrom) => setPrivacy({ commitFrom })} styles={styles} track="visibility_commit_from" />
+      <Segmented options={COMMIT_FROM} value={privacy.commitFrom} onChange={(commitFrom) => void savePrivacy({ commitFrom })} styles={styles} track="visibility_commit_from" />
 
       <Text style={[styles.section, styles.sectionGap]} accessibilityRole="header">VISIBILITY</Text>
-      <Row icon={Eye} title="Pause visibility" sub="Nobody can see you live until you turn this off" styles={styles} colors={colors}>
-        <ToggleSwitch track="pause_visibility" on={privacy.paused} onToggle={togglePause} label="Pause visibility" />
+      <Row icon={Eye} title="Pause visibility" sub={privacySaving ? 'Saving…' : !visibilityConfirmed ? 'Visibility unconfirmed. Check your connection.' : privacy.paused ? 'You are hidden from live discovery.' : 'Stop Event Live, Anywhere and Nearby.'} styles={styles} colors={colors}>
+        <ToggleSwitch track="pause_visibility" on={privacy.paused} onToggle={() => void savePrivacy({ paused: !privacy.paused })} label="Pause visibility" />
       </Row>
       <Row
         icon={GoLiveMark}
@@ -132,8 +160,8 @@ export function DiscoveryScreen({ navigation }: Props) {
 
       <Text style={[styles.section, styles.sectionGap]} accessibilityRole="header">WHAT OTHERS SEE AFTER ACCEPTING</Text>
       <Row icon={User} title="Name, photo, role, company" sub="Always shown after acceptance" styles={styles} colors={colors} />
-      <Row icon={FileText} title="My intent" sub="Shown to people I’ve met" styles={styles} colors={colors}>
-        <ToggleSwitch track="show_my_intent" on={privacy.showIntent} onToggle={() => setPrivacy({ showIntent: !privacy.showIntent })} label="Show my intent" />
+      <Row icon={FileText} title="My intent" sub={audienceVersion ? 'Shown to people I’ve met' : 'Couldn’t confirm this setting. Tap to retry.'} styles={styles} colors={colors}>
+        <ToggleSwitch track="show_my_intent" on={privacy.showIntent} onToggle={() => void savePrivacy({ showIntent: !privacy.showIntent })} label="Show my intent" />
       </Row>
       <Row icon={Smartphone} title="Phone number" sub="Never shared. You chat inside Ol-ga" styles={styles} colors={colors} last>
         <Lock size={17} color={colors.positive} strokeWidth={2} />

@@ -1,9 +1,9 @@
 import { MATCH_LIMIT, MATCH_POLL_INTERVAL_MS, MATCH_POLL_TIMEOUT_MS, MATCH_SEARCH_TIMEOUT_MS, NLP_TIMEOUT_MS } from '../config/env';
 import { cleanIntentText, profileOfferText } from '../utils/intentText';
-import { ApiError, getMemberId, newIdempotencyKey, REQUEST_CANCELLED, TIMEOUT, type RequestOptions } from './client';
+import { ApiError, getMemberId, newIdempotencyKey, REQUEST_CANCELLED, TIMEOUT, withRetries, type RequestOptions } from './client';
 import { coreApi } from './core';
 import { intentIdFor, MatchCandidate, nlpApi } from './nlp';
-import type { Profile, UpsertIntentRequest } from './types';
+import type { LiveStatus, Profile, UpsertIntentRequest } from './types';
 
 export type MatchCard = { match: MatchCandidate; profile?: Profile };
 
@@ -65,6 +65,9 @@ type FindMatchesInput = {
   // still has over half its time left without outlasting expiresAt (each
   // save is reprocessed, ~20 s on dev).
   keepUnchanged?: boolean;
+  shareId?: string;
+  onPublished?: (status: LiveStatus) => void;
+  sharingVersion?: string;
   signal?: AbortSignal;
   timeoutMs?: number;
 };
@@ -126,13 +129,10 @@ async function readGeneral(type: 'WANT' | 'OFFER') {
   }
 }
 
-// The member's general sharing: the WANT text, and until when they're
-// shared (null: not shared, or already expired / stopped).
-export async function loadGeneralIntents(): Promise<{ want?: string; until: Date | null }> {
-  const [want, offer] = await Promise.all([readGeneral('WANT'), readGeneral('OFFER')]);
-  const ends = [want, offer].filter(Boolean).map((i) => new Date(i!.expires_at).getTime());
-  const until = ends.length ? Math.max(...ends) : 0;
-  return { want: want?.original_text, until: until - Date.now() > STOP_AFTER_MS * 2 ? new Date(until) : null };
+// The text may be a draft. Core is authoritative for sharing and expiry.
+export async function loadGeneralIntents(): Promise<{ want?: string }> {
+  const want = await readGeneral('WANT');
+  return { want: want?.original_text };
 }
 
 // Saves who the member wants to meet (from the sign-up chat) as their
@@ -146,12 +146,24 @@ export async function saveIntentText(text: string) {
 }
 
 // A failed retry keeps its key, so replay cannot stop a later sharing session.
-let stopKey: { memberId: string | null; key: string } | undefined;
-export async function stopGeneralSharing() {
+// Never adopt the identity of a replacement share from a refresh during Stop.
+export function checkSharingTarget(target: string | undefined, status: LiveStatus) {
+  if (!status.e_tag || (status.general_until && (!target || status.general_share_id !== target))) {
+    throw new ApiError(409, 'SHARING_CHANGED', 'Sharing changed. Review the current session before stopping.');
+  }
+}
+
+let stopKey: { memberId: string | null; key: string; version?: string } | undefined;
+export async function stopGeneralSharing(version?: string) {
   const memberId = getMemberId();
-  if (!stopKey || stopKey.memberId !== memberId) stopKey = { memberId, key: newIdempotencyKey() };
-  await nlpApi.stopGeneralSharing({ idempotencyKey: stopKey.key });
-  stopKey = undefined;
+  if (!stopKey || stopKey.memberId !== memberId || stopKey.version !== version) stopKey = { memberId, key: newIdempotencyKey(), version };
+  const action = stopKey;
+  await withRetries(timeoutMs => {
+    if (getMemberId() !== memberId) throw new ApiError(0, REQUEST_CANCELLED, 'Session changed');
+    return nlpApi.stopGeneralSharing({ idempotencyKey: action.key, timeoutMs,
+      headers: version ? { 'If-Match': version } : undefined });
+  }, [10000, NLP_TIMEOUT_MS], 2000);
+  if (action === stopKey) stopKey = undefined;
 }
 
 // Phase 1 matching flow (Docs/Phase 1 API Handoff.md §10-§11):
@@ -178,7 +190,7 @@ export async function findMatches(input: FindMatchesInput): Promise<MatchCard[]>
   };
   const options = (write = false, until = deadline): RequestOptions => {
     check();
-    // Let an already-sent sharing write settle before stop-sharing is sent.
+    // Writes may already have committed. Core and NLP check the sharing version.
     return { signal: write ? undefined : controller.signal, timeoutMs: Math.max(1, Math.min(NLP_TIMEOUT_MS, Math.min(until, deadline) - Date.now())) };
   };
   try {
@@ -196,7 +208,7 @@ export async function findMatches(input: FindMatchesInput): Promise<MatchCard[]>
 }
 
 async function performFindMatches(
-  { contextId, expiresAt, wantText, offerText, minMatchPercent, keepUnchanged }: FindMatchesInput,
+  { contextId, expiresAt, wantText, offerText, minMatchPercent, keepUnchanged, sharingVersion, shareId, onPublished }: FindMatchesInput,
   options: (write?: boolean, until?: number) => RequestOptions,
   check: () => void,
   searchDeadline: number,
@@ -211,7 +223,7 @@ async function performFindMatches(
   const save = async (body: UpsertIntentRequest) => {
     check();
     const unchanged = keepUnchanged && await unchangedIntent(body, options());
-    const saved = unchanged || await saveIntent(body, options(true));
+    const saved = unchanged || await saveIntent({ ...body, sharing_version: sharingVersion }, options(true));
     check();
     return saved;
   };
@@ -235,18 +247,23 @@ async function performFindMatches(
 
   // Publish confirmed offerings independently. The server validates each against the current profile
   // and collapses multiple offering hits to one member.
-  const sharingOfferings = await Promise.allSettled((profile?.offerings ?? []).map(async offering => {
-    const description = cleanIntentText(offering.description);
-    if (!description) return;
-    await save({
-      intent_id: intentIdFor(contextId, 'OFFER', undefined, offering.offering_id),
-      context_id: contextId, intent_type: 'OFFER', offering_id: offering.offering_id,
-      text: description, expires_at: expiresAt,
-      industry: offering.industry,
-      buyer_industries: offering.buyer_industries,
-      geography: offering.markets?.[0] ?? offering.target_markets?.[0],
-    });
-  }));
+  const offerings = profile?.offerings ?? [];
+  const sharingOfferings: PromiseSettledResult<void>[] = [];
+  for (let i = 0; i < offerings.length; i += 3) {
+    check();
+    sharingOfferings.push(...await Promise.allSettled(offerings.slice(i, i + 3).map(async offering => {
+      const description = cleanIntentText(offering.description);
+      if (!description) return;
+      await save({
+        intent_id: intentIdFor(contextId, 'OFFER', undefined, offering.offering_id),
+        context_id: contextId, intent_type: 'OFFER', offering_id: offering.offering_id,
+        text: description, expires_at: expiresAt,
+        industry: offering.industry,
+        buyer_industries: offering.buyer_industries,
+        geography: offering.markets?.[0] ?? offering.target_markets?.[0],
+      });
+    })));
+  }
 
   check();
   if (sharingOfferings.some(result => result.status === 'rejected')) console.warn('Some offering intents could not be shared');
@@ -275,8 +292,14 @@ async function performFindMatches(
   if (status === 'FAILED') throw new MatchingError('INTENT_FAILED');
   if (status !== 'MATCH_READY') throw new MatchingError('TIMED_OUT');
 
-  // 2. Match request
+  // Publish only a ready WANT, using the version captured before writing.
   check();
+  if (contextId === GENERAL_CONTEXT && sharingVersion) {
+    const published = await coreApi.publishSharing(intentId, expiresAt, sharingVersion, options(true), shareId);
+    check();
+    onPublished?.(published);
+  }
+  // 2. Match request
   const started = await nlpApi.requestMatches({
     intent_id: intentId,
     context_id: contextId,
@@ -301,13 +324,12 @@ async function performFindMatches(
 
   // 3. Profiles for the cards (best effort, in parallel)
   const sorted = [...matches].sort((a, b) => (a.rank ?? 99) - (b.rank ?? 99));
-  const profiles = await Promise.all(
-    sorted.map((m) =>
-      coreApi.getMember(m.member_id, options()).catch((e: unknown) => {
-        if (e instanceof ApiError) console.warn(`Match profile failed (${e.code}), correlation_id=${e.correlationId ?? 'none'}`);
-        return undefined;
-      })
-    )
-  );
+  const profiles: (Profile | undefined)[] = [];
+  for (let i = 0; i < sorted.length; i += 3) {
+    check();
+    profiles.push(...await Promise.all(sorted.slice(i, i + 3).map((m) =>
+      coreApi.getMember(m.member_id, options()).catch(() => undefined))));
+  }
+  check();
   return sorted.map((match, i) => ({ match, profile: profiles[i] }));
 }

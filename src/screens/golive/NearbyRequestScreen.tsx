@@ -1,3 +1,4 @@
+import { awaitingNearbyConfirmation, nearbyFailure } from '../../nearby/types';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useEffect, useMemo } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
@@ -39,6 +40,8 @@ export function NearbyRequestScreen({ route, navigation }: Props) {
   }
 
   const incoming = request.direction === 'in';
+  const failure = nearbyFailure(request);
+  const waiting = awaitingNearbyConfirmation(request);
   const title = incoming
     ? request.status === 'pending'
       ? 'Wants to meet you'
@@ -54,18 +57,22 @@ export function NearbyRequestScreen({ route, navigation }: Props) {
       <BackHeader onBack={() => navigation.goBack()} />
       <View>
         <Text style={styles.eyebrow}>Nearby</Text>
-        <Text style={styles.h2}>{title}</Text>
+        <Text style={styles.h2}>{failure ? 'Request closed' : waiting ? 'Awaiting confirmation' : title}</Text>
       </View>
 
       <Card>
         <NearbyPersonSummary person={person} />
       </Card>
 
-      {incoming && request.status === 'pending' ? (
+      {failure ? (
+        <Text style={styles.noteText}>{failure}</Text>
+      ) : waiting ? (
+        <Text style={styles.noteText}>Your answer is saved on this phone. Names are shared after Ol-ga confirms the connection.</Text>
+      ) : incoming && request.status === 'pending' ? (
         <>
           <View style={styles.note}>
             <Text style={styles.noteText}>
-              They'd like to meet you. If you accept, you both see names at once. If you decline,
+              They'd like to meet you. Names appear after Ol-ga confirms the connection. If you decline,
               they're never told.
             </Text>
           </View>
@@ -84,16 +91,12 @@ export function NearbyRequestScreen({ route, navigation }: Props) {
               : request.status === 'declined'
                 ? "They won't be told."
                 : request.delivered
-                  ? 'Delivered to their phone. If they accept, you both see names at once.'
+                  ? 'Delivered to their phone. Names appear once the connection is confirmed.'
                   : 'Waiting to reach their phone. Stay nearby.'}
           </Text>
           <Text style={styles.small}>
             {request.sync.done || request.sync.created || request.sync.decided
-              ? request.sync.outcome === 'already-connected'
-                ? 'You were already connected on Ol-ga.'
-                : request.sync.outcome === 'not-allowed'
-                  ? "Ol-ga couldn't save this one."
-                  : 'Saved to Ol-ga.'
+              ? 'Saved to Ol-ga.'
               : 'Saved on your phone. Syncs when you’re online.'}
           </Text>
         </View>

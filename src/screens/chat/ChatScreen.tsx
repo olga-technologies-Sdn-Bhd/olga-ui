@@ -1,3 +1,5 @@
+import { nearbyInbox } from '../../nearby/types';
+import { useNearby } from '../../context/NearbyContext';
 import { useFocusEffect } from '@react-navigation/native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -31,20 +33,27 @@ export function ChatScreen({ navigation, route }: Props) {
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const topInset = useTopInset();
   const { name } = useAuth();
-  const { pending: invitations } = useInvitations();
+  const { pending: invitations, hasMore } = useInvitations();
   const [tab, setTab] = useState<ChatTabKey>(route.params?.tab ?? (invitations.length ? 'commits' : 'chats'));
   const [searching, setSearching] = useState(false);
   const [query, setQuery] = useState('');
 
   // Commits waiting for an answer, for the badge on the Commits tab.
-  const [incoming, setIncoming] = useState(0);
+  const { requests } = useNearby();
+  const [incomingIds, setIncoming] = useState<{ request_id: string; nearby_id?: string | null }[]>([]);
+  const { nearby, showServer } = nearbyInbox(requests);
+  const incoming = nearby.length + incomingIds.filter(showServer).length;
   useFocusEffect(
     useCallback(() => {
       let live = true;
       const read = () =>
         coreApi
           .getIncomingCommits()
-          .then((all) => live && setIncoming((Array.isArray(all) ? all : []).filter((c) => new Date(c.expires_at).getTime() > Date.now()).length))
+          .then((all) => {
+            if (!live) return;
+            setIncoming(all.filter(c => new Date(c.expires_at).getTime() > Date.now())
+              .map(({ request_id, nearby_id }) => ({ request_id, nearby_id })));
+          })
           .catch(() => {});
       read();
       const timer = setInterval(read, 20000);
@@ -100,14 +109,14 @@ export function ChatScreen({ navigation, route }: Props) {
                 style={styles.tab}
                 onPress={() => setTab(key)}
                 accessibilityRole="tab"
-                accessibilityLabel={inviteCount ? `Commits, ${inviteCount} waiting` : label}
+                accessibilityLabel={inviteCount ? `Commits, ${hasMore ? 'at least ' : ''}${inviteCount} waiting` : label}
                 accessibilityState={{ selected: active }}
               >
                 <View style={styles.tabLabel}>
                   <Text style={[styles.tabText, active && styles.tabTextActive]}>{label}</Text>
                   {inviteCount > 0 && (
                     <View style={styles.badge}>
-                      <Text style={styles.badgeText}>{inviteCount > 99 ? '99+' : inviteCount}</Text>
+                      <Text style={styles.badgeText}>{inviteCount > 99 ? '99+' : String(inviteCount) + (hasMore ? '+' : '')}</Text>
                     </View>
                   )}
                 </View>

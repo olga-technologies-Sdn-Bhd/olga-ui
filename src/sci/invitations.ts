@@ -31,6 +31,8 @@ export type AcceptProblem = {
 export function acceptProblem(error: unknown): AcceptProblem {
   const result = (message: string, final = false) => ({ message, final });
   if (error instanceof ApiError) {
+    if (error.code === 'INCOMING_REQUEST_EXISTS') return result('You already have a request from this person. Review it in Chat under Requests.', false);
+    if (error.code === 'CONNECTION_NOT_ALLOWED') return result('This connection request is no longer available.', true);
     if (error.code === 'INVITATION_SELF_ACCEPT_INVALID') return result("You can't accept an invitation you sent yourself.", true);
     if (error.code === 'INVITATION_TOKEN_INVALID' || error.code === 'INVITATION_NOT_FOUND' || error.status === 404) {
       return result("This invitation isn't valid any more. Ask the person who sent it for a new one.", true);

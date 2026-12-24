@@ -1,5 +1,6 @@
 import { ApiError, NETWORK_ERROR } from '../src/api/client';
 import type { PrimaryIntentPreview, SciContact } from '../src/api/types';
+import { sciContactTag } from '../src/sci/layers';
 import { businessesFrom, chooseBusiness } from '../src/sci/business';
 import { buildIntentSet, cleanIntentText, cleanTags, expiresAt, INTENT_TEXT_MAX, intentProblem, MAX_TAGS, previewProblem } from '../src/sci/intents';
 import { intentLengthMessage, profileOfferText } from '../src/utils/intentText';
@@ -14,7 +15,7 @@ import {
   isRecalculating,
   lifecycleLabel,
   reachOutName,
-  refreshFirstPage,
+  readSciPages,
 } from '../src/sci/score';
 
 const contact = (id: string, over: Partial<SciContact> = {}): SciContact => ({
@@ -35,6 +36,14 @@ const contact = (id: string, over: Partial<SciContact> = {}): SciContact => ({
 });
 
 describe('score', () => {
+  it('keeps estimates visible and follows the server membership flag', () => {
+    const estimated = contact('estimate', { score: 53, is_estimated: true, counts_in_sci: true });
+    expect(sciContactTag(estimated)).toBe('Connected · Estimated');
+    expect(sciContactTag({ ...estimated, layer_code: 'ACTIVE_NETWORK' })).toContain('Estimated');
+    expect(sciContactTag({ ...estimated, counts_in_sci: false })).toBe('Estimated');
+    expect(sciContactTag({ ...estimated, is_estimated: false })).not.toContain('Estimated');
+  });
+
   it('rounds the server score to a whole number and copes with none', () => {
     expect(displayScore(81.6)).toBe(82);
     expect(displayScore(30)).toBe(30);
@@ -89,9 +98,16 @@ describe('SCI pages', () => {
     expect(next[1].score).toBe(90);
   });
 
-  it('puts a fresh first page first and keeps people loaded from later pages', () => {
-    const next = refreshFirstPage([contact('a'), contact('b'), contact('z')], [contact('b', { score: 80 }), contact('a', { score: 70 })]);
-    expect(next.map((c) => c.link_id)).toEqual(['b', 'a', 'z']);
+  it('reads beyond 500 contacts and discards deleted rows on refresh', async () => {
+    const people = await readSciPages(async cursor => {
+      const start = Number(cursor);
+      return { items: Array.from({ length: 100 }, (_, i) => contact(String(start + i))),
+        next_cursor: start < 500 ? String(start + 100) : null };
+    }, () => true);
+    expect(people).toHaveLength(600);
+    expect(await readSciPages(async () => ({ items: [] }), () => true)).toEqual([]);
+    await expect(readSciPages(async () => ({ items: [], next_cursor: 'a' }), () => true))
+      .rejects.toThrow('Repeated SCI cursor');
   });
 
   it('names a reach-out person from the contact list, else generically', () => {

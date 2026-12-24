@@ -311,7 +311,7 @@ export function EventDetailScreen({ route, navigation }: Props) {
       detail: !event.live_mode_enabled
         ? 'Matching is off at this event.'
         : liveAvailable
-          ? 'Hold Go Live to see who in the room fits your goals.'
+          ? 'Open Go Live and start a session to find matches here.'
           : 'When the event starts, see who in the room fits your goals.',
       state: liveAvailable && (!awaitingCheckIn || !scanAvailable) ? 'now' : 'later',
       onPress: liveAvailable ? handleGoLive : undefined,

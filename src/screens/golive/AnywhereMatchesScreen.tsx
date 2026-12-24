@@ -1,7 +1,7 @@
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useMemo, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { ApiError, newIdempotencyKey } from '../../api/client';
+import { newIdempotencyKey } from '../../api/client';
 import { coreApi } from '../../api/core';
 import { MatchCard } from '../../api/matching';
 import { BackHeader } from '../../components/BackHeader';
@@ -66,9 +66,7 @@ export function AnywhereMatchesScreen({ navigation }: Props) {
       haptics.success();
       mark(id, { state: 'sent' });
     } catch (e) {
-      // Connected meanwhile: the next search leaves them out.
-      if (e instanceof ApiError && e.code === 'CONNECTION_EXISTS') mark(id, { state: 'sent' });
-      else mark(id, { state: 'error', message: commitErrorMessage(e, "Couldn't send your request") });
+      mark(id, { state: 'error', message: commitErrorMessage(e, "Couldn't send your request") });
     }
   }
 

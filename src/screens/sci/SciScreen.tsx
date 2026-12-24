@@ -18,10 +18,10 @@ import { SciPersonSheet } from '../../components/sci/SciPerson';
 import { SciStartSteps } from '../../components/sci/SciStartSteps';
 import { useAuth } from '../../context/AuthContext';
 import { HomeStackParamList } from '../../navigation/types';
-import { LayerKey, LAYERS, layerColor, layerOf, statusTag } from '../../sci/layers';
+import { LayerKey, LAYERS, layerColor, layerOf, sciContactTag } from '../../sci/layers';
 import { isUpdatingScores } from '../../sci/pendingScores';
 import { connectionProblem, GENERIC_PROBLEM, safeLogLine } from '../../sci/problems';
-import { countOrNull, displayScore, formatCount, interactionLabel, isHistory } from '../../sci/score';
+import { countOrNull, displayScore, formatCount, interactionLabel, isHistory, readSciPages, sameSciSnapshot } from '../../sci/score';
 import { useBackoffPoll } from '../../sci/useBackoffPoll';
 import { useSciSummaryState } from '../../sci/useSciSummaryState';
 import { useBusiness } from '../../sci/useBusiness';
@@ -34,9 +34,8 @@ import { fonts, semibold } from '../../theme/typography';
 
 type Props = NativeStackScreenProps<HomeStackParamList, 'Sci'>;
 
-// Pages of 100 read on open; the rest stays on the People page (search).
+// Follow every cursor so the layer filters include all contacts.
 const PAGE = 100;
-const MAX_PAGES = 5;
 
 type Filter = 'ALL' | LayerKey;
 
@@ -44,7 +43,12 @@ type Filter = 'ALL' | LayerKey;
 // circles (Strategic 5, Deal 15, Verified 50, Active 150) as a legend and
 // filter chips, then everyone by match score. Every number is the server's;
 // scoring runs in the background, so the last numbers stay while it updates.
-export function SciScreen({ navigation, route }: Props) {
+export function SciScreen(props: Props) {
+  const { memberId } = useAuth();
+  return <MemberSciScreen key={memberId ?? 'signed-out'} {...props} />;
+}
+
+function MemberSciScreen({ navigation, route }: Props) {
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const { name, memberId } = useAuth();
@@ -60,6 +64,7 @@ export function SciScreen({ navigation, route }: Props) {
   const [filter, setFilter] = useState<Filter>('ALL');
   const [explain, setExplain] = useState(false);
   const isTabRoot = navigation.getState().routes[0]?.key === route.key;
+  const loadSequence = useRef(0);
   const itemsRef = useRef<SciContact[]>([]);
 
   const report = (what: string, e: unknown) => {
@@ -70,27 +75,34 @@ export function SciScreen({ navigation, route }: Props) {
   // Whatever is on screen stays if a call fails; the list reports its own
   // failure only when it has nothing to show.
   const loadAll = useCallback(async () => {
-    const readPeople = async () => {
-      const all: SciContact[] = [];
-      let cursor: string | null = null;
-      for (let i = 0; i < MAX_PAGES; i++) {
-        const page = await coreApi.getSciContacts({ limit: PAGE, cursor });
-        all.push(...(Array.isArray(page.items) ? page.items : []));
-        cursor = page.next_cursor ?? null;
-        if (!cursor) break;
+    const sequence = ++loadSequence.current;
+    const readPeople = () => readSciPages(
+      cursor => coreApi.getSciContacts({ limit: PAGE, cursor }),
+      () => sequence === loadSequence.current,
+    );
+    try {
+      let before = await coreApi.getSciSummary();
+      for (let attempt = 0; attempt < 2; attempt++) {
+        if (sequence !== loadSequence.current) return;
+        const people = await readPeople();
+        const after = await coreApi.getSciSummary();
+        if (sequence !== loadSequence.current) return;
+        // Reject pages spanning a publication, block or removal.
+        if (sameSciSnapshot(before, after)) {
+          setPerson(old => old ? people.find(p => p.link_id === old.link_id) ?? null : null);
+          setSummary(after);
+          itemsRef.current = people;
+          setItems(people);
+          setProblem(null);
+          break;
+        }
+        if (attempt === 1) throw new Error('SCI changed during refresh');
+        before = after;
       }
-      return all;
-    };
-    const [s, c] = await Promise.allSettled([coreApi.getSciSummary(), readPeople()]);
-    if (s.status === 'fulfilled') setSummary(s.value);
-    else report('Load SCI summary', s.reason);
-    if (c.status === 'fulfilled') {
-      itemsRef.current = c.value;
-      setItems(c.value);
-      setProblem(null);
-    } else {
-      report('Load SCI contacts', c.reason);
-      if (itemsRef.current.length === 0) setProblem(connectionProblem(c.reason) ?? GENERIC_PROBLEM);
+    } catch (error) {
+      if (sequence !== loadSequence.current) return;
+      report('Load SCI contacts', error);
+      if (itemsRef.current.length === 0) setProblem(connectionProblem(error) ?? GENERIC_PROBLEM);
     }
     setLooked(true);
   }, [setSummary]);
@@ -102,7 +114,7 @@ export function SciScreen({ navigation, route }: Props) {
       const sub = AppState.addEventListener('change', state => {
         if (state === 'active') loadAll();
       });
-      return () => sub.remove();
+      return () => { loadSequence.current++; sub.remove(); };
     }, [loadAll])
   );
 
@@ -112,12 +124,14 @@ export function SciScreen({ navigation, route }: Props) {
   const updating = isUpdatingScores(memberId, summary);
   const { timedOut, refresh: restartPolling } = useBackoffPoll(
     async () => {
+      const sequence = loadSequence.current;
       const s = await coreApi.getSciSummary();
+      if (sequence !== loadSequence.current) return false;
       const changed = s.as_of !== summary?.as_of || s.e_tag !== summary?.e_tag;
-      setSummary(s);
-      if (isUpdatingScores(memberId, s)) return false;
-      if (changed) await loadAll();
-      return true;
+      const pending = isUpdatingScores(memberId, s);
+      if (changed && (!pending || s.published_projection_version != null)) await loadAll();
+      else setSummary(s);
+      return !pending;
     },
     { enabled: !!memberId, slowDelayMs: 30000, settledDelayMs: 15000 }
   );
@@ -163,7 +177,7 @@ export function SciScreen({ navigation, route }: Props) {
       <Pressable track="sci_search" onPress={openSearch} hitSlop={8} style={styles.headerIcon} accessibilityRole="button" accessibilityLabel="Search your network">
         <Search size={22} color={colors.text} strokeWidth={2} />
       </Pressable>
-      <Pressable track="sci_add" onPress={invite} hitSlop={8} style={styles.headerIcon} accessibilityRole="button" accessibilityLabel="Add people">
+      <Pressable track="sci_add" onPress={invite} hitSlop={8} style={styles.headerIcon} accessibilityRole="button" accessibilityLabel="Connect contacts">
         <UserPlus size={22} color={colors.text} strokeWidth={2} />
       </Pressable>
     </View>
@@ -181,7 +195,7 @@ export function SciScreen({ navigation, route }: Props) {
             <Text style={styles.sciLabelText}>Social Capital Index (SCI)</Text>
             <Info size={14} color={colors.muted} strokeWidth={2.2} />
           </Pressable>
-          <Text style={styles.sub}>People in your network who fit your goals. Tap the info icon to see how SCI works.</Text>
+          <Text style={styles.sub}>Connections with a match of 30% or higher. Tap the info icon to learn more.</Text>
           <NetworkRing count={sciCount} goal={countOrNull(displayedSummary?.goal?.goal_value)} people={closest} meInitials={initialsOf(name ?? '')} />
           {(updating || !!summary) && <SciRefreshStatus updating={updating} slow={timedOut} onRetry={restartPolling} />}
 
@@ -220,7 +234,7 @@ export function SciScreen({ navigation, route }: Props) {
       {people.length > 0 && (
         <>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipsWrap} contentContainerStyle={styles.chips}>
-            {[{ key: 'ALL' as Filter, label: 'All', count: people.length }, ...LAYERS.map((l) => ({ key: l.key as Filter, label: `${l.label} ${l.size}`, count: inLayer(l.key).length }))].map(
+            {[{ key: 'ALL' as Filter, label: 'All', count: people.length }, ...LAYERS.map((l) => ({ key: l.key as Filter, label: l.label, count: `(${inLayer(l.key).length}/${l.size})` }))].map(
               (chip) => {
                 const on = filter === chip.key;
                 return (
@@ -242,7 +256,7 @@ export function SciScreen({ navigation, route }: Props) {
 
           <View style={styles.list}>
             {shown.length === 0 ? (
-              <Text style={styles.none}>Nobody in this circle yet. Meetings you both confirm move people inward.</Text>
+              <Text style={styles.none}>No one in this circle yet. Meetings you both confirm help contacts move into closer circles.</Text>
             ) : (
               shown.map((c) => <PersonRow key={c.link_id} c={c} role={roles[c.link_id]} onPress={() => navigation.navigate('SciPerson', { contact: c, role: roles[c.link_id], ventureId: business?.venture_id ?? route.params?.ventureId })} styles={styles} colors={colors} />)
             )}
@@ -253,8 +267,8 @@ export function SciScreen({ navigation, route }: Props) {
               <Briefcase size={18} color={colors.text} strokeWidth={1.8} />
             </View>
             <View style={styles.rowText}>
-              <Text style={styles.name}>{business ? 'Your goals' : 'Add your business'}</Text>
-              <Text style={styles.sub}>{business ? `${business.name} · scores follow what you say here` : 'Scores are worked out against it'}</Text>
+              <Text style={styles.name}>{business ? 'Your business' : 'Add your business'}</Text>
+              <Text style={styles.sub}>{business ? `${business.name} · View goals or connect contacts` : 'Set your goals to find relevant people'}</Text>
             </View>
             <ChevronRight size={18} color={colors.muted} />
           </Pressable>
@@ -268,7 +282,7 @@ export function SciScreen({ navigation, route }: Props) {
             {countOrNull(summary?.goal?.goal_value) ? ` Your goal is ${countOrNull(summary?.goal?.goal_value)!.toLocaleString('en-US')}.` : ''}
           </Text>
           <Text style={styles.explainText}>
-            <Text style={styles.explainStrong}>The % by each person</Text> is how well they fit your business and what you’re looking for. Estimated: worked out before they join Ol-ga.
+            <Text style={styles.explainStrong}>The % by each person</Text> is how well they fit your business and what you’re looking for. Estimated matches use profile or contact details. They count from 30% once connected, and can change when the person adds their offer and needs.
           </Text>
           <Text style={styles.explainText}>
             <Text style={styles.explainStrong}>The circles</Text> (Strategic 5, Deal 15, Verified 50, Active 150) are your closest people. Meetings you both confirm move people inward.
@@ -286,7 +300,7 @@ type Styles = ReturnType<typeof makeStyles>;
 
 function PersonRow({ c, role, onPress, styles, colors }: { c: SciContact; role?: string; onPress: () => void; styles: Styles; colors: ThemeColors }) {
   const layer = layerOf(c);
-  const tag = layer ? `${layer.label} ${layer.size}` : statusTag(c);
+  const tag = sciContactTag(c);
   const score = displayScore(c.score);
   const ring = layer ? layerColor(layer.key, colors) : 'transparent';
   return (

@@ -1,3 +1,4 @@
+import { awaitingNearbyConfirmation, nearbyFailure } from '../../nearby/types';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useMemo } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
@@ -57,8 +58,11 @@ export function NearbyPeopleScreen({ navigation }: Props) {
   const shown = people.slice(0, MATCH_LIMIT);
 
   const statusFor = (memberId: string) => {
-    if (requests.some((x) => x.peer.m === memberId && x.status === 'accepted')) return 'Connected';
+    const accepted = requests.find((x) => x.peer.m === memberId && x.status === 'accepted');
+    if (accepted && awaitingNearbyConfirmation(accepted)) return 'Awaiting confirmation';
+    if (accepted) return nearbyFailure(accepted) ? 'Request closed' : 'Connected';
     const pending = requests.find((x) => x.direction === 'out' && x.peer.m === memberId && x.status === 'pending');
+    if (pending && nearbyFailure(pending)) return 'Request closed';
     return pending ? (pending.delivered ? 'Commit sent' : 'Sending…') : null;
   };
 

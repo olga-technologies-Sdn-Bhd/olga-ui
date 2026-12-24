@@ -5,6 +5,7 @@ import { useBackoffPoll } from '../src/sci/useBackoffPoll';
 import { useSciSummaryState } from '../src/sci/useSciSummaryState';
 import type { SciSummary } from '../src/api/types';
 
+jest.mock('../src/api/offlineCache', () => ({ readCachedValue: jest.fn(), savePendingSciVersion: jest.fn() }));
 jest.mock('@react-navigation/native', () => ({ useIsFocused: () => true }));
 jest.mock('react-native', () => ({
   AppState: { currentState: 'active', addEventListener: jest.fn(() => ({ remove: jest.fn() })) },
@@ -71,6 +72,11 @@ it('retains confirmed counts during recalculation and keeps member snapshots sep
     await ReactTestRenderer.act(async () => { state!.acceptSummary(snapshot(3, 'RECALCULATING', 2)); });
     expect(state!.summary?.sci_count).toBe(3);
     expect(state!.displayedSummary?.sci_count).toBe(10);
+    // A block can change the committed counts during recalculation.
+    await ReactTestRenderer.act(async () => {
+      state!.acceptSummary({ ...snapshot(9, 'RECALCULATING', 2), published_projection_version: 1 });
+    });
+    expect(state!.displayedSummary?.sci_count).toBe(9);
     await ReactTestRenderer.act(async () => { state!.acceptSummary(snapshot(12, 'READY', 2)); });
     expect(state!.displayedSummary?.sci_count).toBe(12);
     await ReactTestRenderer.act(async () => { state!.acceptSummary(snapshot(10, 'READY', 1)); });

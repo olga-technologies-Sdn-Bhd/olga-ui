@@ -6,6 +6,7 @@ import { Button } from '../../components/Button';
 import { ChatComposer } from '../../components/ChatComposer';
 import { OtpEntry, OtpFeedback } from '../../components/OtpEntry';
 import { OlgaMark } from '../../components/OlgaMark';
+import { OlgaSpinner } from '../../components/OlgaSpinner';
 import { Screen } from '../../components/Screen';
 import { SocialSignInButton } from '../../components/SocialSignInButton';
 import { ApiError } from '../../api/client';
@@ -62,8 +63,8 @@ export function SignUpScreen() {
   const [phoneVerified, setPhoneVerified] = useState(false);
   // Outside the number field the phone is only ever shown masked.
   const [phoneShown, setPhoneShown] = useState('');
-  // Verifying waits on the dev API, which can take up to a minute to wake
-  // from a cold start; say so instead of looking stuck.
+  // Keep the branded progress message useful while authentication and the
+  // member lookup finish, without assuming the cause of a slow response.
   const [slowVerify, setSlowVerify] = useState(false);
   useEffect(() => {
     if (step !== 'verifying') {
@@ -404,8 +405,8 @@ export function SignUpScreen() {
   // intent in the setup chat after the account is created (3 to 5).
   const activeStage = settingUp ? 2 : 1;
   const stepCopy: Record<Step, string> = {
-    email: viaPhone && phoneVerified ? 's’s verify your email to secure your account.' : 'Hi, I’m Ol-ga. What’s your work email?',
-    verifying: slowVerify ? 'This is taking a little longer. Keep this screen open.' : 'I’m signing you in…',
+    email: viaPhone && phoneVerified ? 'Let’s verify your email to secure your account.' : 'Hi, I’m Ol-ga. What’s your work email?',
+    verifying: slowVerify ? 'Still signing you in to Ol-ga. Thanks for waiting…' : 'Signing you in to Ol-ga…',
     otp: email ? `I sent a ${codeLength}-digit code to ${email}. Enter it below.` : `Enter the ${codeLength}-digit code I sent you.`,
     phone: 'What’s your mobile number? Include the country code and I’ll text you a code.',
     name: 'What’s the full name you use professionally?',
@@ -433,8 +434,15 @@ export function SignUpScreen() {
         </View>
       </View>
 
-      <View style={styles.conversation}>
-        <View style={styles.bubble}>
+      <View style={[styles.conversation, step === 'verifying' && styles.signInProgress]}>
+        {step === 'verifying' && (
+          <View style={styles.signInBrand} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+            <OlgaMark size={64} color={colors.text} />
+            <Text style={styles.tagline}>Build your 150.</Text>
+          </View>
+        )}
+        <View style={[styles.bubble, step === 'verifying' && styles.progressBubble]}>
+          {step === 'verifying' && <OlgaSpinner color={colors.text} />}
           <Text style={styles.prompt} accessibilityLiveRegion="polite">{stepCopy[step]}</Text>
         </View>
         {notice !== null && step === 'email' && (
@@ -525,7 +533,11 @@ const makeStyles = (colors: ThemeColors) =>
     segmentActive: { backgroundColor: colors.accent },
     conversation: { marginTop: 'auto', paddingTop: 18, gap: 8 },
     bubble: { alignSelf: 'flex-start', maxWidth: '90%', paddingHorizontal: 13, paddingVertical: 11, backgroundColor: colors.surface2, borderRadius: 16, borderTopLeftRadius: 4 },
-    prompt: { fontSize: typeSize.body, lineHeight: 20, color: colors.text },
+    signInProgress: { flex: 1, marginTop: 0, alignItems: 'center', justifyContent: 'center' },
+    signInBrand: { alignItems: 'center', gap: 12, marginBottom: 16 },
+    tagline: { fontSize: typeSize.supporting, color: colors.muted },
+    progressBubble: { alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: 10, maxWidth: '100%' },
+    prompt: { fontSize: typeSize.body, lineHeight: 20, color: colors.text, flexShrink: 1 },
     notice: { color: colors.text, backgroundColor: colors.surface2, padding: 12, borderRadius: 12, fontSize: typeSize.supporting },
     divider: { height: StyleSheet.hairlineWidth, backgroundColor: colors.line, marginVertical: 2 },
     legal: { fontSize: 12, lineHeight: 18, color: colors.muted, textAlign: 'center', marginTop: 4 },

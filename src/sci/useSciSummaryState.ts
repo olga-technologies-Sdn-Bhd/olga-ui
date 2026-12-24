@@ -16,7 +16,8 @@ export function useSciSummaryState(memberId: string | null | undefined) {
       return {
         memberId,
         latest: next,
-        displayed: previous && previous.memberId === memberId && isUpdatingScores(memberId, next) ? previous.displayed : next,
+        displayed: previous && previous.memberId === memberId && next.published_projection_version == null
+            && isUpdatingScores(memberId, next) ? previous.displayed : next,
       };
     });
   }, [memberId]);

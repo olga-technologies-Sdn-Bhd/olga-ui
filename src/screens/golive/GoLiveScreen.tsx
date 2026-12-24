@@ -125,7 +125,10 @@ export function GoLiveScreen({ navigation }: Props) {
     activeUntil,
     goLive,
     checkConsent,
+    updateVisibility,
     recordConsentDecision,
+    visibilityConfirmed,
+    refreshStatus,
     stopLive,
     extendLive,
     runMatching,
@@ -140,7 +143,6 @@ export function GoLiveScreen({ navigation }: Props) {
   const {
     prefs: { liveDuration, privacy },
     setLiveDuration,
-    setPrivacy,
   } = usePrefs();
   const durationIndex = Math.max(0, LIVE_DURATIONS.findIndex((d) => d.value === liveDuration));
   // Commits left at this event, for the footer (refreshed as Commits are sent).
@@ -260,7 +262,7 @@ export function GoLiveScreen({ navigation }: Props) {
       return;
     }
     setError(null);
-    if (!(await confirmVisible(privacy.paused, () => setPrivacy({ paused: false })))) return;
+    if (!(await confirmVisible(privacy.paused, () => updateVisibility({ paused: false })))) return;
     // Ask for what isn't on record yet (Live Mode, then matching). An
     // unknown answer (no policy, offline) doesn't block: the server decides.
     for (const purpose of ['LIVE_MODE', 'MATCHING'] as const) {
@@ -333,7 +335,7 @@ export function GoLiveScreen({ navigation }: Props) {
       setExtendOpen(false);
       if (result === 'EXTENDED') haptics.success();
       else if (result === 'AT_EVENT_END') showDialog('Already live until the end', 'Your session runs until the event closes.', undefined, { icon: Clock });
-      else showDialog('Your session has ended', 'Press and hold Go Live to go live again.', undefined, { icon: Clock });
+      else showDialog('Your session has ended', 'Tap Go Live and confirm to start a new session.', undefined, { icon: Clock });
     } catch {
       showDialog("Couldn't add time", 'Check your connection and try again.', undefined, { icon: Clock, tone: 'danger' });
     } finally {
@@ -533,14 +535,14 @@ export function GoLiveScreen({ navigation }: Props) {
         onHoldComplete={onHoldComplete}
         confirmationMessage={`${liveDuration === 'event' ? 'Stay live until this event ends.' : `Go Live for up to ${LIVE_DURATIONS[durationIndex].label}.`} Your role and what you’re looking for may appear in event matches.`}
         onOpenMatches={openMatches}
-        beforeConfirm={() => confirmVisible(privacy.paused, () => setPrivacy({ paused: false }))}
+        beforeConfirm={() => confirmVisible(privacy.paused, () => updateVisibility({ paused: false }))}
         headerAbove={!isLive ? discoveryHeaderHeight : undefined}
       />
 
       <DiscoveryGuide />
       {phase === 'idle' && (
         <>
-          <Text style={styles.lead}>Tap or hold to Go Live at this event</Text>
+          <Text style={styles.lead}>Tap or hold, then confirm to Go Live</Text>
           <Text style={styles.center}>Eligible members at this event may see your role and intent. Check-in may be required. Stop Event Live to end visibility, or wait until the time shown.</Text>
         </>
       )}
@@ -595,6 +597,7 @@ export function GoLiveScreen({ navigation }: Props) {
           <Button track="adjust_filters" label="Adjust filters" variant="secondary" small style={styles.widen} onPress={openFilter} />
         </>
       )}
+      {!visibilityConfirmed && <Button track="retry_live_status" label="Live status unconfirmed. Retry" variant="secondary" small onPress={() => void refreshStatus()} />}
       {awaitingCheckIn && <Text style={styles.center}>{CHECK_IN_NOTE}</Text>}
       {error && <Text style={styles.error} accessibilityRole="alert">{error}</Text>}
       {error && !cleanIntentText(intentText) && <Button track="edit_intent" label="Update your intent" variant="secondary" small onPress={openFilter} />}

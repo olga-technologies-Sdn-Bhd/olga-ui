@@ -52,7 +52,7 @@ const TIPS: { key: TipKey; title: string; body: string }[] = [
   {
     key: 'wentLive',
     title: 'Go Live when you arrive.',
-    body: 'Check in if your event requires it. Press and hold Go Live to appear in event matches.',
+    body: 'Check in if your event requires it. Tap Go Live and confirm to appear in event matches.',
   },
   { key: 'savedFilter', title: 'Set who you want to meet.', body: 'Use filters to choose which matches you see and which requests you receive.' },
   { key: 'confirmedMeeting', title: 'Confirm you met.', body: 'The morning after, two taps. Only meetings you both confirm count.' },

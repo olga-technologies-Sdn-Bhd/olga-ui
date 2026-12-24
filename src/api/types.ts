@@ -271,7 +271,19 @@ export type LiveModeRequest = {
   duration_minutes?: number; // 5–240, server default 60
 };
 
+export type LiveStatus = {
+  general_share_id?: string;
+  privacy_initialized?: boolean;
+  sessions: LiveModeSession[];
+  general_until?: string;
+  paused: boolean;
+  commit_from: 'fits' | 'above70' | 'sci';
+  server_time: string;
+  e_tag: string;
+};
+
 export type LiveModeSession = {
+  e_tag?: string;
   session_id: string;
   event_id: string;
   status: 'ACTIVE' | (string & {});
@@ -307,6 +319,7 @@ export type LiveMatchCountResponse = {
 export type IntentStatus = 'MATCH_READY' | 'FAILED' | (string & {});
 
 export type UpsertIntentRequest = {
+  sharing_version?: string;
   offering_id?: string;
   buyer_industries?: string;
   intent_id: string; // client-chosen and stable, e.g. <member_id>-<event_id>-want
@@ -494,6 +507,7 @@ export type CommitPlan = { where: string; when: CommitWhen; event_id: string };
 // plan are null and note holds the sender's note (Core #66). For a Commit,
 // context_id is the event ID and note is null.
 export type IncomingCommit = {
+  nearby_id?: string | null;
   request_id: string;
   context_id?: string | null;
   event: { event_id: string; name: string } | null;
@@ -533,7 +547,7 @@ export type AcceptCommitResponse = {
 // POST /v1/connection-requests with no context_id: a plain connection request
 // (Nearby, general matching). Accepting it creates the connection and
 // conversation, as a Commit does. match_result_id: the general match it came from.
-export type ConnectionRequestCreate = { recipient_member_id: string; note?: string; expires_in_days?: number; match_result_id?: number };
+export type ConnectionRequestCreate = { nearby_id?: string; recipient_member_id: string; note?: string; expires_in_days?: number; match_result_id?: number };
 export type ConnectionRequestResponse = {
   request_id: string;
   sender_member_id: string;
@@ -887,7 +901,7 @@ export type PendingInvitation = {
 // are shown as sent and never worked out in the app.
 
 // GET /v1/sci/summary. sci_count counts accepted, Connected people whose rounded
-// primary-intent score is 30 or more. It is never capped (1,742 shows as 1,742).
+// Network score is 30 or more, including eligible estimates. It is never capped (1,742 shows as 1,742).
 export type SciGoalMilestone = { percent: number; reached_at: string };
 
 export type SciGoal = {
@@ -911,6 +925,7 @@ export type SciSummary = {
   core_count: number;
   month_change: number;
   intent_update_count: number;
+  published_projection_version?: number | null;
   projection_status: string;
   projection_version: number;
   scorer_version?: string | null;

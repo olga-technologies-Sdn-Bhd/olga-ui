@@ -1,9 +1,9 @@
 import { ApiError, REQUEST_CANCELLED } from '../src/api/client';
-import { findMatches } from '../src/api/matching';
+import { checkSharingTarget, findMatches, stopGeneralSharing } from '../src/api/matching';
 import { coreApi } from '../src/api/core';
 import { nlpApi } from '../src/api/nlp';
 
-jest.mock('../src/api/core', () => ({ coreApi: { getMyProfile: jest.fn(), getMember: jest.fn() } }));
+jest.mock('../src/api/core', () => ({ coreApi: { getMyProfile: jest.fn(), getMember: jest.fn(), publishSharing: jest.fn() } }));
 jest.mock('../src/api/nlp', () => ({
   intentIdFor: (context: string, type: string) => context + '-' + type,
   nlpApi: { createIntent: jest.fn(), getIntent: jest.fn(), requestMatches: jest.fn(), getMatchRequest: jest.fn(), stopGeneralSharing: jest.fn() },
@@ -52,4 +52,44 @@ it('settles an already-sent sharing write but sends no further writes after canc
   finish({ status: 'PROCESSING', etag: '1' } as never);
   await result;
   expect(nlpApi.requestMatches).not.toHaveBeenCalled();
+});
+
+it('retries a cold stop with the same version and idempotency key', async () => {
+  jest.useFakeTimers();
+  const stop = jest.mocked(nlpApi.stopGeneralSharing);
+  stop.mockRejectedValueOnce(new ApiError(504, 'HTTP_504', 'Gateway timeout')).mockResolvedValueOnce(undefined);
+  const done = stopGeneralSharing('"7"');
+  await jest.advanceTimersByTimeAsync(2000);
+  await done;
+  expect(stop).toHaveBeenCalledTimes(2);
+  const [first, retry] = stop.mock.calls;
+  expect(first[0]?.idempotencyKey).toBeTruthy();
+  expect(retry[0]?.idempotencyKey).toEqual(first[0]?.idempotencyKey);
+  expect(retry[0]?.headers?.['If-Match']).toBe('"7"');
+  expect(retry[0]?.timeoutMs).toBeGreaterThanOrEqual(50000);
+});
+
+it('does not blindly retry a version conflict', async () => {
+  const stop = jest.mocked(nlpApi.stopGeneralSharing);
+  stop.mockRejectedValueOnce(new ApiError(409, 'SHARING_CHANGED', 'Changed'));
+  await expect(stopGeneralSharing('"8"')).rejects.toMatchObject({ code: 'SHARING_CHANGED' });
+  expect(stop).toHaveBeenCalledTimes(1);
+});
+
+it('pins the published session before matching finishes, even if matching fails', async () => {
+  const published = { general_share_id: 'first', general_until: input.expiresAt, e_tag: '"2"' };
+  jest.mocked(nlpApi.createIntent).mockResolvedValueOnce({ status: 'MATCH_READY' } as never);
+  jest.mocked(coreApi.publishSharing).mockResolvedValueOnce(published as never);
+  const onPublished = jest.fn();
+  jest.mocked(nlpApi.requestMatches).mockRejectedValueOnce(new Error('offline'));
+  await expect(findMatches({ ...input, contextId: 'GENERAL', sharingVersion: '"1"', shareId: 'first', onPublished })).rejects.toThrow();
+  expect(onPublished).toHaveBeenCalledWith(published);
+});
+
+it('refuses to stop a different or unidentified grant, including on retry', () => {
+  const live = { general_share_id: 'second', general_until: input.expiresAt, e_tag: '"3"' } as const;
+  expect(() => checkSharingTarget('first', live as never)).toThrow();
+  expect(() => checkSharingTarget(undefined, live as never)).toThrow();
+  expect(() => checkSharingTarget('second', live as never)).not.toThrow();
+  expect(() => checkSharingTarget('first', { e_tag: '"4"' } as never)).not.toThrow();
 });

@@ -291,7 +291,7 @@ export function WorkSetupScreen() {
       const request = intentAttempt.current.request;
       const version = await coreApi.getSciSummary().then(s => s.projection_version).catch(() => null);
       await withRetries(timeoutMs => nlpApi.submitVentureIntentSet(request, { timeoutMs }));
-      if (version != null) expectNewScores(memberId, version);
+      if (version != null) await expectNewScores(memberId, version);
       await saveIntentSet(memberId, { venture_id: business.venture_id, offer_text: offerText, want_text: wantText, tags: request.tags }).catch(() => undefined);
       haptics.success();
       setPhase('welcome');
@@ -426,7 +426,7 @@ export function WorkSetupScreen() {
             <Row label="Based in" value={answers.based} styles={styles} />
             <Row label="Markets" value={answers.marketList?.join(', ')} styles={styles} />
             <IntentTextInput kind="offer" value={offer} onChangeText={setOffer} editable={phase !== 'saving'} />
-            <Row label="What you want" value={draft.text} styles={styles} />
+            <Row label="Who you want to meet" value={draft.text} styles={styles} />
             <Text style={styles.never}>Import your phone contacts into SCI to score them against your goals. No invitations are sent.</Text>
             {contactsSkipped && <Text style={styles.never}>Contacts permission was declined. You can import contacts later.</Text>}
             <Text style={styles.never}>Ol-ga never reads your messages. You can change all of this later in Account.</Text>

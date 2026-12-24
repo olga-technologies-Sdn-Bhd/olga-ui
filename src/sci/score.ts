@@ -74,11 +74,28 @@ export function appendPage<T extends { link_id: string }>(existing: T[], page: T
   return next;
 }
 
-// A fresh first page (a refresh): it leads, and anyone loaded from later pages
-// who isn't on it stays below.
-export function refreshFirstPage<T extends { link_id: string }>(existing: T[], firstPage: T[]): T[] {
-  const ids = new Set(firstPage.map((c) => c.link_id));
-  return appendPage(firstPage, existing.filter((c) => !ids.has(c.link_id)));
+export function sameSciSnapshot(a: SciSummary, b: SciSummary): boolean {
+  return a.projection_version === b.projection_version &&
+    (a.e_tag && b.e_tag ? a.e_tag === b.e_tag : a.as_of === b.as_of);
+}
+
+export async function readSciPages(
+  fetchPage: (cursor: string | null) => Promise<{ items: SciContact[]; next_cursor?: string | null }>,
+  current: () => boolean,
+): Promise<SciContact[]> {
+  const people = new Map<string, SciContact>();
+  const seen = new Set<string>();
+  let cursor: string | null = null;
+  do {
+    if (!current()) return [];
+    const page = await fetchPage(cursor);
+    if (!current()) return [];
+    for (const person of page.items) people.set(person.link_id, person);
+    cursor = page.next_cursor ?? null;
+    if (cursor && seen.has(cursor)) throw new Error('Repeated SCI cursor');
+    if (cursor) seen.add(cursor);
+  } while (cursor);
+  return Array.from(people.values());
 }
 
 // Reach-out items name only a link_id; the name comes from the contact list.

@@ -1,7 +1,9 @@
 import { makeMemberStore } from './memberStore';
-import { clearConnectedContacts, dropGoogleAccount, dropPhoneContacts, setGoogleContacts, setPhoneContacts } from './connectedContacts';
+import { getMemberId, imageHeaders } from '../api/client';
+import { clearConnectedContacts, connectedContactSources, dropGoogleAccount, dropPhoneContacts, setGoogleContacts, setPhoneContacts } from './connectedContacts';
 import { hasContactsAccess, readDeviceContacts } from './deviceContacts';
 import { disconnectGoogle, rereadGoogleContacts } from './googleContacts';
+import type { RawContact } from './contacts';
 
 // Which address books the member connected, per member, in the Keychain. Only
 // the choice and, per Google account, its email and refresh token are kept:
@@ -20,6 +22,54 @@ function change(memberId: string, edit: (s: Sources) => Sources) {
 }
 
 const accounts = (s: Sources) => (Array.isArray(s.google) ? s.google : []);
+
+// Export only from address books this member already connected. Never upload
+// the original identifiers (Core deliberately stores only their lookup hashes).
+export async function readContactSourcesForExport(memberId: string): Promise<RawContact[]> {
+  const session = imageHeaders().Authorization;
+  const isCurrent = () => getMemberId() === memberId && imageHeaders().Authorization === session;
+  if (!session || !isCurrent()) return [];
+  const saved = (await store.load(memberId)) ?? {};
+  if (!isCurrent()) return [];
+  const connected = connectedContactSources();
+  const cached = [
+    ...(saved.phone ? connected.phone ?? [] : []),
+    ...accounts(saved).flatMap((account) => connected.google?.[account.email] ?? []),
+  ];
+  const jobs: Promise<RawContact[]>[] = [];
+  if (saved.phone && !connected.phone) jobs.push((async () => {
+    if (!await hasContactsAccess()) return [];
+    const contacts = await readDeviceContacts();
+    if (!isCurrent()) return [];
+    setPhoneContacts(contacts);
+    return contacts;
+  })());
+  for (const account of accounts(saved)) {
+    if (connected.google?.[account.email]) continue;
+    jobs.push((async () => {
+      const read = await rereadGoogleContacts(account.renewal, account.email);
+      if (!read || !isCurrent()) return [];
+      setGoogleContacts(account.email, read.contacts);
+      if (read.renewal && read.renewal !== account.renewal) {
+        await change(memberId, (s) => ({ ...s, google: accounts(s).map((a) => a.email === account.email && a.renewal === account.renewal ? { ...a, renewal: read.renewal! } : a) }));
+      }
+      return read.contacts;
+    })());
+  }
+  // An unavailable address book must not prevent exporting the server's data.
+  if (!jobs.length) return cached;
+  const available = [...cached];
+  const completed = Promise.allSettled(jobs.map(async (job) => {
+    for (const contact of await job) available.push(contact);
+  }));
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    await Promise.race([completed, new Promise<void>((resolve) => { timer = setTimeout(resolve, 15_000); })]);
+    return [...available];
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+  }
+}
 
 export const rememberPhone = (memberId: string) => change(memberId, (s) => ({ ...s, phone: true }));
 
@@ -67,8 +117,13 @@ export async function reconnectSources(memberId: string, have: { phone: boolean;
 
 // At sign-out: nothing of the member's address books stays on the phone.
 export async function forgetAllSources(memberId: string) {
-  const saved = await store.load(memberId);
-  if (saved) accounts(saved).forEach((a) => disconnectGoogle(a.renewal));
-  await store.remove(memberId).catch(() => undefined);
   clearConnectedContacts();
+  const next = queue.then(async () => {
+    const saved = await store.load(memberId).catch(() => null);
+    if (saved) accounts(saved).forEach((a) => disconnectGoogle(a.renewal));
+    await store.remove(memberId).catch(() => undefined);
+    clearConnectedContacts();
+  });
+  queue = next.catch(() => undefined);
+  await next;
 }

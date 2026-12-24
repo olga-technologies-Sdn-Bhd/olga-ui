@@ -13,7 +13,7 @@ import { ApiError, getMemberId, REQUEST_CANCELLED } from './client';
 const MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
 
 // Every cached read, so sign-out can delete them all.
-export const CACHED = ['events', 'event-history', 'profile', 'connections', 'meetings', 'commits-in', 'commits-out', 'attendees', 'conversations'] as const;
+export const CACHED = ['events', 'event-history', 'profile', 'connections', 'meetings', 'commits-in', 'commits-out', 'attendees', 'conversations', 'sci-pending'] as const;
 export type CachedName = (typeof CACHED)[number];
 
 type Entry<T> = { savedAt: number; key: string; value: T };
@@ -46,7 +46,7 @@ async function read<T>(memberId: string, name: CachedName, key: string): Promise
 
 function write<T>(memberId: string, generation: number | undefined, name: CachedName, key: string, value: T) {
   const entry: Entry<T> = { savedAt: Date.now(), key, value };
-  void serialize(memberId, async () => {
+  return serialize(memberId, async () => {
     if (generations.get(memberId) !== generation || getMemberId() !== memberId) return;
     await Keychain.setGenericPassword(name, JSON.stringify(entry), {
       service: service(memberId, name),
@@ -89,6 +89,12 @@ export async function readCachedValue<T>(name: CachedName): Promise<T | undefine
   const generation = generations.get(memberId);
   const value = await read<T>(memberId, name, name);
   return getMemberId() === memberId && generations.get(memberId) === generation ? value : undefined;
+}
+
+export async function savePendingSciVersion(memberId: string, version: number | null) {
+  if (getMemberId() === memberId) {
+    await write(memberId, generations.get(memberId), 'sci-pending', 'sci-pending', version);
+  }
 }
 
 export async function clearCache(memberId: string) {
