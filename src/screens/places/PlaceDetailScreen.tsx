@@ -136,7 +136,7 @@ export function PlaceDetailScreen({ navigation, route }: Props) {
 
       <View style={[styles.actions, { bottom: paddingBottom - 8 }]}>
         <Pressable track="place_host" onPress={() => (!place.place_id.startsWith('plc_') ? navigation.navigate('HostEvent', { venueId: place.place_id }) : soon('Hosting'))} accessibilityRole="button" style={({ pressed }) => [styles.btn, styles.btnInk, pressed && styles.pressed]}>
-          <Text style={styles.btnInkText}>Host here</Text>
+          <Text style={styles.btnInkText}>{place.place_id.startsWith('plc_') ? 'Hosting unavailable' : 'Host here'}</Text>
         </Pressable>
       </View>
       {back}

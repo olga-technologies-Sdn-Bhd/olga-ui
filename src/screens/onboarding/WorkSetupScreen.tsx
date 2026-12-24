@@ -426,7 +426,7 @@ export function WorkSetupScreen() {
             <Row label="Based in" value={answers.based} styles={styles} />
             <Row label="Markets" value={answers.marketList?.join(', ')} styles={styles} />
             <IntentTextInput kind="offer" value={offer} onChangeText={setOffer} editable={phase !== 'saving'} />
-            <Row label="What you want" value={draft.text} styles={styles} />
+            <Row label="Who you want to meet" value={draft.text} styles={styles} />
             <Text style={styles.never}>Import your phone contacts into SCI to score them against your goals. No invitations are sent.</Text>
             {contactsSkipped && <Text style={styles.never}>Contacts permission was declined. You can import contacts later.</Text>}
             <Text style={styles.never}>Ol-ga never reads your messages. You can change all of this later in Account.</Text>

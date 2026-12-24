@@ -335,7 +335,7 @@ export function GoLiveScreen({ navigation }: Props) {
       setExtendOpen(false);
       if (result === 'EXTENDED') haptics.success();
       else if (result === 'AT_EVENT_END') showDialog('Already live until the end', 'Your session runs until the event closes.', undefined, { icon: Clock });
-      else showDialog('Your session has ended', 'Press and hold Go Live to go live again.', undefined, { icon: Clock });
+      else showDialog('Your session has ended', 'Tap Go Live and confirm to start a new session.', undefined, { icon: Clock });
     } catch {
       showDialog("Couldn't add time", 'Check your connection and try again.', undefined, { icon: Clock, tone: 'danger' });
     } finally {
@@ -542,7 +542,7 @@ export function GoLiveScreen({ navigation }: Props) {
       <DiscoveryGuide />
       {phase === 'idle' && (
         <>
-          <Text style={styles.lead}>Tap or hold to Go Live at this event</Text>
+          <Text style={styles.lead}>Tap or hold, then confirm to Go Live</Text>
           <Text style={styles.center}>Eligible members at this event may see your role and intent. Check-in may be required. Stop Event Live to end visibility, or wait until the time shown.</Text>
         </>
       )}

@@ -510,7 +510,7 @@ export function HomeScreen({ navigation }: Props) {
               style={styles.headerAction}
               onPress={() => navigation.navigate('Updates')}
               accessibilityRole="button"
-              accessibilityLabel={unseen > 0 ? `Notifications, ${unseen} new` : 'Notifications'}
+              accessibilityLabel={unseen > 0 ? `Updates, ${unseen} new` : 'Updates'}
             >
               <Bell size={22} color={colors.text} strokeWidth={2} />
               {unseen > 0 && <View style={[styles.bellDot, { borderColor: colors.bg }]} />}

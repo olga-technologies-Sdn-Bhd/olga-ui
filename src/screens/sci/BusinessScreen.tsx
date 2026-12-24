@@ -121,7 +121,7 @@ export function BusinessScreen({ navigation }: Props) {
       ) : (
         <>
           <Text style={styles.lead}>Add the business or project you want to grow your network around.</Text>
-          <Text style={styles.label}>Name</Text>
+          <Text style={styles.label}>Business or project name</Text>
           <TextInput
             value={name}
             onChangeText={setName}

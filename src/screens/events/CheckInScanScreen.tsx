@@ -233,10 +233,10 @@ export function CheckInScanScreen({ navigation, route }: Props) {
           <Text style={styles.resultText}>
             {ok ? [event?.venue, event?.name].filter(Boolean).join(' · ') : problem?.body}
           </Text>
-          {ok && canGoLive && <Text style={styles.resultNext}>Next: Go Live to be matched with the right people in the room.</Text>}
+          {ok && canGoLive && <Text style={styles.resultNext}>Start a live session to find matches in the room.</Text>}
         </View>
         <View style={styles.resultActions}>
-          {ok && canGoLive && <Button track="check_in_go_live" label="Go Live" onPress={goLive} />}
+          {ok && canGoLive && <Button track="check_in_go_live" label="Open Go Live" onPress={goLive} />}
           {!ok && problem?.retry && code && !linked && <Button track="scan_again" label="Scan again" onPress={scanAgain} />}
           {!ok && problem?.retry && linked && <Button track="try_again" label="Try again" onPress={() => code && checkIn(code)} />}
           <Button track="close" label={ok ? 'Done' : 'Close'} variant={ok && !canGoLive ? 'primary' : 'secondary'} onPress={close} />

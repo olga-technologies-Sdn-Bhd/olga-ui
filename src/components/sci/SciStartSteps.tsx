@@ -24,15 +24,15 @@ export function SciStartSteps({ hasBusiness, hasPeople, scored, onBusiness, onIn
   const steps: Step[] = [
     {
       title: 'Add your business',
-      body: 'Tell us what you offer and what you’re looking for. Ol-ga uses those details to score your matches.',
+      body: 'Enter your business name, then set your goals to help Ol-ga find matches.',
       done: hasBusiness,
       action: { label: 'Add business', onPress: onBusiness },
     },
     {
-      title: 'Invite people you know',
+      title: 'Find people you know',
       body: 'See who is already on Ol-ga, and invite the people who aren’t.',
       done: hasPeople,
-      action: { label: 'Invite people', onPress: onInvite },
+      action: { label: 'Connect contacts', onPress: onInvite },
     },
     {
       title: 'See how well they fit',

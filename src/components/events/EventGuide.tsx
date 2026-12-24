@@ -74,7 +74,7 @@ const GUIDE = [
     title: 'Check in at the door',
     body: 'Scan the Ol-ga QR at the entrance with your phone’s camera, or the scan button in Events. Not registered yet? You can register and check in in one step.',
   },
-  { key: 'go_live' as const, title: 'Go Live', body: 'Hold Go Live. Ol-ga shows who in the room fits your goals. Send a Commit to meet; names appear once you both agree.' },
+  { key: 'go_live' as const, title: 'Go Live', body: 'Tap Go Live and confirm to find matches in the room. Send a Commit to meet. Names appear once you both agree.' },
 ];
 
 export function EventGuideSheet({ visible, onClose }: { visible: boolean; onClose: () => void }) {

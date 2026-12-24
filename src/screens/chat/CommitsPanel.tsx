@@ -282,7 +282,7 @@ export function CommitsPanel() {
               {rowErrors[c.request_id] && <Text style={styles.error}>{rowErrors[c.request_id]}</Text>}
             </View>
           ))}
-          <Text style={styles.footnote}>Accept shows both names at once. Decline is silent.</Text>
+          <Text style={styles.footnote}>Names appear after you both accept. They won’t know if you decline.</Text>
         </View>
       )}
 

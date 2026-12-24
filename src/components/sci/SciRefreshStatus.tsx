@@ -11,7 +11,7 @@ export function SciRefreshStatus({ updating, slow, onRetry, color }: Props) {
   return (
     <View style={styles.wrap}>
       <Text accessibilityLiveRegion="polite" style={[styles.text, { color: textColor }]}>
-        {updating ? (slow ? 'Still refreshing. You can keep exploring.' : 'Refreshing your SCI…') : 'Latest Data'}
+        {updating ? (slow ? 'Still refreshing. You can keep exploring.' : 'Refreshing your SCI…') : 'SCI up to date'}
       </Text>
       {updating && slow && (
         <Pressable

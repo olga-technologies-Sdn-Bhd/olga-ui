@@ -172,7 +172,7 @@ export function SciPeopleScreen({ navigation, route }: Props) {
 
   return (
     <Screen onRefresh={load}>
-      <BackHeader onBack={() => navigation.goBack()} title="People" />
+      <BackHeader onBack={() => navigation.goBack()} title={band === 'WAITLIST' ? 'Waitlist' : 'People'} />
 
       <TextInput
         value={query}
@@ -261,7 +261,7 @@ export function SciPeopleScreen({ navigation, route }: Props) {
         </>
       )}
 
-      <Button track="invite_more_people" label="Invite more people" variant="secondary" onPress={invite} />
+      <Button track="invite_more_people" label="Connect contacts" variant="secondary" onPress={invite} />
 
       <SciPersonSheet
         person={person}

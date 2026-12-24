@@ -140,12 +140,12 @@ export function ConnectContactsScreen({ navigation, route }: Props) {
         }
       />
       <View style={styles.bubble}>
-        <Text style={styles.bubbleText}>{first ? `Hi ${first}, let’s` : 'Let’s'} find the people you already know.</Text>
+        <Text style={styles.bubbleText}>{first ? `Hi ${first}, let’s` : 'Let’s'} see who you already know on Ol-ga.</Text>
       </View>
 
       <View style={styles.card}>
         <Text style={styles.question} accessibilityRole="header">
-          Where should I look?
+          Connect contacts
         </Text>
         <View style={styles.row}>
           {Platform.OS === 'ios' ? (

@@ -177,7 +177,7 @@ function MemberSciScreen({ navigation, route }: Props) {
       <Pressable track="sci_search" onPress={openSearch} hitSlop={8} style={styles.headerIcon} accessibilityRole="button" accessibilityLabel="Search your network">
         <Search size={22} color={colors.text} strokeWidth={2} />
       </Pressable>
-      <Pressable track="sci_add" onPress={invite} hitSlop={8} style={styles.headerIcon} accessibilityRole="button" accessibilityLabel="Add people">
+      <Pressable track="sci_add" onPress={invite} hitSlop={8} style={styles.headerIcon} accessibilityRole="button" accessibilityLabel="Connect contacts">
         <UserPlus size={22} color={colors.text} strokeWidth={2} />
       </Pressable>
     </View>
@@ -195,7 +195,7 @@ function MemberSciScreen({ navigation, route }: Props) {
             <Text style={styles.sciLabelText}>Social Capital Index (SCI)</Text>
             <Info size={14} color={colors.muted} strokeWidth={2.2} />
           </Pressable>
-          <Text style={styles.sub}>People in your network who fit your goals. Tap the info icon to see how SCI works.</Text>
+          <Text style={styles.sub}>Connections with a match of 30% or higher. Tap the info icon to learn more.</Text>
           <NetworkRing count={sciCount} goal={countOrNull(displayedSummary?.goal?.goal_value)} people={closest} meInitials={initialsOf(name ?? '')} />
           {(updating || !!summary) && <SciRefreshStatus updating={updating} slow={timedOut} onRetry={restartPolling} />}
 
@@ -234,7 +234,7 @@ function MemberSciScreen({ navigation, route }: Props) {
       {people.length > 0 && (
         <>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipsWrap} contentContainerStyle={styles.chips}>
-            {[{ key: 'ALL' as Filter, label: 'All', count: people.length }, ...LAYERS.map((l) => ({ key: l.key as Filter, label: `${l.label} ${l.size}`, count: inLayer(l.key).length }))].map(
+            {[{ key: 'ALL' as Filter, label: 'All', count: people.length }, ...LAYERS.map((l) => ({ key: l.key as Filter, label: l.label, count: `(${inLayer(l.key).length}/${l.size})` }))].map(
               (chip) => {
                 const on = filter === chip.key;
                 return (
@@ -256,7 +256,7 @@ function MemberSciScreen({ navigation, route }: Props) {
 
           <View style={styles.list}>
             {shown.length === 0 ? (
-              <Text style={styles.none}>Nobody in this circle yet. Meetings you both confirm move people inward.</Text>
+              <Text style={styles.none}>No one in this circle yet. Meetings you both confirm help contacts move into closer circles.</Text>
             ) : (
               shown.map((c) => <PersonRow key={c.link_id} c={c} role={roles[c.link_id]} onPress={() => navigation.navigate('SciPerson', { contact: c, role: roles[c.link_id], ventureId: business?.venture_id ?? route.params?.ventureId })} styles={styles} colors={colors} />)
             )}
@@ -267,8 +267,8 @@ function MemberSciScreen({ navigation, route }: Props) {
               <Briefcase size={18} color={colors.text} strokeWidth={1.8} />
             </View>
             <View style={styles.rowText}>
-              <Text style={styles.name}>{business ? 'Your goals' : 'Add your business'}</Text>
-              <Text style={styles.sub}>{business ? `${business.name} · scores follow what you say here` : 'Scores are worked out against it'}</Text>
+              <Text style={styles.name}>{business ? 'Your business' : 'Add your business'}</Text>
+              <Text style={styles.sub}>{business ? `${business.name} · View goals or connect contacts` : 'Set your goals to find relevant people'}</Text>
             </View>
             <ChevronRight size={18} color={colors.muted} />
           </Pressable>

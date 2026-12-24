@@ -76,7 +76,7 @@ export function BlockedMembersScreen({ navigation }: Props) {
 
   return (
     <Screen>
-      <BackHeader onBack={() => navigation.goBack()} title="Blocked members" />
+      <BackHeader onBack={() => navigation.goBack()} title="Blocked people" />
       <Text style={styles.lead}>Blocked members can't see you or message you, and they aren't told.</Text>
 
       {blocked === null && !failed && <OlgaSpinner color={colors.accent} style={styles.loading} />}

@@ -97,9 +97,9 @@ export function PeopleYouMayKnowScreen({ navigation, route }: Props) {
         <Text style={styles.title} accessibilityRole="header">
           People you may know
         </Text>
-        <Text style={styles.lead}>Add people already on Ol-ga to grow your network.</Text>
+        <Text style={styles.lead}>Send connection requests to people already on Ol-ga.</Text>
       </View>
-      <Button track="share_invite_link" label="Share invite link" variant="secondary" onPress={() => navigation.navigate('Invite', { ventureId })} />
+      <Button track="share_invite_link" label="Invite other contacts" variant="secondary" onPress={() => navigation.navigate('Invite', { ventureId })} />
 
       {problem ? (
         <Card>
@@ -114,7 +114,7 @@ export function PeopleYouMayKnowScreen({ navigation, route }: Props) {
       ) : people.length === 0 ? (
         <Card>
           <Text style={styles.name}>Nobody found yet</Text>
-          <Text style={styles.body}>None of your contacts are on Ol-ga, or they haven’t turned on being found. Continue to invite them; you’re connected when they accept.</Text>
+          <Text style={styles.body}>No matches found in your contacts. You can still invite people to join Ol-ga.</Text>
         </Card>
       ) : (
         <Card>
@@ -132,7 +132,7 @@ export function PeopleYouMayKnowScreen({ navigation, route }: Props) {
                   </Text>
                 </View>
                 {p.relationship === 'NONE' ? (
-                  <Button track="add_known_member" label="Add" accessibilityLabel={`Add ${p.display_name}`} small loading={adding.has(p.member_id)} onPress={() => add(p)} />
+                  <Button track="add_known_member" label="Connect" accessibilityLabel={`Send a connection request to ${p.display_name}`} small loading={adding.has(p.member_id)} onPress={() => add(p)} />
                 ) : (
                   <Text style={[styles.state, p.relationship === 'CONNECTED' && styles.connected]}>{p.relationship === 'CONNECTED' ? 'Connected' : 'Requested'}</Text>
                 )}
@@ -143,9 +143,9 @@ export function PeopleYouMayKnowScreen({ navigation, route }: Props) {
       )}
 
       <PressScale track="find_me_setting" onPress={() => navigation.navigate('Discovery')} style={styles.linkRow} accessibilityRole="button">
-        <Text style={styles.linkText}>Let people who know you find you</Text>
+        <Text style={styles.linkText}>Manage who can find you</Text>
       </PressScale>
-      <Button track="continue" label="Continue" onPress={() => navigation.navigate('Invite', { ventureId })} style={styles.continue} />
+      <Button track="continue" label="Continue to invitations" onPress={() => navigation.navigate('Invite', { ventureId })} style={styles.continue} />
     </Screen>
   );
 }
