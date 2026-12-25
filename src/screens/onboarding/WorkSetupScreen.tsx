@@ -146,6 +146,10 @@ export function WorkSetupScreen() {
   const [draftEdit, setDraftEdit] = useState('');
   const [offer, setOffer] = useState('');
   const [saveError, setSaveError] = useState(false);
+  const [offerMissing, setOfferMissing] = useState(false); // Save was tapped too early
+  const offerInput = useRef<ComponentRef<typeof TextInput>>(null);
+  const summaryY = useRef(0);
+  const offerY = useRef(0);
   const ventureAttempt = useRef(newId('venture'));
   const intentAttempt = useRef<{ signature: string; request: VentureIntentSetRequest } | null>(null);
   const [ready, setReady] = useState(false);
@@ -239,6 +243,15 @@ export function WorkSetupScreen() {
     setPhase('confirm');
   }
 
+  // Save was tapped before the offer is long enough: mark the box and go to it.
+  function showOfferProblem() {
+    haptics.tick();
+    setOfferMissing(true);
+    offerInput.current?.focus();
+    // After the keyboard has opened and the list has resized.
+    setTimeout(() => scroller.current?.scrollTo({ y: Math.max(summaryY.current + offerY.current - 12, 0), animated: true }), 350);
+  }
+
   async function save() {
     const wantText = cleanIntentText(draft.text);
     const offerText = cleanIntentText(offer);
@@ -247,7 +260,12 @@ export function WorkSetupScreen() {
       setPhase('editDraft');
       return;
     }
-    if (!offerText || !memberId || phase === 'saving') return;
+    if (phase === 'saving') return;
+    if (!offerText) {
+      showOfferProblem();
+      return;
+    }
+    if (!memberId) return;
     setPhase('saving');
     setSaveError(false);
     const headline = [answers.role, answers.company].filter(Boolean).join(', ').slice(0, 240);
@@ -436,7 +454,7 @@ export function WorkSetupScreen() {
         )}
 
         {(phase === 'confirm' || phase === 'saving') && (
-          <View style={styles.summary}>
+          <View style={styles.summary} onLayout={(e) => { summaryY.current = e.nativeEvent.layout.y; }}>
             <View style={styles.summaryHead}>
               <View style={styles.initials}>
                 <Text style={styles.initialsText}>{(name ?? '?').trim().split(/\s+/).map((p) => p[0]).slice(0, 2).join('').toUpperCase()}</Text>
@@ -450,14 +468,23 @@ export function WorkSetupScreen() {
             <Row label="Industry" value={[answers.industry, answers.stage].filter(Boolean).join(' · ')} styles={styles} />
             <Row label="Based in" value={answers.based} styles={styles} />
             <Row label="Markets" value={answers.marketList?.join(', ')} styles={styles} />
-            <IntentTextInput kind="offer" value={offer} onChangeText={setOffer} editable={phase !== 'saving'} />
+            <View onLayout={(e) => { offerY.current = e.nativeEvent.layout.y; }}>
+              <IntentTextInput
+                kind="offer"
+                value={offer}
+                onChangeText={setOffer}
+                editable={phase !== 'saving'}
+                inputRef={offerInput}
+                requiredError={offerMissing ? 'Add what you offer (at least 50 characters).' : undefined}
+              />
+            </View>
             <Row label="Who you want to meet" value={draft.text} styles={styles} />
             <Text style={styles.never}>Ol-ga never reads your messages. You can change all of this later in Account.</Text>
             {saveError && <Text style={styles.error}>Couldn't save your profile. Check your connection and try again.</Text>}
             <Pressable
               track="work_setup_save"
               onPress={save}
-              disabled={phase === 'saving' || !cleanIntentText(offer)}
+              disabled={phase === 'saving'}
               accessibilityRole="button"
               style={({ pressed }) => [styles.btn, styles.btnInk, styles.btnWide, (pressed || phase === 'saving') && styles.pressed]}
             >

@@ -17,4 +17,10 @@ export const environment: Environment = {
   },
   linkScheme: 'olgaapp',
   inAppEmailOtp: true,
+  // Google Cloud project olga-prod.
+  googleContacts: {
+    androidClientId: '900198494407-jj7kqr5292fo81a43ghkr7pd64hbc320.apps.googleusercontent.com',
+    iosClientId: '900198494407-2ukpch1pt9d0svk45vdobnjni46lq766.apps.googleusercontent.com',
+    androidPackage: 'com.olga.connect',
+  },
 };

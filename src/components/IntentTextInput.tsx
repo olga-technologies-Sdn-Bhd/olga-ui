@@ -1,3 +1,4 @@
+import { ComponentRef, Ref } from 'react';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
 import { radius } from '../theme/colors';
 import { useTheme } from '../theme/ThemeContext';
@@ -23,20 +24,25 @@ type Props = {
   editable?: boolean;
   autoFocus?: boolean;
   label?: string;
+  // Shown in red while the box is empty, once the member has tried to continue.
+  requiredError?: string;
+  inputRef?: Ref<ComponentRef<typeof TextInput>>;
 };
 
-export function IntentTextInput({ kind, value, onChangeText, editable = true, autoFocus, label }: Props) {
+export function IntentTextInput({ kind, value, onChangeText, editable = true, autoFocus, label, requiredError, inputRef }: Props) {
   const { colors } = useTheme();
   const copy = COPY[kind];
   const length = normalizeIntentText(value).length;
   const valid = cleanIntentText(value) !== null;
-  const invalid = value.length > 0 && !valid;
+  const missing = !!requiredError && length === 0;
+  const invalid = !valid && (value.length > 0 || !!requiredError);
   const messageColor = invalid ? colors.danger : colors.muted;
 
   return (
     <View style={styles.group}>
       <Text style={[styles.help, { color: colors.muted }]}>{copy.help}</Text>
       <TextInput
+        ref={inputRef}
         value={value}
         onChangeText={onChangeText}
         editable={editable}
@@ -55,7 +61,7 @@ export function IntentTextInput({ kind, value, onChangeText, editable = true, au
       />
       <View style={styles.footer}>
         <Text style={[styles.message, { color: messageColor }]} accessibilityLiveRegion="polite">
-          {intentLengthMessage(value)}
+          {missing ? requiredError : intentLengthMessage(value)}
         </Text>
         <Text style={[styles.counter, { color: length > INTENT_TEXT_MAX ? colors.danger : colors.muted }]} accessibilityLabel={`${length} of ${INTENT_TEXT_MAX} characters`}>
           {length.toLocaleString()} / {INTENT_TEXT_MAX.toLocaleString()}

@@ -217,6 +217,10 @@ export function SignUpScreen() {
       {step === 'code' && <OtpEntry codeLength={length} busyLabel="Verifying…" onSubmit={verify}
         onResend={resend}
         onChangeEmail={back} changeLabel={phone ? 'Change number' : 'Change email'} resendCooldownS={phone ? PHONE_RESEND_COOLDOWN_S : undefined} />}
+      {phone && step === 'code' && (
+        <Button track="auth_switch_phone_method" label="Use another method" variant="ghost" disabled={busy}
+          onPress={() => { if (!lock.current) reset(); }} />
+      )}
       {step === 'verified' && verified && <>
         <Button track="auth_confirm_existing" label={name ? 'Continue as ' + name : 'Continue'} loading={busy} disabled={busy}
           onPress={() => run(() => completeLogin(verified))} />
