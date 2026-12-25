@@ -11,6 +11,7 @@ import type { ContactProvider, DeletionProof, Profile } from '../api/types';
 import { clearNearby } from '../nearby/store';
 import { registerDevice, removeDevice } from '../chat/device';
 import { clearSocial, Verified } from '../auth/interactive';
+import { withPhoneRetries } from '../auth/phone';
 import { removeSetup, requiresSetup } from '../auth/setupProgress';
 import { removeMemberPrefs } from './memberPrefsStore';
 import { onPushTokenChange, pushRegistration } from '../push/push';

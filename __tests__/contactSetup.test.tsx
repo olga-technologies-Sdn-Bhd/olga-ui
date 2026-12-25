@@ -6,6 +6,13 @@ import { rememberPhone } from '../src/sci/contactSources';
 import { askForContactsAccess, readDeviceContacts } from '../src/sci/deviceContacts';
 import { ContactSetup } from '../src/screens/onboarding/ContactSetup';
 
+// Exercise the real setup actions without mounting the native scroll and text views.
+jest.mock('react-native', () => ({
+  Platform: { OS: 'ios' },
+  StyleSheet: { create: (styles: object) => styles },
+  ScrollView: 'ScrollView',
+  Text: 'Text',
+}));
 jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0 }) }));
 jest.mock('lucide-react-native', () => ({ UserPlus: 'UserPlus' }));
 jest.mock('../src/theme/ThemeContext', () => ({ useTheme: () => ({ colors: {} }) }));

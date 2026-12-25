@@ -2,6 +2,7 @@ import type { CheckInCode } from '../src/events/checkInCode';
 
 jest.mock('react-native-keychain', () => ({
   ACCESSIBLE: { WHEN_UNLOCKED_THIS_DEVICE_ONLY: 'device-only' },
+  STORAGE_TYPE: { AES_GCM_NO_AUTH: 'KeystoreAESGCM_NoAuth' },
   getGenericPassword: jest.fn(async () => false),
   setGenericPassword: jest.fn(async () => true),
   resetGenericPassword: jest.fn(async () => true),
@@ -81,6 +82,7 @@ it('ignores unrelated links and handles an explicit link while already running',
 
 it('restores a previously saved check-in without browser recovery', async () => {
   jest.mocked(keychain.getGenericPassword).mockResolvedValue({
+    storage: keychain.STORAGE_TYPE.AES_GCM_NO_AUTH,
     username: 'pending', password: JSON.stringify({ code, expiresAt: Date.now() + 60000 }),
     service: 'pending',
   });
@@ -99,6 +101,7 @@ it('continues startup when secure storage is unavailable', async () => {
 
 it('discards expired saved links without opening check-in or browser recovery', async () => {
   jest.mocked(keychain.getGenericPassword).mockResolvedValue({
+    storage: keychain.STORAGE_TYPE.AES_GCM_NO_AUTH,
     username: 'pending', service: 'pending',
     password: JSON.stringify({ code, expiresAt: Date.now() - 60000 }),
   });

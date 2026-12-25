@@ -229,7 +229,7 @@ export function CommitsPanel() {
       {notice && <Text style={styles.sub}>{notice}</Text>}
       {nearby.length > 0 && <View>
         <Text style={styles.sectionTitle}>Nearby requests · {nearby.length}</Text>
-        {nearby.map(r => <Pressable key={r.id} style={styles.request} accessibilityRole="button"
+        {nearby.map(r => <Pressable track="nearby_request_open" key={r.id} style={styles.request} accessibilityRole="button"
           onPress={() => navigationRef.navigate('GoLiveTab', { screen: 'NearbyRequest', params: { requestId: r.id } })}>
           <Text style={styles.sectionTitle}>{r.peer.h || 'Nearby member'}</Text>
           <Text style={styles.sub}>Review request</Text>

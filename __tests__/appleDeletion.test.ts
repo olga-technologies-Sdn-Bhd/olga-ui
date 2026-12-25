@@ -65,12 +65,12 @@ describe.each(['ios', 'android'])('Social account deletion on %s', os => {
     const { setAccessTokenProvider } = require('../src/api/client');
     const proof = await auth.socialOwnershipProof('APPLE');
     setAccessTokenProvider(() => 'member-session');
-    const original = global.fetch;
+    const original = globalThis.fetch;
     const request = jest.fn().mockResolvedValue({
       ok: true, status: 202,
       text: async () => JSON.stringify({ privacy_request_id: 'request-1', request_type: 'DELETE', status: 'PROCESSING' }),
     });
-    global.fetch = request;
+    globalThis.fetch = request;
     try {
       await coreApi.requestAccountDeletion(proof, { idempotencyKey: 'one-request' });
       expect(request).toHaveBeenCalledTimes(1);
@@ -83,7 +83,7 @@ describe.each(['ios', 'android'])('Social account deletion on %s', os => {
         proof: { provider: 'APPLE', value: 'APPLE', verification_token: ticket },
       });
     } finally {
-      global.fetch = original;
+      globalThis.fetch = original;
     }
   });
 
@@ -91,9 +91,9 @@ describe.each(['ios', 'android'])('Social account deletion on %s', os => {
     const { coreApi } = require('../src/api/core');
     const { setAccessTokenProvider } = require('../src/api/client');
     setAccessTokenProvider(() => 'old-session');
-    const original = global.fetch;
+    const original = globalThis.fetch;
     const request = jest.fn().mockResolvedValue({ ok: true, status: 204 });
-    global.fetch = request;
+    globalThis.fetch = request;
     try {
       expect(await coreApi.checkDeletionReceipt('original-key', 'receipt-secret')).toBe(true);
       expect(request).toHaveBeenCalledTimes(1);
@@ -103,30 +103,30 @@ describe.each(['ios', 'android'])('Social account deletion on %s', os => {
       expect(options.headers).toMatchObject({ Authorization: 'DeletionReceipt receipt-secret', 'Idempotency-Key': 'original-key' });
       expect(options.body).toBeUndefined();
     } finally {
-      global.fetch = original;
+      globalThis.fetch = original;
     }
   });
 
   it('requires an accepted deletion receipt before reporting success', async () => {
     const { coreApi } = require('../src/api/core');
-    const original = global.fetch;
+    const original = globalThis.fetch;
     const proof = { provider: 'EMAIL', value: alias, verification_token: 'test-proof' };
     const receipt = { privacy_request_id: 'request-1', request_type: 'DELETE', status: 'PROCESSING' };
     const headers = { get: () => null };
     try {
       for (const body of [null, { ...receipt, status: 'OPEN' }, { ...receipt, request_type: 'EXPORT' },
         { ...receipt, privacy_request_id: '' }]) {
-        global.fetch = jest.fn().mockResolvedValue({ ok: true, status: 202, headers, text: async () => JSON.stringify(body) });
+        globalThis.fetch = jest.fn().mockResolvedValue({ ok: true, status: 202, headers, text: async () => JSON.stringify(body) });
         await expect(coreApi.requestAccountDeletion(proof, { idempotencyKey: 'retry' }))
           .rejects.toMatchObject({ code: 'INVALID_RESPONSE' });
       }
-      global.fetch = jest.fn().mockResolvedValue({
+      globalThis.fetch = jest.fn().mockResolvedValue({
         ok: false, status: 409, headers, text: async () => JSON.stringify({ code: 'PRIVACY_REQUEST_ALREADY_OPEN' }),
       });
       await expect(coreApi.requestAccountDeletion(proof, { idempotencyKey: 'retry' }))
         .rejects.toMatchObject({ status: 409, code: 'PRIVACY_REQUEST_ALREADY_OPEN' });
     } finally {
-      global.fetch = original;
+      globalThis.fetch = original;
     }
   });
 

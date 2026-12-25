@@ -12,6 +12,8 @@ describe('picture requests', () => {
   const realFetch = globalThis.fetch;
   afterEach(() => {
     globalThis.fetch = realFetch;
+    setMemberIdProvider(() => null);
+    setAccessTokenProvider(() => null);
   });
 
   it('sends a photo as multipart without setting the content type by hand', async () => {
@@ -42,14 +44,14 @@ describe('picture requests', () => {
     expect(init.body).toBe('{"display_name":"A"}');
   });
 
-  it('asks Core for a member picture with the same member and token headers as other calls', () => {
+  it('uses only the session bearer for member pictures', () => {
     setMemberIdProvider(() => 'mem_me');
     setAccessTokenProvider(() => 'tok');
-    expect(imageHeaders()).toEqual({ 'X-Member-Id': 'mem_me', Authorization: 'Bearer tok' });
+    expect(imageHeaders()).toEqual({ Authorization: 'Bearer tok' });
 
     const source = memberPictureSource('mem 1', 'small', '"5"');
     expect(source.uri).toMatch(/\/v1\/members\/mem%201\/profile-picture\?size=small&v=%225%22$/);
-    expect(source.headers).toEqual({ 'X-Member-Id': 'mem_me', Authorization: 'Bearer tok' });
+    expect(source.headers).toEqual({ Authorization: 'Bearer tok' });
     expect(memberPictureSource('m1', 'thumbnail').uri).toMatch(/size=thumbnail$/);
   });
 });
