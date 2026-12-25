@@ -1,5 +1,9 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { colors } from '../theme/colors';
+import { useMemo } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
+import { Pressable } from './Pressable';
+import { ThemeColors } from '../theme/colors';
+import { useTheme } from '../theme/ThemeContext';
+import { fonts, semibold } from '../theme/typography';
 
 type Props = {
   label: string;
@@ -8,17 +12,19 @@ type Props = {
 
 // Matches the prototype's `.user-tag` pill with a remove (×) button.
 export function RemovableTag({ label, onRemove }: Props) {
+  const { colors } = useTheme();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
   return (
     <View style={styles.wrap}>
       <Text style={styles.label}>{label}</Text>
-      <Pressable onPress={onRemove} hitSlop={6}>
+      <Pressable track="tag_remove" onPress={onRemove} hitSlop={6}>
         <Text style={styles.remove}>×</Text>
       </Pressable>
     </View>
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors: ThemeColors) => StyleSheet.create({
   wrap: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -26,10 +32,10 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     paddingHorizontal: 10,
     borderRadius: 999,
-    backgroundColor: '#f7f4ff',
+    backgroundColor: colors.tint,
     borderWidth: 1,
-    borderColor: '#ddd2ff',
+    borderColor: colors.tintLine,
   },
-  label: { fontSize: 12, fontWeight: '700', color: colors.brand },
-  remove: { fontSize: 14, color: colors.brand, lineHeight: 14 },
+  label: { fontFamily: fonts.bodyBold, fontSize: 11, fontWeight: semibold, color: colors.brand },
+  remove: { fontSize: 13, color: colors.brand, lineHeight: 13 },
 });

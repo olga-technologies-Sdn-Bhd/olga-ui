@@ -57,7 +57,76 @@ react {
 /**
  * Set this to true to Run Proguard on Release builds to minify the Java bytecode.
  */
-def enableProguardInReleaseBuilds = false
+def enableProguardInReleaseBuilds = true
+
+/**
+ * Which backends and sign-in tenant this build targets: OLGA_ENV = dev | prod | local.
+ * Metro reads the same variable to pick src/config/environments/<name>.ts, so the
+ * JS bundle and the sign-in redirect scheme below always belong to one environment.
+ * Debug builds default to dev. A release build must name its environment.
+ */
+def olgaEnvironments = ["dev", "prod", "local"]
+def requestedOlgaEnv = System.getenv("OLGA_ENV")
+def olgaEnv = requestedOlgaEnv ?: "dev"
+if (!olgaEnvironments.contains(olgaEnv)) {
+    throw new GradleException("OLGA_ENV must be one of ${olgaEnvironments.join(', ')} (got '${olgaEnv}')")
+}
+gradle.taskGraph.whenReady { graph ->
+    def buildsRelease = graph.allTasks.any { it.project == project && it.name.contains("Release") }
+    if (buildsRelease && !requestedOlgaEnv) {
+        throw new GradleException("Release builds need an explicit environment: set OLGA_ENV to dev or prod (for example 'npm run build:android:prod').")
+    }
+    if (buildsRelease && olgaEnv == "local") {
+        throw new GradleException("OLGA_ENV=local can't be used for a release build.")
+    }
+}
+// Must match redirectScheme in src/config/environments/<name>.ts.
+def olgaAuthRedirectScheme = olgaEnv == "prod" ? "olga" : "olga-dev"
+// Event links (olgaapp://event/<id>): their own scheme, because AppAuth's
+// redirect activity claims every URL of the auth scheme.
+def olgaLinkScheme = olgaEnv == "prod" ? "olgaapp" : "olgaapp-dev"
+// Prod is the store app. Every other environment installs next to it as a separate
+// app, with its own app ID and launcher name, so a phone can hold both.
+def olgaApplicationId = olgaEnv == "prod" ? "com.olga.connect" : "com.olga.connect.dev"
+// Host of https invite links (<host>/i#<token>), verified as an App Link.
+// Must match inviteLinkBase in src/config/environments.
+def olgaInviteHost = olgaEnv == "prod" ? "ca-olga-core-api-prod.blueground-4e984cd4.malaysiawest.azurecontainerapps.io" : "ca-olga-core-api-dev.agreeableocean-8bb4ca77.malaysiawest.azurecontainerapps.io"
+def olgaAppLabel = olgaEnv == "prod" ? "Ol-ga" : "Ol-ga Dev"
+
+/**
+ * Crash reports (Firebase Crashlytics). google-services.json lists the apps
+ * registered in Firebase. An app that isn't in it builds and runs as before,
+ * without crash reports, so production needs its own entry there first.
+ */
+def googleServices = file("google-services.json")
+if (googleServices.exists() && googleServices.text.contains("\"${olgaApplicationId}\"")) {
+    apply plugin: "com.google.gms.google-services"
+    apply plugin: "com.google.firebase.crashlytics"
+}
+
+/**
+ * Release signing with the Play upload key. The keystore and its passwords
+ * live outside the repository; OLGA_UPLOAD_KEY_PROPERTIES points at a
+ * properties file with storeFile, storePassword, keyAlias and keyPassword.
+ * A production release must be signed with it. Dev release builds without it
+ * fall back to the debug key, as before.
+ */
+def uploadKeyPath = System.getenv("OLGA_UPLOAD_KEY_PROPERTIES")
+def uploadKey = new Properties()
+if (uploadKeyPath) {
+    def uploadKeyFile = file(uploadKeyPath)
+    if (!uploadKeyFile.exists()) {
+        throw new GradleException("OLGA_UPLOAD_KEY_PROPERTIES points at a file that doesn't exist: ${uploadKeyPath}")
+    }
+    uploadKeyFile.withInputStream { uploadKey.load(it) }
+}
+def hasUploadKey = ["storeFile", "storePassword", "keyAlias", "keyPassword"].every { uploadKey.getProperty(it) }
+gradle.taskGraph.whenReady { graph ->
+    def buildsRelease = graph.allTasks.any { it.name.toLowerCase().contains("release") }
+    if (buildsRelease && olgaEnv == "prod" && !hasUploadKey) {
+        throw new GradleException("A production release must be signed with the upload key: set OLGA_UPLOAD_KEY_PROPERTIES to the upload-key.properties file (see deploy/README).")
+    }
+}
 
 /**
  * The preferred build flavor of JavaScriptCore (JSC)
@@ -79,11 +148,14 @@ android {
 
     namespace "com.olgamobile"
     defaultConfig {
-        applicationId "com.olgamobile"
+        applicationId olgaApplicationId
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 1
+        versionCode 24
         versionName "1.0"
+        // Claimed by react-native-app-auth to catch the <scheme>://auth
+        // redirect back from Entra External ID's hosted sign-in page.
+        manifestPlaceholders = [appAuthRedirectScheme: olgaAuthRedirectScheme, appLabel: olgaAppLabel, linkScheme: olgaLinkScheme, inviteHost: olgaInviteHost]
     }
     signingConfigs {
         debug {
@@ -92,24 +164,38 @@ android {
             keyAlias 'androiddebugkey'
             keyPassword 'android'
         }
+        if (hasUploadKey) {
+            upload {
+                storeFile file(uploadKey.getProperty("storeFile"))
+                storePassword uploadKey.getProperty("storePassword")
+                keyAlias uploadKey.getProperty("keyAlias")
+                keyPassword uploadKey.getProperty("keyPassword")
+            }
+        }
     }
     buildTypes {
         debug {
             signingConfig signingConfigs.debug
         }
         release {
-            // Caution! In production, you need to generate your own keystore file.
-            // see https://reactnative.dev/docs/signed-apk-android.
-            signingConfig signingConfigs.debug
+            // The Play upload key when it's configured (always, for prod); the
+            // debug key otherwise, for dev builds installed on test phones.
+            signingConfig hasUploadKey ? signingConfigs.upload : signingConfigs.debug
             minifyEnabled enableProguardInReleaseBuilds
             proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"
         }
     }
 }
 
+// Rebuild the JS bundle when the environment changes.
+tasks.matching { it.name.startsWith("createBundle") }.configureEach {
+    inputs.property("olgaEnv", olgaEnv)
+}
+
 dependencies {
     // The version of react-native is set by the React Native Gradle Plugin
     implementation("com.facebook.react:react-android")
+    implementation("com.android.installreferrer:installreferrer:2.2")
 
     if (hermesEnabled.toBoolean()) {
         implementation("com.facebook.react:hermes-android")

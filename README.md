@@ -77,6 +77,68 @@ The full screen-by-screen status, with screenshots and the backend work list, is
         chat/* → SignalR realtime, per-device keys, outboxes
         bluetooth/* + nearby/* → BLE discovery and nearby Commits
 ```
+            ┌──────────────────────── App.tsx ────────────────────────┐
+            │ Providers: Auth → Prefs → Events → Live → Nearby →       │
+            │   Offline chat → Chat realtime (+ Theme, ErrorBoundary) │
+            │ Navigation: RootNavigator → AuthStack | MainTabs        │
+            └─────────────────────────────────────────────────────────┘
+   MainTabs (GlassTabBar): Home · Network · Go Live · Events · Chat, each its own stack
+                                   │
+                 screens/* ── components/* (shared UI, theme/*)
+                                   │
+          context/* (app state)  +  sci/, events/, chat/, nearby/ (feature logic)
+                                   │
+        api/client.ts (fetch, retries, ETag, idempotency keys, errors)
+           ├── api/core.ts      → Olga.Core   (Core-issued member bearer session in every environment)
+           ├── api/nlp.ts       → olga-nlp-api
+           └── api/offlineCache.ts (last good answers, encrypted keychain)
+                                   │
+        auth/* → Entra External ID (native auth on dev, browser + PKCE on prod)
+        chat/* → SignalR realtime, per-device keys, outboxes
+        bluetooth/* + nearby/* → BLE discovery and nearby Commits
+```
+
+**Folders in `src/`**
+
+| Folder | What's in it |
+| --- | --- |
+| `api/` | One client per backend, request/response types (`types.ts`), offline cache, venue photos, warm-up for sleeping dev containers |
+| `auth/` | Entra config per environment, native email-code client, browser sign-in (PKCE), the stored member session (keychain) |
+| `config/` | `env.ts` and `environments/dev.ts`, `prod.ts`, `local.ts`: URLs and public IDs only, no secrets |
+| `context/` | App-wide state as React contexts: Auth, Prefs (per-member settings in the keychain), Events, Live (Go Live session), Nearby, Invitations, chat realtime and offline |
+| `navigation/` | Root and tab navigators, one stack per tab, deep links (invites, events), `returnToTab.ts` (back returns to the tab you came from) |
+| `screens/` | One folder per area: `auth`, `onboarding`, `home`, `sci` (Network), `golive`, `events`, `places`, `chat`, `commits`, `profile` |
+| `components/` | Shared UI: `Screen` (safe areas, tab-bar padding, pull to refresh), buttons, sheets, avatars, chat bubbles, Go Live disc and radar |
+| `sci/` | Social Capital Index logic: intents, contacts and Google import, invitations, layers, scores |
+| `events/` | Hosting, guest invitations, seats, change and cancel notices, check-in codes |
+| `chat/` | Message store, text and attachment outboxes, receipts, voice notes, Bluetooth chat encryption (X25519 + XChaCha20-Poly1305) |
+| `bluetooth/`, `nearby/` | BLE discovery (same service on Android and iOS), nearby cards and scoring |
+| `analytics/`, `errors/` | Firebase Analytics taps, Crashlytics, error boundary |
+| `theme/` | Colours (light/dark), typography |
+
+**Rules the code follows**
+
+- No mock data where a real API exists. When the backend ships an API, the app switches to it straight away; a sample stays only as a fallback for servers that don't have it yet.
+- Screens use `<Screen>` from `components/Screen.tsx`. It adds the bottom space for the tab bar; don't override `paddingBottom` in a tab screen's `contentStyle`, or the last items hide under the tab bar.
+- Setters from `usePrefs()` are stable between renders; keep it that way, or effects that list them in their dependencies re-run after every save.
+- Secrets never go in the repo. Tokens live only in the Keychain / Keystore.
+- Every change must work on iPhone and Android. Flag any `pod install` or `Info.plist` change in the PR.
+
+**Stack:** React Native 0.87, React 19, TypeScript 6, React Navigation 7, Hermes, SignalR, react-native-keychain, Firebase (Analytics, Crashlytics), Jest.
+
+---
+
+## Environments (read this first)
+
+Which backend a build uses is set by the `OLGA_ENV` variable when the app is bundled. You never edit code to switch.
+
+| `OLGA_ENV` | Backend and sign-in | Who uses it |
+| --- | --- | --- |
+| `dev` (default) | Shared Azure dev APIs and the dev Entra tenant. Redirect `olga-dev://auth` | **Everyone, for all development and testing** |
+| `prod` | Production APIs and the "OLGA Connect Production" Entra tenant. Redirect `olga://auth` | iOS Release builds (always), Android release via `OLGA_ENV=prod`, and production checks |
+| `local` | Olga.Core and olga-nlp-api on your own machine, dev Entra tenant | Backend developers only |
+
+How it works:
 
 **Folders in `src/`**
 

@@ -1,19 +1,70 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Analytics asks for the advertising ID; Ol-ga has no ads. -->
+    <uses-permission android:name="com.google.android.gms.permission.AD_ID" tools:node="remove" />
+    <uses-permission android:name="android.permission.ACCESS_ADSERVICES_AD_ID" tools:node="remove" />
+    <uses-permission android:name="android.permission.ACCESS_ADSERVICES_ATTRIBUTION" tools:node="remove" />
+
+    <!-- Nearby over Bluetooth (src/bluetooth, src/nearby). Android 12+: scan,
+         advertise and connect (to swap cards and deliver Commits); scans are
+         never used to work out location. -->
+    <uses-permission android:name="android.permission.BLUETOOTH_SCAN"
+        android:usesPermissionFlags="neverForLocation"
+        tools:targetApi="s" />
+    <uses-permission android:name="android.permission.BLUETOOTH_ADVERTISE" />
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <!-- Local notifications for Commits from people nearby (Android 13+). -->
+    <!-- Next-step reminders on the minute (Android 14+ asks the member first). -->
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Android 11 and older: the legacy Bluetooth permissions, and location,
+         which those versions require for any Bluetooth LE scan. -->
+    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" android:maxSdkVersion="30" />
+    <uses-feature android:name="android.hardware.bluetooth_le" android:required="false" />
+    <!-- Profile photo: "Take a photo" opens the camera app. The camera is
+         optional hardware, and the photo library needs no permission (system
+         photo picker). -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <!-- Voice messages in chat. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- Finding and inviting people you know: contacts are read only when the
+         member connects them. Numbers and emails are looked up, not saved;
+         only the people they invite are kept. -->
+    <uses-permission android:name="android.permission.READ_CONTACTS" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <!-- Added by react-native-blob-util, not needed: chat files are saved in
+         the app's own cache, and nothing goes to shared storage. -->
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" tools:node="remove" />
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" tools:node="remove" />
+    <uses-permission android:name="android.permission.DOWNLOAD_WITHOUT_NOTIFICATION" tools:node="remove" />
+    <queries>
+        <intent>
+            <action android:name="android.media.action.IMAGE_CAPTURE" />
+        </intent>
+    </queries>
 
     <application
       android:name=".MainApplication"
-      android:label="@string/app_name"
+      android:label="${appLabel}"
       android:icon="@mipmap/ic_launcher"
       android:roundIcon="@mipmap/ic_launcher_round"
       android:allowBackup="false"
       android:theme="@style/AppTheme"
       android:usesCleartextTraffic="${usesCleartextTraffic}"
       android:supportsRtl="true">
+      <!-- Push notifications: the white Ol-ga mark in the status bar (Android tints it), ink accent. -->
+      <meta-data android:name="com.google.firebase.messaging.default_notification_icon" android:resource="@drawable/ic_notification" />
+      <meta-data android:name="com.google.firebase.messaging.default_notification_color" android:resource="@color/olga_ink" tools:replace="android:resource" />
+      <meta-data android:name="com.google.firebase.messaging.default_notification_channel_id" android:value="general" tools:replace="android:value" />
       <activity
         android:name=".MainActivity"
-        android:label="@string/app_name"
+        android:label="${appLabel}"
+        android:theme="@style/SplashTheme"
+        android:screenOrientation="portrait"
         android:configChanges="keyboard|keyboardHidden|orientation|screenLayout|screenSize|smallestScreenSize|uiMode"
         android:launchMode="singleTask"
         android:windowSoftInputMode="adjustResize"
@@ -21,6 +72,53 @@
         <intent-filter>
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />
+        </intent-filter>
+        <!-- Event links from QR codes and shared links: olgaapp://event/<id>. -->
+        <intent-filter>
+            <action android:name="android.intent.action.VIEW" />
+            <category android:name="android.intent.category.DEFAULT" />
+            <category android:name="android.intent.category.BROWSABLE" />
+            <data android:scheme="${linkScheme}" android:host="event" />
+        </intent-filter>
+        <!-- Invitation links: olgaapp://invitations/<token>. -->
+        <intent-filter>
+            <action android:name="android.intent.action.VIEW" />
+            <category android:name="android.intent.category.DEFAULT" />
+            <category android:name="android.intent.category.BROWSABLE" />
+            <data android:scheme="${linkScheme}" android:host="invitations" />
+        </intent-filter>
+        <!-- Shared invitation links: https://<inviteHost>/i#<token>, verified
+             through the host's /.well-known/assetlinks.json. -->
+        <intent-filter android:autoVerify="true">
+            <action android:name="android.intent.action.VIEW" />
+            <category android:name="android.intent.category.DEFAULT" />
+            <category android:name="android.intent.category.BROWSABLE" />
+            <data android:scheme="https" android:host="${inviteHost}" android:path="/i" />
+        </intent-filter>
+        <!-- Venue check-in QR codes: https://<inviteHost>/c/<eventId>#<token>, opened by the
+             phone's camera (same verified host), and <linkScheme>://check-in?... from the
+             check-in page's "Open Ol-ga" button. -->
+        <intent-filter android:autoVerify="true">
+            <action android:name="android.intent.action.VIEW" />
+            <category android:name="android.intent.category.DEFAULT" />
+            <category android:name="android.intent.category.BROWSABLE" />
+            <data android:scheme="https" android:host="${inviteHost}" android:pathPrefix="/c/" />
+        </intent-filter>
+        <intent-filter>
+            <action android:name="android.intent.action.VIEW" />
+            <category android:name="android.intent.category.DEFAULT" />
+            <category android:name="android.intent.category.BROWSABLE" />
+            <data android:scheme="${linkScheme}" android:host="check-in" />
+        </intent-filter>
+      </activity>
+      <!-- Back from Google's sign-in page when importing Google contacts
+           (src/sci/googleContacts.ts): <applicationId>:/google. -->
+      <activity android:name="net.openid.appauth.RedirectUriReceiverActivity" android:exported="true">
+        <intent-filter>
+            <action android:name="android.intent.action.VIEW" />
+            <category android:name="android.intent.category.DEFAULT" />
+            <category android:name="android.intent.category.BROWSABLE" />
+            <data android:scheme="${applicationId}" android:path="/google" />
         </intent-filter>
       </activity>
     </application>

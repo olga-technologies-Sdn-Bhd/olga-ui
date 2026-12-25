@@ -1,65 +1,128 @@
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
-import { useState } from 'react';
-import { Text } from 'react-native';
-import { ComingSoonModal } from '../components/ComingSoonModal';
-import { ChatPlaceholderScreen } from '../screens/chat/ChatPlaceholderScreen';
-import { HomeScreen } from '../screens/home/HomeScreen';
-import { colors } from '../theme/colors';
+import { getFocusedRouteNameFromRoute } from '@react-navigation/native';
+import { useEffect } from 'react';
+import { ChatTabIcon, EventsTabIcon, HomeTabIcon } from '../components/ProductTabIcons';
+import { GoLiveMark } from '../components/GoLiveMark';
+import { NetworkMark } from '../components/NetworkMark';
+import { LiveExpiryBanner } from '../components/LiveExpiryBanner';
+import { NearbyBanner } from '../components/NearbyBanner';
+import { useAuth } from '../context/AuthContext';
+import { InvitationsProvider, useInvitations } from '../context/InvitationsContext';
+import { useLive } from '../context/LiveContext';
+import { useNearby } from '../context/NearbyContext';
+import { ChatStack } from './ChatStack';
+import { HomeStack } from './HomeStack';
+import { NetworkStack } from './NetworkStack';
 import { EventsStack } from './EventsStack';
+import { GlassTab, GlassTabBar } from './GlassTabBar';
+import { setEventOpener } from './eventLinks';
+import { setInviteOpener } from './inviteLinks';
+import { setCheckInOpener } from './checkInLinks';
+import { setPushOpener } from '../push/push';
+import { openPush } from '../push/openPush';
 import { GoLiveStack } from './GoLiveStack';
+import { navigationRef } from './navigationRef';
 import { MainTabParamList } from './types';
 
 const Tab = createBottomTabNavigator<MainTabParamList>();
 
-const ICONS: Record<keyof MainTabParamList, string> = {
-  HomeTab: '⌂',
-  GoLiveTab: '◉',
-  EventsTab: '□',
-  ChatTab: '✉',
-};
-
-const LABELS: Record<keyof MainTabParamList, string> = {
-  HomeTab: 'Home',
-  GoLiveTab: 'Go Live',
-  EventsTab: 'Events',
-  ChatTab: 'Chat',
-};
-
+// Invitations are fetched once here, so the Chat tab can show a dot and Chat > Commits the list.
 export function MainTabs() {
-  const [chatComingSoon, setChatComingSoon] = useState(false);
+  const { memberId } = useAuth();
+  return (
+    <InvitationsProvider key={memberId}>
+      <MainTabsContent />
+    </InvitationsProvider>
+  );
+}
+
+function MainTabsContent() {
+  const { isLive } = useLive();
+  const { available } = useNearby();
+  const { pending: invitations } = useInvitations();
+
+  // Signed in: an event link (now or held from before sign-in) opens that event's page.
+  useEffect(() => {
+    setEventOpener((eventId) => {
+      if (!navigationRef.isReady()) return false;
+      navigationRef.navigate('EventsTab', { screen: 'EventDetail', params: { eventId }, initial: false });
+      return true;
+    });
+    return () => setEventOpener(null);
+  }, []);
+
+  // A venue check-in code from the phone's camera (now or held from before
+  // sign-in) goes straight to checking in, no second scan.
+  useEffect(() => {
+    setCheckInOpener(({ eventId, token }) => {
+      if (!navigationRef.isReady()) return false;
+      navigationRef.navigate('EventsTab', { screen: 'CheckInScan', params: { eventId, token }, initial: false });
+      return true;
+    });
+    return () => setCheckInOpener(null);
+  }, []);
+
+  // An invitation link (now or held from before sign-in) opens the Accept screen.
+  useEffect(() => {
+    setInviteOpener((revision) => {
+      if (!navigationRef.isReady()) return false;
+      navigationRef.navigate('HomeTab', { screen: 'AcceptInvitation', params: { revision }, initial: false });
+      return true;
+    });
+    return () => setInviteOpener(null);
+  }, []);
+
+  // A tapped notification (now or held from app start) opens what it's about.
+  useEffect(() => {
+    setPushOpener(openPush);
+    return () => setPushOpener(null);
+  }, []);
+
+  // While live (or available nearby) Go Live stays bold in the theme's main
+  // colour, on any tab.
+  const tabs: Record<keyof MainTabParamList, GlassTab> = {
+    HomeTab: { icon: HomeTabIcon, label: 'Home' },
+    NetworkTab: { icon: NetworkMark, label: 'Network' },
+    GoLiveTab: { icon: GoLiveMark, label: isLive ? 'Live' : 'Go Live', strong: isLive || available, primary: true },
+    EventsTab: { icon: EventsTabIcon, label: 'Events' },
+    ChatTab: {
+      icon: ChatTabIcon,
+      label: 'Chat',
+      dot: invitations.length > 0,
+      accessibilityLabel: invitations.length === 1 ? 'Chat, 1 invitation' : invitations.length > 1 ? `Chat, ${invitations.length} invitations` : undefined,
+    },
+  };
 
   return (
     <>
       <Tab.Navigator
-        screenOptions={({ route }) => ({
-          headerShown: false,
-          tabBarActiveTintColor: colors.brand,
-          tabBarInactiveTintColor: '#9a95a0',
-          tabBarIcon: ({ color }) => <Text style={{ fontSize: 18, color }}>{ICONS[route.name as keyof MainTabParamList]}</Text>,
-          tabBarLabel: LABELS[route.name as keyof MainTabParamList],
-        })}
+        screenOptions={{ headerShown: false, animation: 'fade' }}
+        tabBar={props => {
+          // A conversation, the Olga agent and the check-in camera are full screen.
+          const focused = getFocusedRouteNameFromRoute(props.state.routes[props.state.index]);
+          if (focused === 'Conversation' || focused === 'OlgaAgent' || focused === 'CheckInScan') return null;
+          return <GlassTabBar {...props} tabs={tabs} />;
+        }}
       >
-        <Tab.Screen name="HomeTab" component={HomeScreen} />
+        <Tab.Screen name="HomeTab" component={HomeStack} />
+        <Tab.Screen name="NetworkTab" component={NetworkStack} />
         <Tab.Screen name="GoLiveTab" component={GoLiveStack} />
-        <Tab.Screen name="EventsTab" component={EventsStack} />
         <Tab.Screen
-          name="ChatTab"
-          component={ChatPlaceholderScreen}
-          listeners={{
-            tabPress: (e) => {
+          name="EventsTab"
+          component={EventsStack}
+          // The Events tab always lands on the list of all events, even if an
+          // event page was opened from Home or a link.
+          listeners={({ navigation }) => ({
+            tabPress: e => {
               e.preventDefault();
-              setChatComingSoon(true);
+              navigation.navigate('EventsTab', { screen: 'Events' });
             },
-          }}
+          })}
         />
+        <Tab.Screen name="ChatTab" component={ChatStack} />
       </Tab.Navigator>
-
-      <ComingSoonModal
-        visible={chatComingSoon}
-        onClose={() => setChatComingSoon(false)}
-        title="Chat — coming soon!"
-        message="Conversations with your connections will land here once accepted commits go live."
-      />
+      <NearbyBanner />
+      <LiveExpiryBanner />
     </>
   );
 }

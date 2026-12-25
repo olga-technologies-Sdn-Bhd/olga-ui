@@ -1,38 +1,59 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { colors } from '../theme/colors';
+import { ArrowLeft, ChevronLeft } from 'lucide-react-native';
+import { useMemo } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
+import { Pressable } from './Pressable';
+import { ThemeColors } from '../theme/colors';
+import { useTheme } from '../theme/ThemeContext';
+import { fonts, semibold, touchTarget, typeSize } from '../theme/typography';
 
 type Props = {
   onBack: () => void;
+  // Screen title, on the left beside the arrow.
+  title?: string;
+  // Instead of a title: anything beside the arrow (a chat's avatar and name).
+  left?: React.ReactNode;
   right?: React.ReactNode;
-  rightLabel?: string;
+  // Just the arrowhead (a conversation), instead of the full arrow.
+  chevron?: boolean;
 };
 
-// Matches the prototype's `.back` circular button + right-side slot pattern
-// used in the topline of most secondary screens.
-export function BackHeader({ onBack, right, rightLabel }: Props) {
+// The back arrow (just the arrow, no circle), an optional title beside it, and a right-side
+// slot, used in the topline of most secondary screens.
+export function BackHeader({ onBack, title, left, right, chevron }: Props) {
+  const { colors } = useTheme();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
   return (
     <View style={styles.row}>
-      <Pressable onPress={onBack} style={styles.back}>
-        <Text style={styles.backText}>←</Text>
+      <Pressable track="back"
+        onPress={onBack}
+        accessibilityRole="button"
+        accessibilityLabel="Back"
+        style={({ pressed }) => [styles.back, pressed && styles.pressed]}
+      >
+        {chevron ? (
+          <ChevronLeft size={28} color={colors.text} strokeWidth={2} />
+        ) : (
+          <ArrowLeft size={24} color={colors.text} strokeWidth={2} />
+        )}
       </Pressable>
+      {left ? (
+        <View style={styles.fill}>{left}</View>
+      ) : title ? (
+        <Text style={styles.title} accessibilityRole="header">
+          {title}
+        </Text>
+      ) : (
+        <View style={styles.fill} />
+      )}
       {right}
-      {rightLabel && <Text style={styles.rightLabel}>{rightLabel}</Text>}
     </View>
   );
 }
 
-const styles = StyleSheet.create({
-  row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  back: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    borderWidth: 1,
-    borderColor: colors.line,
-    backgroundColor: colors.white,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  backText: { fontSize: 16, color: colors.text },
-  rightLabel: { fontSize: 11, letterSpacing: 1.5, textTransform: 'uppercase', color: colors.muted, fontWeight: '700' },
+const makeStyles = (colors: ThemeColors) => StyleSheet.create({
+  row: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  fill: { flex: 1 },
+  title: { flex: 1, fontFamily: fonts.bodyBold, fontSize: typeSize.section, fontWeight: semibold, color: colors.text },
+  back: { width: touchTarget, height: touchTarget, marginLeft: -12, alignItems: 'center', justifyContent: 'center' },
+  pressed: { opacity: 0.5 },
 });

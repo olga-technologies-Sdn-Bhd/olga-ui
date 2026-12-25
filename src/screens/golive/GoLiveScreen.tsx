@@ -1,230 +1,813 @@
+import { useIntentGate } from './useIntentGate';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { useEffect, useRef, useState } from 'react';
-import { Animated, Easing, StyleSheet, Text, View } from 'react-native';
-import { ApiError } from '../../api/client';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { CalendarDays, ChevronDown, Clock, Radio, Sparkles } from 'lucide-react-native';
+import { Animated, StyleSheet, Text, View } from 'react-native';
+import { Pressable } from '../../components/Pressable';
+import { ApiError, REQUEST_CANCELLED } from '../../api/client';
 import { coreApi } from '../../api/core';
-import { nlpApi } from '../../api/nlp';
+import type { CommitQuota } from '../../api/types';
+import { liveMinutes, MatchingError, MatchingFailure } from '../../api/matching';
+import { BottomSheet, SheetGroup, SheetOption } from '../../components/BottomSheet';
 import { Button } from '../../components/Button';
+import { DiscoveryGuide } from '../../components/DiscoveryGuide';
+import { MatchingProgress } from '../../components/MatchingProgress';
 import { Card } from '../../components/Card';
-import { Pill } from '../../components/Pill';
-import { PulseRings } from '../../components/PulseRings';
-import { RemovableTag } from '../../components/RemovableTag';
+import { DateBlock } from '../../components/DateBlock';
+import { FilterSummary } from '../../components/FilterSummary';
+import { GoLiveDisc } from '../../components/GoLiveDisc';
+import { LiveSummary } from '../../components/LiveSummary';
+import { IncomingCommitsBanner } from '../../components/IncomingCommitsBanner';
+import { LiveMatchList } from '../../components/LiveMatchList';
+import { GoLiveModeSwitch, GoLiveTop, useGoLiveHeaderHeight } from '../../components/GoLiveModeSwitch';
+import { GoLiveRadar, RadarPerson, RadarPhase, useCountUp } from '../../components/GoLiveRadar';
 import { Screen } from '../../components/Screen';
-import { TagInput } from '../../components/TagInput';
-import { ProgressBar } from '../../components/ProgressBar';
-import { useLive } from '../../context/LiveContext';
+import { useNearby } from '../../context/NearbyContext';
+import { isRegistered, useEvents } from '../../context/EventsContext';
+import { fewSeatsLabel, isFull } from '../../events/seats';
+import { ConsentPurpose, GoLiveBlocker, useLive } from '../../context/LiveContext';
 import { GoLiveStackParamList } from '../../navigation/types';
-import { colors } from '../../theme/colors';
+import { ThemeColors } from '../../theme/colors';
+import { useTheme } from '../../theme/ThemeContext';
+import { fonts, semibold, typeSize } from '../../theme/typography';
+import { topMatches } from './LiveMatchesScreen';
+import { AnywhereView } from './AnywhereView';
+import { showDialog } from '../../components/DialogHost';
+import Slider from '@react-native-community/slider';
+import { usePrefs } from '../../context/PrefsContext';
+import { confirmVisible } from '../../sci/pausedVisibility';
+import { haptics } from '../../utils/haptics';
+import { cleanIntentText, intentLengthMessage } from '../../utils/intentText';
+import { trackTap } from '../../analytics/analytics';
+import { MATCH_SEARCH_TIMEOUT_MS } from '../../config/env';
 
 type Props = NativeStackScreenProps<GoLiveStackParamList, 'GoLive'>;
 
-// Matches the prototype's `startLiveSearch()` step timings.
-const SEARCH_STEPS: Array<{ delay: number; text: string }> = [
-  { delay: 0, text: "You're live. Looking around the room" },
-  { delay: 1200, text: 'Checking people against your intent' },
-  { delay: 2600, text: 'Ranking your strongest matches' },
-  { delay: 3900, text: 'Found people worth meeting' },
-];
+// The searching state plays at least this long, even if matching answers sooner.
+const MIN_SEARCH_MS = 3000;
+// Bounded automatic retries; manual retry remains available after failure.
+const AUTO_ATTEMPTS = 3;
+const RETRY_DELAY_MS = 2000;
+const RETRYABLE: MatchingFailure[] = ['MATCHING_FAILED', 'TIMED_OUT'];
 
-// Minimum time the searching animation plays before navigating on, even if
-// the API responds sooner — keeps the choreographed steps from being cut off.
-const SEARCH_DURATION_MS = 5000;
 
-const QUICK_TAGS = ['Partnerships', 'Investors', 'Hiring', 'Customers'];
 
-function wait(ms: number) {
-  return new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+const BLOCKER_MESSAGES: Record<Exclude<GoLiveBlocker, 'CONSENT_REQUIRED'>, string> = {
+  REGISTRATION_REQUIRED: 'Register for this event first, then you can Go Live.',
+  EVENT_NOT_ACTIVE: 'This event has ended.',
+  LIVE_MODE_NOT_ENABLED: "Go Live isn't available for this event.",
+  EVENT_NOT_FOUND: 'This event was cancelled.',
+  TAKEN_OFFLINE: "You've been taken offline. Contact support if you think this is a mistake.",
+};
+
+const MATCHING_MESSAGES: Record<MatchingFailure, string> = {
+  INTENT_HAS_PII: 'What you’re looking for includes personal details. Edit it in your filter, then try again.',
+  WANT_TEXT_LENGTH_INVALID: 'Update what you’re looking for to 50–1,000 characters in your filters.',
+  INTENT_FAILED: "We couldn't read what you're looking for. Try rephrasing it in your filter.",
+  MATCHING_FAILED: "You're live, but matching failed.",
+  TIMED_OUT: "Matching is delayed. Event Live is still on; retry or stop it below.",
+  CONSENT_DENIED: 'Matching is off. Go Live again and allow matching.',
+};
+
+// Consent wording is the app's; Core keeps the policy version and hash.
+// MATCHING text is placeholder plain language until the client approves it.
+const CONSENT_PROMPTS: Record<ConsentPurpose, { title: string; body: string }> = {
+  LIVE_MODE: {
+    title: 'Allow Go Live?',
+    body: 'Relevant people at this event can see you while you’re live. End it anytime.',
+  },
+  MATCHING: {
+    title: 'Allow matching?',
+    body: "Ol-ga finds relevant people at this event. They see your role and what you're looking for, never your name.",
+  },
+};
+
+const hhmm = (d: Date) => `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+// "Looking for investors in edtech and ..." -> "Investors in edtech".
+function shortIntent(text: string) {
+  const t = text.trim().replace(/^(i'?m |i am )?(looking for|seeking|meeting|to meet)\s+/i, '');
+  const words = t.split(/\s+/).slice(0, 4).join(' ').replace(/[,.;:]$/, '');
+  return words ? words[0].toUpperCase() + words.slice(1) + (t.split(/\s+/).length > 4 ? '…' : '') : '';
 }
 
-export function GoLiveScreen({ navigation }: Props) {
-  const { activeEvent, isLive, setIsLive, filters, sessionTags, addSessionTag, removeSessionTag } = useLive();
-  const [searching, setSearching] = useState(false);
-  const [statusText, setStatusText] = useState('Nobody can see you yet. Tap to become visible.');
-  const [error, setError] = useState<string | null>(null);
-  const pulse = useRef(new Animated.Value(1)).current;
+const CHECK_IN_NOTE = 'Check in at the venue to appear in event matches.';
 
+const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+
+// GOL-02: how much more time a live session can take (the server caps it at
+// the event's end).
+const EXTEND_OPTIONS = [
+  { minutes: 15, label: '+15 minutes' },
+  { minutes: 30, label: '+30 minutes' },
+  { minutes: 60, label: '+1 hour' },
+];
+
+export function GoLiveScreen({ navigation, route }: Props) {
+  const discoveryHeaderHeight = useGoLiveHeaderHeight();
+  const { colors } = useTheme();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
+  const { events, register } = useEvents();
+  const [venueOpen, setVenueOpen] = useState(false);
+  const [reserving, setReserving] = useState<string | null>(null);
+  const { mode, setMode, available: nearbyAvailable, online } = useNearby();
+  const disc = { fill: colors.charcoal, text: colors.onCharcoal };
+  const {
+    activeEvent,
+    setActiveEvent,
+    isLive,
+    activeUntil,
+    goLive,
+    checkConsent,
+    updateVisibility,
+    recordConsentDecision,
+    visibilityConfirmed,
+    refreshStatus,
+    stopLive,
+    extendLive,
+    runMatching,
+    matches,
+    passedIds,
+    filters,
+    eventWant,
+    committedIds,
+    lastEnded,
+    clearEnded,
+  } = useLive();
+  const intentText = eventWant(activeEvent?.eventId ?? '');
+  const {
+    prefs: { liveDuration, privacy },
+    setLiveDuration,
+  } = usePrefs();
+  const duration = liveMinutes(liveDuration);
+  // Commits left at this event, for the footer (refreshed as Commits are sent).
+  const [quota, setQuota] = useState<CommitQuota | null>(null);
+  const quotaEventId = isLive ? activeEvent?.eventId : undefined;
   useEffect(() => {
-    if (!searching) {
-      pulse.setValue(1);
+    if (!quotaEventId) {
+      setQuota(null);
       return;
     }
-    const loop = Animated.loop(
-      Animated.sequence([
-        Animated.timing(pulse, { toValue: 1.06, duration: 575, easing: Easing.inOut(Easing.ease), useNativeDriver: true }),
-        Animated.timing(pulse, { toValue: 1, duration: 575, easing: Easing.inOut(Easing.ease), useNativeDriver: true }),
-      ])
+    let live = true;
+    coreApi
+      .getCommitQuota(quotaEventId)
+      .then((q) => live && setQuota(q))
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [quotaEventId, committedIds.length]);
+  const [now, setNow] = useState(() => Date.now());
+  const [searching, setSearching] = useState(false);
+  const [matchingFailed, setMatchingFailed] = useState(false);
+  const searchRevision = useRef(0);
+  const [stopping, setStopping] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      searchRevision.current++;
+    };
+  }, []);
+
+  // The room phase follows the clock (before -> open -> ended).
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 30000);
+    return () => clearInterval(timer);
+  }, []);
+
+  // Your registered events that haven't ended, soonest first. The room is
+  // the one you picked (the event picker, or Go Live on an event's page)
+  // while it's still yours, else the first.
+  const myRooms = useMemo(
+    () =>
+      (events ?? [])
+        .filter((e) => isRegistered(e) && new Date(e.ends_at).getTime() > now)
+        .sort((a, b) => a.starts_at.localeCompare(b.starts_at)),
+    [events, now]
+  );
+  const room = myRooms.find((e) => e.event_id === activeEvent?.eventId) ?? myRooms[0] ?? null;
+  const [pickerOpen, setPickerOpen] = useState(false);
+  // More than one event to go live in: the name at the top picks between them.
+  const canPick = !isLive && myRooms.length > 1;
+  const pickRoom = (eventId: string) => {
+    const next = myRooms.find((e) => e.event_id === eventId);
+    setPickerOpen(false);
+    if (next && next.event_id !== room?.event_id) setActiveEvent({ eventId: next.event_id, name: next.name, endsAt: next.ends_at, liveCount: next.live_count });
+  };
+
+  useEffect(() => {
+    if (!room || isLive || room.event_id === activeEvent?.eventId) return;
+    setActiveEvent({ eventId: room.event_id, name: room.name, endsAt: room.ends_at });
+  }, [room, isLive, activeEvent?.eventId, setActiveEvent]);
+
+  // Board 05: Go Live opens when the event starts. Check-in (done by event
+  // staff) doesn't block it, but where the event requires check-in,
+  // matching skips members who aren't CHECKED_IN: say so.
+  const opensAt = room ? new Date(room.starts_at) : null;
+  const beforeRoom = Boolean(opensAt && opensAt.getTime() > now);
+  const awaitingCheckIn = Boolean(room?.check_in_required && room.registration_status !== 'CHECKED_IN');
+  const liveCount = activeEvent?.liveCount;
+
+  // Matching with bounded retries; the member stays live whatever happens.
+  const match = useCallback(async () => {
+    setSearching(true);
+    setMatchingFailed(false);
+    setError(null);
+    const revision = ++searchRevision.current;
+    const started = Date.now();
+    let lastError: unknown;
+    for (let attempt = 1; attempt <= AUTO_ATTEMPTS; attempt++) {
+      try {
+        if (revision !== searchRevision.current) return;
+        const remaining = MATCH_SEARCH_TIMEOUT_MS - (Date.now() - started);
+        if (remaining <= 0) { lastError = new MatchingError('TIMED_OUT'); break; }
+        await runMatching({ timeoutMs: remaining });
+        await wait(Math.max(0, MIN_SEARCH_MS - (Date.now() - started)));
+        if (!mounted.current || revision !== searchRevision.current) return;
+        setSearching(false);
+        return;
+      } catch (e) {
+        if (revision !== searchRevision.current) return;
+        if (e instanceof ApiError && e.code === REQUEST_CANCELLED) { setSearching(false); return; }
+        lastError = e;
+        const retryable = e instanceof MatchingError ? RETRYABLE.includes(e.reason) : !(e instanceof ApiError && e.status >= 400 && e.status < 500);
+        if (!retryable || attempt === AUTO_ATTEMPTS || Date.now() - started >= MATCH_SEARCH_TIMEOUT_MS) break;
+        await wait(Math.min(RETRY_DELAY_MS, Math.max(0, MATCH_SEARCH_TIMEOUT_MS - (Date.now() - started))));
+      }
+    }
+    if (!mounted.current || revision !== searchRevision.current) return;
+    setSearching(false);
+    setMatchingFailed(true);
+    setError(
+      lastError instanceof MatchingError
+        ? MATCHING_MESSAGES[lastError.reason]
+        : lastError instanceof ApiError && lastError.status > 0
+          ? "You're live, but we couldn't load matches."
+          : "You're live, but we couldn't reach matching."
     );
-    loop.start();
-    return () => loop.stop();
-  }, [searching, pulse]);
+  }, [runMatching]);
 
   async function handleGoLive() {
-    if (!activeEvent) return;
-    setSearching(true);
+    if (!activeEvent || searching || stopping) return;
+    if (!cleanIntentText(intentText)) {
+      setError(intentLengthMessage(intentText) + ' Update your intent to go live.');
+      return;
+    }
     setError(null);
-    setStatusText(SEARCH_STEPS[0].text);
-    const stepTimers = SEARCH_STEPS.slice(1).map(({ delay, text }) => setTimeout(() => setStatusText(text), delay));
-
+    if (!(await confirmVisible(privacy.paused, () => updateVisibility({ paused: false })))) return;
+    for (const purpose of ['LIVE_MODE', 'MATCHING'] as const) {
+      const decision = await checkConsent(purpose);
+      if (decision === 'ASK') return askForConsent(purpose);
+      if (decision !== 'GRANTED') return setError('Could not confirm consent. Please try again.');
+    }
+    setSearching(true);
     try {
-      const [result] = await Promise.all([
-        (async () => {
-          await coreApi.startLiveMode(activeEvent.eventId, {});
-          setIsLive(true);
-          return nlpApi.requestMatches({ eventId: activeEvent.eventId, minMatch: filters.minMatch });
-        })(),
-        wait(SEARCH_DURATION_MS),
-      ]);
-      navigation.navigate(result.matches?.length ? 'LiveMatches' : 'EmptyRoom');
+      const blocker = await goLive();
+      if (blocker) {
+        setSearching(false);
+        // Fallback: the server still wants LIVE_MODE consent.
+        if (blocker === 'CONSENT_REQUIRED') askForConsent('LIVE_MODE');
+        else setError(BLOCKER_MESSAGES[blocker]);
+        return;
+      }
     } catch (e) {
-      setError(e instanceof ApiError ? `Couldn't go live (${e.status})` : "Couldn't reach the server");
-    } finally {
-      stepTimers.forEach(clearTimeout);
       setSearching(false);
+      if (e instanceof MatchingError) { setError(MATCHING_MESSAGES[e.reason]); return; }
+      const unreachable = e instanceof ApiError && e.code === 'NETWORK_ERROR';
+      // Nearby also needs an online eligibility check before advertising.
+      setError(
+        unreachable
+          ? 'Connect to the internet to verify your goals and start Go Live.'
+          : "We couldn’t confirm Go Live. Try again."
+      );
+      return;
     }
+    match();
   }
 
-  async function handleStopLive() {
-    if (!activeEvent) return;
+  // Records the answer, then carries on with Go Live (which asks for the
+  // next missing consent). Declining matching records DENIED and stops.
+  function askForConsent(purpose: ConsentPurpose) {
+    const save = async (decision: 'GRANTED' | 'DENIED') => {
+      try {
+        await recordConsentDecision(purpose, decision);
+      } catch (e) {
+        setError(
+          e instanceof ApiError && e.code === 'CONSENT_POLICY_NOT_ACTIVE'
+            ? purpose === 'LIVE_MODE'
+              ? "Go Live isn't available right now. Please try again later."
+              : "Matching isn't available right now. Please try again later."
+            : e instanceof ApiError && e.status > 0
+              ? "Couldn't save your choice. Try again."
+              : "Couldn't connect. Try again."
+        );
+        return;
+      }
+      if (decision === 'GRANTED') void gate.current();
+      else setError(MATCHING_MESSAGES.CONSENT_DENIED);
+    };
+    showDialog(CONSENT_PROMPTS[purpose].title, CONSENT_PROMPTS[purpose].body, [
+      // Not now on Live Mode just closes; on matching it's a recorded decline.
+      { text: 'Not now', style: 'cancel', onPress: purpose === 'MATCHING' ? () => save('DENIED') : undefined },
+      { text: 'Allow', onPress: () => save('GRANTED') },
+    ], { icon: purpose === 'MATCHING' ? Sparkles : Radio });
+  }
+
+  // GOL-02: more time on the same session, before it ends.
+  const [extendOpen, setExtendOpen] = useState(false);
+  const [extending, setExtending] = useState(false);
+
+  async function extend(minutes: number) {
+    if (extending) return;
+    setExtending(true);
     try {
-      await coreApi.stopLiveMode(activeEvent.eventId);
+      const result = await extendLive(minutes);
+      setExtendOpen(false);
+      if (result === 'EXTENDED') haptics.success();
+      else if (result === 'AT_EVENT_END') showDialog('At the session limit', 'Visibility ends at the event close or two hours from the original start, whichever comes first.', undefined, { icon: Clock });
+      else showDialog('Your session has ended', 'Tap Go Live and confirm to start a new session.', undefined, { icon: Clock });
     } catch {
-      // best-effort — still reflect stopped state locally
+      showDialog("Couldn't add time", 'Check your connection and try again.', undefined, { icon: Clock, tone: 'danger' });
+    } finally {
+      setExtending(false);
     }
-    setIsLive(false);
-    setStatusText('Nobody can see you yet. Tap to become visible.');
   }
 
-  if (!activeEvent) {
+  async function handleGoInvisible() {
+    if (stopping) return;
+    searchRevision.current++;
+    setSearching(false);
+    setStopping(true);
+    setError(null);
+    try {
+      await stopLive();
+      setMatchingFailed(false);
+    } catch (e) {
+      setError(e instanceof ApiError && e.status > 0 ? "Couldn't end your Go Live session. Try again." : "Couldn't connect. Try again.");
+    } finally {
+      setStopping(false);
+    }
+  }
+
+  const openFilter = () => navigation.navigate('Filters', { eventId: activeEvent?.eventId });
+
+  // Stable inputs for the radar, so this screen re-rendering (it does every
+  // 30 s) never rebuilds it mid-animation.
+  const people = useMemo<RadarPerson[]>(
+    // No initials: names stay hidden until both accept, and headline letters read oddly.
+    () => topMatches(matches, passedIds).map((card) => ({ id: card.match.member_id, initials: '' })),
+    [matches, passedIds]
+  );
+  // The count on the card climbs with the avatars as they arrive.
+  const counted = useCountUp(people.length, isLive && !searching && people.length > 0);
+
+  const openMatches = useCallback(() => navigation.navigate('LiveMatches'), [navigation]);
+
+  // Two ways to Go Live, on one switch: Event (this screen) and Everywhere
+  // (general matching, with Nearby's Bluetooth built in). Live at an event,
+  // the switch waits until it ends. With no choice made: the event when
+  // there's one, else Everywhere (also with no internet: close by works without).
+  const everywhere = !isLive && (mode === 'anywhere' || (mode === null && (!room || nearbyAvailable || online === false)));
+  const gate = useIntentGate(everywhere || isLive ? undefined : activeEvent?.eventId,
+    route.params?.resumeLive, handleGoLive, setError);
+  const onHoldComplete = useCallback(() => { void gate.current(); }, [gate]);
+  if (everywhere) {
+    return <AnywhereView resumeLive={route.params?.resumeLive} navigation={navigation} onSwitchMode={setMode} />;
+  }
+  // The pinned top bar: a title row, and the mode switch until live.
+  const top = (title: React.ReactNode) => (scrollY: Animated.Value) => (
+    <GoLiveTop scrollY={scrollY} modeSwitch={!isLive && <GoLiveModeSwitch mode="event" onChange={setMode} offline={online === false} scrollY={scrollY} />}>
+      {title}
+    </GoLiveTop>
+  );
+  const plainTitle = (
+    <View style={styles.header}>
+      <Text style={[styles.eventName, styles.centred]}>GO LIVE</Text>
+    </View>
+  );
+  const picker = (
+    <BottomSheet visible={pickerOpen} onClose={() => setPickerOpen(false)} title="Choose your event" subtitle="You Go Live in one event at a time.">
+      <SheetGroup>
+        {myRooms.map((e) => (
+          <SheetOption track="event_pick" key={e.event_id} label={e.name} selected={e.event_id === room?.event_id} onPress={() => pickRoom(e.event_id)} />
+        ))}
+      </SheetGroup>
+    </BottomSheet>
+  );
+
+  // No upcoming room: nothing to go live in.
+  // Right after a session ends: what it produced (prototype), until Done.
+  const summaryTop = (scrollY: Animated.Value) => (
+    <GoLiveTop scrollY={scrollY}>
+      <View style={styles.header}>
+        <Text style={styles.summaryTitle}>Go Live</Text>
+      </View>
+    </GoLiveTop>
+  );
+  if (lastEnded && !isLive) {
     return (
-      <Screen>
-        <Text style={styles.h2}>Go Live</Text>
-        <Card>
-          <Text style={styles.sub}>
-            Pick an event from the Events tab and tap "Go Live in this room" to become discoverable there.
-          </Text>
-        </Card>
+      <Screen renderHeader={summaryTop}>
+        <LiveSummary ended={lastEnded} onDone={clearEnded} />
       </Screen>
     );
   }
 
+  if (!room) {
+    return (
+      <Screen renderHeader={top(plainTitle)}>
+        <Text style={styles.h2}>Go Live works where members meet</Text>
+        <GoLiveDisc locked label="GO LIVE" caption="REGISTER FIRST" fill={disc.fill} textColor={disc.text} />
+        <Card>
+          <Text style={styles.sub}>Register for an event to use Go Live there.</Text>
+          <Button track="find_an_event" label="Find an event" variant="secondary" small style={styles.cardButton} onPress={() => navigation.getParent()?.navigate('EventsTab', { screen: 'Events' })} />
+        </Card>
+        <FilterSummary title="Who you'll see" intent={intentText} filters={filters} onChange={openFilter} />
+      </Screen>
+    );
+  }
+
+  // Board 05: before the event. Locked, and says so plainly.
+  if (beforeRoom && !isLive) {
+    return (
+      <Screen renderHeader={top(plainTitle)}>
+        <Text style={styles.h2}>Your event hasn’t started</Text>
+        <GoLiveDisc locked label="GO LIVE" caption="OPENS AT START" fill={disc.fill} textColor={disc.text} />
+        <Text style={styles.lead}>Nobody can see you.</Text>
+        <Pressable track="event_picker_open" onPress={canPick ? () => setPickerOpen(true) : undefined} disabled={!canPick} accessibilityRole={canPick ? 'button' : undefined}>
+          <Card style={styles.roomCard}>
+            <DateBlock iso={room.starts_at} size="sm" />
+            <View style={styles.flex}>
+              <Text style={styles.h3}>{room.name}</Text>
+              <Text style={styles.sub}>Go Live opens when this event starts.</Text>
+            </View>
+            {canPick && <ChevronDown size={18} color={colors.muted} />}
+          </Card>
+        </Pressable>
+        <FilterSummary title="Who you'll see" intent={intentText} filters={filters} onChange={openFilter} />
+        {picker}
+      </Screen>
+    );
+  }
+
+  // Boards 06 and 08: ready, then live. One tree for both, so the button can
+  // rise and the radar can start without the screen being rebuilt.
+  const count = people.length;
+  const phase: RadarPhase = searching ? 'searching' : !isLive ? 'idle' : count > 0 ? 'found' : matches && !matchingFailed ? 'empty' : 'live';
+
+  // The tags behind "Today:": what you're looking for, else your intent's first words.
+  const todayTags = filters.lookingFor.length ? filters.lookingFor.slice(0, 2) : [shortIntent(intentText)].filter(Boolean);
+  // Other events coming up at this venue.
+  // Same venue: by id where Core sends one, else by name.
+  const sameVenue = (e: typeof room) => (room.venue_id && e.venue_id ? e.venue_id === room.venue_id : !!room.venue && e.venue === room.venue);
+  const venueEvents = room.venue || room.venue_id
+    ? (events ?? []).filter((e) => sameVenue(e) && e.event_id !== room.event_id && new Date(e.starts_at).getTime() > now).sort((a, b) => a.starts_at.localeCompare(b.starts_at))
+    : [];
+  const venueNext = venueEvents.length ? { count: venueEvents.length, next: venueEvents[0] } : null;
+
+  // As in the reference: "Go Live" with a Live badge, then the event bar.
+  const endsAt = isLive && activeUntil ? activeUntil : new Date(room.ends_at);
+  const roomTitle = (
+    <View style={styles.liveHead}>
+      <View style={styles.titleRow}>
+        <Text style={styles.title} accessibilityRole="header">Go Live</Text>
+        {isLive ? (
+          <View style={styles.badge}>
+            <View style={styles.badgeDot} />
+            <Text style={styles.badgeText}>Live</Text>
+          </View>
+        ) : typeof liveCount === 'number' && liveCount > 0 ? (
+          <View style={styles.badge}>
+            <View style={styles.badgeDot} />
+            <Text style={styles.badgeText}>{liveCount} live here</Text>
+          </View>
+        ) : null}
+      </View>
+      <Pressable track="event_picker_open"
+        onPress={() => setPickerOpen(true)}
+        disabled={!canPick}
+        accessibilityRole={canPick ? 'button' : undefined}
+        accessibilityLabel={canPick ? `${room.name}. Choose another event` : room.name}
+        style={styles.eventBar}
+      >
+        <CalendarDays size={17} color={colors.text} strokeWidth={2} />
+        <View style={styles.flex}>
+          <Text style={styles.eventBarTitle} numberOfLines={2}>{isLive ? 'Live at ' : 'At '}{room.name}</Text>
+          <Text style={styles.eventBarSub} numberOfLines={1}>
+            {[room.venue, Number.isNaN(endsAt.getTime()) ? '' : `ends ${hhmm(endsAt)}`].filter(Boolean).join(' · ')}
+          </Text>
+        </View>
+        {canPick && <Text style={styles.change}>Change</Text>}
+      </Pressable>
+    </View>
+  );
+
+  async function reserve(eventId: string) {
+    setReserving(eventId);
+    try {
+      await register(eventId);
+      haptics.success();
+    } catch {
+      // The row stays on Reserve; they can try again.
+    } finally {
+      setReserving(null);
+    }
+  }
+
   return (
-    <Screen>
-      <View style={styles.header}>
-        <View style={{ flex: 1, minWidth: 0 }}>
-          <Text style={styles.eyebrow}>{activeEvent.name}</Text>
-          <Text style={styles.h2}>{isLive ? "You're live" : 'Ready when you are'}</Text>
-        </View>
-        {typeof activeEvent.liveCount === 'number' && <Pill label={`● ${activeEvent.liveCount} live`} tone="green" />}
-      </View>
+    <Screen renderHeader={top(roomTitle)}>
+      <GoLiveRadar
+        phase={phase}
+        people={people}
+        disabled={searching}
+        onHoldComplete={onHoldComplete}
+        confirmationMessage={`Go Live for up to ${duration} minutes or until the event ends. Your role and what you’re looking for may appear in event matches.`}
+        onOpenMatches={openMatches}
+        beforeConfirm={() => confirmVisible(privacy.paused, () => updateVisibility({ paused: false }))}
+        headerAbove={!isLive ? discoveryHeaderHeight : undefined}
+      />
 
-      <View style={styles.ringWrap}>
-        <PulseRings active={searching} size={132} maxScale={1.75} />
-        <View style={styles.halo2}>
-          <View style={styles.halo1}>
-            <Animated.View style={[styles.ring, { transform: [{ scale: pulse }] }]}>
-              <Button
-                label={searching ? 'SEARCHING' : isLive ? 'STOP' : 'GO LIVE'}
-                onPress={isLive ? handleStopLive : handleGoLive}
-                disabled={searching}
-                style={styles.ringButton}
-              />
-            </Animated.View>
+      <DiscoveryGuide />
+      {phase === 'idle' && (
+        <>
+          <Text style={styles.lead}>Tap or hold, then confirm to Go Live</Text>
+          <Text style={styles.center}>Eligible members at this event may see your role and intent. Check-in may be required. Stop Event Live to end visibility, or wait until the time shown.</Text>
+        </>
+      )}
+      {searching && <MatchingProgress previousCount={topMatches(matches, passedIds).length} />}
+      {(phase === 'found' || (searching && people.length > 0)) && (
+        <>
+          <View style={styles.fitBlock}>
+            <Text style={styles.fitLine}>
+              {searching ? people.length : Math.max(1, counted)} relevant people
+            </Text>
+            {typeof liveCount === 'number' && liveCount > count && (
+              <Text style={styles.fitSub}>
+                {liveCount} members live · results are ranked for your intent
+              </Text>
+            )}
           </View>
-        </View>
-      </View>
-
-      <Text style={styles.status}>{isLive ? statusText || "You're visible to others live in this room." : statusText}</Text>
-
-      {error && <Text style={{ color: colors.danger, fontSize: 13, textAlign: 'center' }}>{error}</Text>}
-
-      <Text style={styles.sectionTitle}>Who you want to meet</Text>
-      <Card>
-        <View style={styles.filtersRow}>
-          <Text style={styles.eyebrow}>Active filter</Text>
-          <Button label="Change" variant="ghost" small onPress={() => navigation.navigate('Filters')} />
-        </View>
-        {filters.lookingFor.length > 0 && (
-          <View style={styles.tags}>
-            {filters.lookingFor.map((tag) => (
-              <Pill key={tag} label={tag} tone="active" />
+          {/* What you're here for today, as in the prototype; Edit opens the filters. */}
+          <View style={styles.today}>
+            <Text style={styles.todayLabel}>Today:</Text>
+            {todayTags.map((t) => (
+              <View key={t} style={styles.todayTag}>
+                <Text style={styles.todayTagText}>{t}</Text>
+              </View>
             ))}
+            <Text style={styles.todayEdit} onPress={openFilter} accessibilityRole="button" suppressHighlighting>
+              Edit
+            </Text>
           </View>
-        )}
-        <View style={[styles.filtersRow, { marginTop: 16 }]}>
-          <Text style={styles.sub}>Minimum match</Text>
-          <Text style={styles.matchValue}>{filters.minMatch}%</Text>
-        </View>
-        <View style={{ marginTop: 8 }}>
-          <ProgressBar percent={filters.minMatch} />
-        </View>
-      </Card>
-
-      <Text style={styles.sectionTitle}>Add tags for this session</Text>
-      <Card>
-        <Text style={styles.h3}>What are you open to right now?</Text>
-        <Text style={styles.sub}>Add quick tags so people can understand your current context before sending a commit.</Text>
-
-        {sessionTags.length > 0 && (
-          <View style={styles.tags}>
-            {sessionTags.map((tag) => (
-              <RemovableTag key={tag} label={tag} onRemove={() => removeSessionTag(tag)} />
-            ))}
+          {!!activeEvent && <IncomingCommitsBanner eventId={activeEvent.eventId} />}
+          <LiveMatchList
+            cards={topMatches(matches, passedIds)}
+            committedIds={committedIds}
+            onCommit={(memberId) => navigation.navigate('Commit', { memberId })}
+            onOpen={openMatches}
+            onPerson={(card) =>
+              navigation.navigate('MemberProfile', {
+                memberId: card.match.member_id,
+                headline: card.profile?.headline,
+                score: card.match.score,
+                reason: card.match.reason_text || undefined,
+                context: activeEvent ? `Live now at ${activeEvent.name}` : undefined,
+                commit: !committedIds.includes(card.match.member_id),
+              })
+            }
+          />
+        </>
+      )}
+      {phase === 'empty' && (
+        <>
+          <Text style={styles.lead}>No matches right now</Text>
+          <Text style={styles.center}>Adjust your filters to see more people.</Text>
+          <Button track="adjust_filters" label="Adjust filters" variant="secondary" small style={styles.widen} onPress={openFilter} />
+        </>
+      )}
+      {!visibilityConfirmed && <Button track="retry_live_status" label="Live status unconfirmed. Retry" variant="secondary" small onPress={() => void refreshStatus()} />}
+      {awaitingCheckIn && <Text style={styles.center}>{CHECK_IN_NOTE}</Text>}
+      {error && <Text style={styles.error} accessibilityRole="alert">{error}</Text>}
+      {error && !cleanIntentText(intentText) && <Button track="edit_intent" label="Update your intent" variant="secondary" small onPress={openFilter} />}
+      {isLive && matchingFailed && !searching && !stopping && (
+        <Button track="try_matching_again"
+          label="Try matching again"
+          variant="secondary"
+          onPress={() => {
+            match();
+          }}
+        />
+      )}
+      {isLive && (
+        <View style={styles.footer}>
+          {/* Separate texts: on Android a nested Text can vanish when its first part changes. */}
+          <View style={styles.footerLeft}>
+            <Text style={styles.footerText}>
+              {quota ? `${quota.remaining} of ${quota.limit} Commits left` : activeUntil ? `Live until ${hhmm(activeUntil)}` : 'Live'}
+            </Text>
+            {!!activeUntil && (
+              <Text style={[styles.footerText, styles.extend]} onPress={() => { trackTap('go_live_extend'); setExtendOpen(true); }} accessibilityRole="button" suppressHighlighting>
+                {'·  Extend'}
+              </Text>
+            )}
           </View>
-        )}
-
-        <View style={{ marginTop: 12 }}>
-          <TagInput placeholder="e.g. Co-founder, Sales, Funding" onAdd={addSessionTag} />
+          <Text
+            style={[styles.endLive, stopping && styles.dimmed]}
+            onPress={stopping ? undefined : () => { trackTap('end_go_live'); handleGoInvisible(); }}
+            accessibilityRole="button"
+            suppressHighlighting
+          >
+            {stopping ? 'Stopping…' : 'Stop Event Live'}
+          </Text>
         </View>
+      )}
+      {isLive && venueNext && (
+        <Pressable
+          track="venue_more_events"
+          onPress={() => setVenueOpen(true)}
+          accessibilityRole="button"
+          style={({ pressed }) => [styles.venue, pressed && styles.dimmed]}
+        >
+          <View style={styles.venueIcon}>
+            <CalendarDays size={18} color={colors.text} strokeWidth={2} />
+          </View>
+          <View style={styles.flex}>
+            <Text style={styles.h3}>
+              {venueNext.count} more {venueNext.count === 1 ? 'event' : 'events'} at {room.venue}
+            </Text>
+            <Text style={styles.sub}>
+              Next: {venueNext.next.name} · {new Date(venueNext.next.starts_at).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}
+            </Text>
+          </View>
+          <Text style={styles.change}>See</Text>
+        </Pressable>
+      )}
 
-        <View style={styles.tags}>
-          {QUICK_TAGS.map((tag) => (
-            <Pill key={tag} label={`+ ${tag}`} onPress={() => addSessionTag(tag)} />
+      {/* How long to stay live (GOL-02), chosen before going live. */}
+      {!isLive && (
+        <View style={styles.duration}>
+          <View style={styles.durationHead}>
+            <Text style={styles.durationTitle}>Stay live for</Text>
+            <Text style={styles.durationValue}>{duration} min</Text>
+          </View>
+          <Slider minimumValue={5} maximumValue={120} step={1} value={duration}
+            onValueChange={setLiveDuration} accessibilityLabel="Event duration in minutes"
+            minimumTrackTintColor={colors.brand} maximumTrackTintColor={colors.track} thumbTintColor={colors.brand} />
+          <View style={styles.durationStops}>
+            <Text style={styles.durationStop}>5 min</Text>
+            <Text style={styles.durationStop}>2 hours</Text>
+          </View>
+        </View>
+      )}
+
+      {/* Once matches show, "Today: … Edit" above covers this. */}
+      {phase !== 'found' && <FilterSummary title={isLive ? 'Live for' : "You're going live for"} intent={intentText} filters={filters} onChange={openFilter} />}
+      {picker}
+      {venueNext && (
+        <BottomSheet visible={venueOpen} onClose={() => setVenueOpen(false)} title={`Coming up at ${room.venue}`} subtitle={`${venueNext.count} ${venueNext.count === 1 ? 'event' : 'events'}`}>
+          {venueEvents.map((e) => {
+            const mine = isRegistered(e);
+            return (
+              <Pressable track="venue_event_open"
+                key={e.event_id}
+                onPress={() => {
+                  setVenueOpen(false);
+                  navigation.getParent()?.navigate('EventsTab', { screen: 'EventDetail', params: { eventId: e.event_id }, initial: false });
+                }}
+                accessibilityRole="button"
+                style={styles.venueRow}
+              >
+                <DateBlock iso={e.starts_at} size="sm" ink />
+                <View style={styles.flex}>
+                  <Text style={styles.h3}>{e.name}</Text>
+                  {typeof e.attendee_count === 'number' && e.attendee_count > 0 && <Text style={styles.venueFit}>{e.attendee_count} going</Text>}
+                  {!!fewSeatsLabel(e) && <Text style={styles.fewSeats}>{fewSeatsLabel(e)}</Text>}
+                </View>
+                {mine ? (
+                  <View style={styles.reserved}>
+                    <Text style={styles.reservedText}>Reserved</Text>
+                  </View>
+                ) : isFull(e) ? (
+                  <View style={styles.full}>
+                    <Text style={styles.fullText}>Full</Text>
+                  </View>
+                ) : (
+                  <Pressable track="venue_event_reserve"
+                    onPress={() => reserve(e.event_id)}
+                    disabled={reserving === e.event_id}
+                    hitSlop={6}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Reserve a seat at ${e.name}`}
+                    style={({ pressed }) => [styles.reserve, pressed && styles.dimmed]}
+                  >
+                    <Text style={styles.reserveText}>{reserving === e.event_id ? '…' : 'Reserve'}</Text>
+                  </Pressable>
+                )}
+              </Pressable>
+            );
+          })}
+        </BottomSheet>
+      )}
+      <BottomSheet
+        visible={extendOpen}
+        onClose={() => !extending && setExtendOpen(false)}
+        title="Stay live longer"
+        subtitle="Visibility ends after two hours total or when the event ends."
+      >
+        <SheetGroup>
+          {EXTEND_OPTIONS.map((o) => (
+            <SheetOption track="extend_choice" key={o.minutes} label={o.label} onPress={() => extend(o.minutes)} />
           ))}
-        </View>
-      </Card>
-
-      {isLive && <Button label="See live matches" variant="secondary" onPress={() => navigation.navigate('LiveMatches')} />}
+        </SheetGroup>
+      </BottomSheet>
     </Screen>
   );
 }
 
-const styles = StyleSheet.create({
-  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 },
-  eyebrow: { fontSize: 11, letterSpacing: 1.5, textTransform: 'uppercase', color: colors.muted, fontWeight: '700' },
-  h2: { fontSize: 22, fontWeight: '800', color: colors.text, marginTop: 4 },
-  h3: { fontSize: 15, fontWeight: '700', color: colors.text },
-  ringWrap: { alignItems: 'center', justifyContent: 'center', marginVertical: 26 },
-  halo2: {
-    width: 164,
-    height: 164,
-    borderRadius: 82,
-    backgroundColor: '#f7f4ff',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  halo1: {
-    width: 146,
-    height: 146,
-    borderRadius: 73,
-    backgroundColor: '#faf8ff',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  ring: {
-    width: 128,
-    height: 128,
-    borderRadius: 64,
-    borderWidth: 1,
-    borderColor: '#e8e1ff',
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.white,
-  },
-  ringButton: { width: 92, height: 92, borderRadius: 46, paddingHorizontal: 0 },
-  status: { textAlign: 'center', color: colors.muted, fontSize: 13, minHeight: 36 },
-  sectionTitle: { fontSize: 11, letterSpacing: 1.5, textTransform: 'uppercase', color: colors.muted, fontWeight: '700', marginTop: 10 },
-  filtersRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  sub: { fontSize: 13, color: colors.muted, marginTop: 4 },
-  matchValue: { fontSize: 14, fontWeight: '800', color: colors.text },
-  tags: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 12 },
-});
+const makeStyles = (colors: ThemeColors) =>
+  StyleSheet.create({
+    flex: { flex: 1, minWidth: 0 },
+    pressed: { opacity: 0.7 },
+    // The event name sits in the centre; the live pill floats at the left
+    // without pushing it off centre.
+    header: { minHeight: 30, justifyContent: 'center' },
+    liveHead: { gap: 10 },
+    centredText: { textAlign: 'center' },
+    titleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 30 },
+    title: { fontFamily: fonts.headingExtraBold, fontSize: 22, fontWeight: semibold, color: colors.text },
+    badge: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 9, paddingVertical: 4, borderRadius: 999, backgroundColor: colors.positiveSoft },
+    badgeDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.positive },
+    badgeText: { fontFamily: fonts.bodyBold, fontSize: 12, fontWeight: semibold, color: colors.positive },
+    eventBar: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 12, paddingVertical: 9, borderRadius: 12, backgroundColor: colors.accentFill },
+    eventBarTitle: { fontFamily: fonts.bodyBold, fontSize: 13.5, lineHeight: 18, fontWeight: semibold, color: colors.text },
+    eventBarSub: { fontSize: 12, color: colors.muted, marginTop: 1 },
+    change: { fontFamily: fonts.bodyBold, fontSize: 13, fontWeight: semibold, color: '#1D9BF0' },
+    footer: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, paddingVertical: 4 },
+    footerLeft: { flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 1 },
+    footerText: { fontSize: 12.5, color: colors.muted },
+    endLive: { fontFamily: fonts.bodyBold, fontSize: 13, fontWeight: semibold, color: colors.danger },
+    durationChips: { flexDirection: 'row', gap: 6 },
+    durationChip: { flex: 1, height: 32, borderRadius: 16, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.outline, alignItems: 'center', justifyContent: 'center' },
+    durationChipOn: { backgroundColor: colors.ink, borderColor: colors.ink },
+    durationChipText: { fontSize: 12.5, color: colors.text },
+    durationChipTextOn: { fontFamily: fonts.bodyBold, fontWeight: semibold, color: colors.onInk },
+    venueRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },
+    venueFit: { fontFamily: fonts.bodyBold, fontSize: 12, fontWeight: semibold, color: colors.positive, marginTop: 2 },
+    reserved: { paddingHorizontal: 10, paddingVertical: 5, borderRadius: 8, backgroundColor: colors.positiveSoft },
+    reservedText: { fontFamily: fonts.bodyBold, fontSize: 12, fontWeight: semibold, color: colors.positive },
+    reserve: { height: 30, paddingHorizontal: 13, borderRadius: 15, backgroundColor: colors.ink, alignItems: 'center', justifyContent: 'center' },
+    full: { height: 30, paddingHorizontal: 13, borderRadius: 15, backgroundColor: colors.surface2, alignItems: 'center', justifyContent: 'center' },
+    fullText: { fontFamily: fonts.bodyBold, fontSize: 12.5, fontWeight: semibold, color: colors.muted },
+    fewSeats: { fontFamily: fonts.bodyBold, fontSize: 12, fontWeight: semibold, color: colors.danger, marginTop: 2 },
+    reserveText: { fontFamily: fonts.bodyBold, fontSize: 12.5, fontWeight: semibold, color: colors.onInk },
+    summaryTitle: { fontFamily: fonts.headingBold, fontSize: 22, fontWeight: semibold, color: colors.text, letterSpacing: -0.3 },
+    eventName: {
+      fontFamily: fonts.monoBold,
+      fontSize: 11,
+      fontWeight: semibold,
+      letterSpacing: 1.2,
+      textTransform: 'uppercase',
+      color: colors.muted,
+    },
+    // Room on both sides for the live pill ("● 12 LIVE"), so the name stays centred.
+    eventNameBox: { marginHorizontal: 68, flexDirection: 'row', alignItems: 'center', gap: 4 },
+    centred: { textAlign: 'center' },
+    // On the left, leaving the right-hand end for the wordmark when live.
+    status: { position: 'absolute', left: 0 },
+    eyebrow: { fontFamily: fonts.monoBold, fontSize: 11, letterSpacing: 1.5, textTransform: 'uppercase', color: colors.muted, fontWeight: semibold },
+    h2: { fontFamily: fonts.headingExtraBold, fontSize: 18, fontWeight: semibold, color: colors.text, marginTop: 4 },
+    h3: { fontFamily: fonts.headingBold, fontSize: 14, fontWeight: semibold, color: colors.text },
+    fitBlock: { alignItems: 'center', gap: 2, marginTop: -44 },
+    fitLine: { fontFamily: fonts.headingBold, fontSize: 15, fontWeight: semibold, color: colors.positive },
+    fitSub: { fontSize: 12, color: colors.muted },
+    eventMeta: { fontSize: 12, color: colors.muted, marginTop: 1 },
+    today: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', gap: 6, marginTop: -6 },
+    todayLabel: { fontSize: 12.5, color: colors.muted },
+    todayTag: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12, backgroundColor: colors.accentFill },
+    todayTagText: { fontFamily: fonts.bodyBold, fontSize: 12, fontWeight: semibold, color: colors.text },
+    todayEdit: { fontFamily: fonts.bodyBold, fontSize: 12.5, fontWeight: semibold, color: colors.accent },
+    venue: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, borderRadius: 16, backgroundColor: colors.surface, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line },
+    venueIcon: { width: 36, height: 36, borderRadius: 18, backgroundColor: colors.accentFill, alignItems: 'center', justifyContent: 'center' },
+    lead: { fontFamily: fonts.bodyBold, fontSize: 14, fontWeight: semibold, color: colors.text, textAlign: 'center' },
+    center: { fontSize: typeSize.supporting, lineHeight: 21, color: colors.muted, textAlign: 'center', marginTop: -6, paddingHorizontal: 8 },
+    searching: { fontSize: 13, color: colors.muted, textAlign: 'center' },
+    sub: { fontSize: 12.5, lineHeight: 18, color: colors.muted, marginTop: 1 },
+    extend: { fontFamily: fonts.bodyBold, fontWeight: semibold, color: colors.accent },
+    error: { color: colors.danger, fontSize: 12, textAlign: 'center' },
+    roomCard: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+    cardButton: { alignSelf: 'flex-start', marginTop: 12 },
+    widen: { alignSelf: 'center' },
+    visible: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, borderRadius: 16, backgroundColor: colors.surface, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line },
+    duration: { gap: 8, paddingHorizontal: 4 },
+    durationTitle: { fontFamily: fonts.bodyBold, fontSize: 13, fontWeight: semibold, color: colors.text },
+    durationHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+    durationValue: { fontFamily: fonts.bodyBold, fontSize: 14, fontWeight: semibold, color: colors.text },
+    // Labels line up under the slider's stops (the track is inset by the thumb's half-width).
+    durationStops: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 6, marginTop: -4 },
+    durationStop: { flex: 1, textAlign: 'center', fontSize: typeSize.caption, color: colors.muted },
+    durationStopOn: { color: colors.text, fontWeight: semibold },
+    dimmed: { opacity: 0.5 },
+  });

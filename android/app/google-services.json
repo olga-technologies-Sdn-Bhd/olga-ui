@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "296740301864",
+    "project_id": "olga-dev",
+    "storage_bucket": "olga-dev.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:296740301864:android:b4196a74193ddd0a06991d",
+        "android_client_info": {
+          "package_name": "com.olga.connect.dev"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAW5LIIVc_TfZpacmxSUSTojAZgQPsyeX0"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
