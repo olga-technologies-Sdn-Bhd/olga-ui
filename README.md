@@ -6,7 +6,7 @@ This repo is the iOS and Android app, built with **React Native CLI** (not Expo)
 
 - **Olga.Core**: members, events, venues, Go Live, Commits, chat, invitations, the Updates feed (.NET on Azure Container Apps)
 - **olga-nlp-api**: intents, matching and SCI scores
-- **Microsoft Entra External ID**: sign-in (email code, Google, Apple)
+- **Email** uses native Entra codes. Apple and Google sign in directly.
 - **Twilio Verify** (through Core): phone number codes
 - **Firebase**: Analytics, Crashlytics and App Distribution (dev builds)
 
@@ -35,7 +35,7 @@ As of 18 Dec 2026. `develop` is build **19** (`versionCode` / `CURRENT_PROJECT_V
 
 | Area | What works |
 | --- | --- |
-| Sign up and sign in | Email code, Google and Apple (Entra), phone verification (Twilio), setup chat (role, intent, profile) |
+| Sign up and sign in | In-app email and phone codes, direct Apple and Google sign-in, required new-account profile setup that resumes on the same device, optional contact import |
 | Home | Social Capital card, Updates from `GET /v1/me/updates` (Commits waiting, new connections, events), Ol-ga places, This week |
 | Network | SCI ring and list, person page with private notes and next step, contact import (phone, Google), invitations by link and QR |
 | Go Live | Live at an event or Anywhere, matches with fit %, filters, Commits left, Extend and End live session, nearby (Bluetooth) |
@@ -73,7 +73,7 @@ The full screen-by-screen status, with screenshots and the backend work list, is
            ├── api/nlp.ts       → olga-nlp-api
            └── api/offlineCache.ts (last good answers, encrypted keychain)
                                    │
-        auth/* → Entra External ID (native auth on dev, browser + PKCE on prod)
+        auth/* → in-app codes, Apple and Google → Core member session
         chat/* → SignalR realtime, per-device keys, outboxes
         bluetooth/* + nearby/* → BLE discovery and nearby Commits
 ```
@@ -93,7 +93,7 @@ The full screen-by-screen status, with screenshots and the backend work list, is
            ├── api/nlp.ts       → olga-nlp-api
            └── api/offlineCache.ts (last good answers, encrypted keychain)
                                    │
-        auth/* → Entra External ID (native auth on dev, browser + PKCE on prod)
+        auth/* → in-app codes, Apple and Google → Core member session
         chat/* → SignalR realtime, per-device keys, outboxes
         bluetooth/* + nearby/* → BLE discovery and nearby Commits
 ```
@@ -103,7 +103,7 @@ The full screen-by-screen status, with screenshots and the backend work list, is
 | Folder | What's in it |
 | --- | --- |
 | `api/` | One client per backend, request/response types (`types.ts`), offline cache, venue photos, warm-up for sleeping dev containers |
-| `auth/` | Entra config per environment, native email-code client, browser sign-in (PKCE), the stored member session (keychain) |
+| `auth/` | Native email codes, direct provider verification, secure member session and profile drafts |
 | `config/` | `env.ts` and `environments/dev.ts`, `prod.ts`, `local.ts`: URLs and public IDs only, no secrets |
 | `context/` | App-wide state as React contexts: Auth, Prefs (per-member settings in the keychain), Events, Live (Go Live session), Nearby, Invitations, chat realtime and offline |
 | `navigation/` | Root and tab navigators, one stack per tab, deep links (invites, events), `returnToTab.ts` (back returns to the tab you came from) |
@@ -145,7 +145,7 @@ How it works:
 | Folder | What's in it |
 | --- | --- |
 | `api/` | One client per backend, request/response types (`types.ts`), offline cache, venue photos, warm-up for sleeping dev containers |
-| `auth/` | Entra config per environment, native email-code client, browser sign-in (PKCE), the stored member session (keychain) |
+| `auth/` | Native email codes, direct provider verification, secure member session and profile drafts |
 | `config/` | `env.ts` and `environments/dev.ts`, `prod.ts`, `local.ts`: URLs and public IDs only, no secrets |
 | `context/` | App-wide state as React contexts: Auth, Prefs (per-member settings in the keychain), Events, Live (Go Live session), Nearby, Invitations, chat realtime and offline |
 | `navigation/` | Root and tab navigators, one stack per tab, deep links (invites, events), `returnToTab.ts` (back returns to the tab you came from) |
@@ -197,7 +197,7 @@ How it works:
 | Android app ID | `com.olga.connect.dev` ("Ol-ga Dev") | `com.olga.connect` ("Ol-ga") |
 | Run on a device | `npm run ios:dev`, `npm run android:dev` | `npm run ios:prod`, `npm run android:prod` |
 
-On dev, Core accepts the `X-Member-Id` header without a token (APIs stay open until auth is switched on). Production always needs the Entra token.
+Dev and production use the Core member bearer session for authenticated member requests.
 
 ---
 
@@ -465,10 +465,11 @@ This sets `OLGA_ENV=prod`. The bundle is signed with the Play upload key when `O
 
 **Sign-in in production**
 
-- One Microsoft-hosted flow (`olga_signup_signin_prd`) handles the email code, Google and Apple, opened in the system browser with Authorization Code + PKCE.
-- The in-app code screen is off in production (`inAppEmailOtp: false`); the code is entered on the Microsoft page.
-- Google and Apple go through Entra with `domain_hint`. Google's value is `Google` with a capital G: lower-case fails with `AADSTS90023`.
-- Tokens are stored only in the Keychain / Keystore and removed on sign-out.
+- Email and phone codes stay in the app. A redirect-only email challenge shows a retry or another method.
+- iOS uses Apple AuthenticationServices and Google Sign-In. Android uses Google Credential Manager and an Apple authorization page that returns through Core.
+- Existing members who choose signup must select Sign in before continuing. New members confirm their name and terms, then can complete their profile later from Home.
+- Profile → Delete account offers data export, confirmation and fresh ownership verification. A private receipt supports recovery after a lost response.
+- Use Core with migration 032 and follow the Infra repository’s `docs/NATIVE_AUTH_RELEASE.md` before releasing a build.
 
 **Check before a release**
 

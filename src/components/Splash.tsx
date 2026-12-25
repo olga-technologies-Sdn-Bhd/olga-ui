@@ -28,7 +28,7 @@ export function Splash() {
         </>
       ) : (
         <>
-          <ClosingOlgaMark size={108} color="#171310" />
+          <ClosingOlgaMark size={160} color="#171310" />
           <Animated.View style={{ opacity: wordmark, transform: [{ translateY: wordmark.interpolate({ inputRange: [0, 1], outputRange: [16, 0] }) }] }}>
             <Text style={styles.wordmark}>Ol-ga</Text>
           </Animated.View>
@@ -42,8 +42,8 @@ export function Splash() {
 // The wordmark artwork is black on white across all themes.
 const styles = StyleSheet.create({
   wrap: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: '#FFFFFF' },
-  logo: { width: 220, height: 100 },
-  wordmark: { color: '#171310', fontFamily: fonts.headingExtraBold, fontWeight: semibold, fontSize: 36 },
+  logo: { width: 320, height: 146 },
+  wordmark: { color: '#171310', fontFamily: fonts.headingExtraBold, fontWeight: semibold, fontSize: 52 },
   // The prototype's line under the mark.
-  tagline: { color: '#536471', fontSize: 15, marginTop: 6 },
+  tagline: { color: '#536471', fontSize: 18, marginTop: 8 },
 });

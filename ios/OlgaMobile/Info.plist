@@ -22,11 +22,14 @@
 	<string>$(MARKETING_VERSION)</string>
 	<key>CFBundleSignature</key>
 	<string>????</string>
+	<key>GIDClientID</key>
+	<string>$(OLGA_GOOGLE_CLIENT).apps.googleusercontent.com</string>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>
 			<key>CFBundleURLSchemes</key>
 			<array>
+				<string>com.googleusercontent.apps.$(OLGA_GOOGLE_CLIENT)</string>
 				<string>$(OLGA_AUTH_SCHEME)</string>
 				<string>$(OLGA_LINK_SCHEME)</string>
 			</array>

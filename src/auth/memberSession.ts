@@ -8,6 +8,7 @@ export type StoredMember = {
   etag: string;
   display_name: string;
   phone?: string;
+  social?: 'APPLE' | 'GOOGLE';
   email_verified?: boolean;
   phone_verified?: boolean;
   profile_status?: ProfileStatus;

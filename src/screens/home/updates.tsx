@@ -1,5 +1,5 @@
 import { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
-import { CompositeNavigationProp, useNavigation } from '@react-navigation/native';
+import { CompositeNavigationProp, useFocusEffect, useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { CalendarClock, CalendarX, Check, Handshake, MailOpen, SlidersHorizontal, Ticket } from 'lucide-react-native';
 import { useCallback, useMemo, useState } from 'react';
@@ -14,6 +14,7 @@ import { isRegistered, useEvents } from '../../context/EventsContext';
 import { isInvited } from '../../events/invitations';
 import { EventNotice, eventNotices } from '../../events/notices';
 import { useNearby } from '../../context/NearbyContext';
+import { onForegroundPush } from '../../push/push';
 import { TipKey, usePrefs } from '../../context/PrefsContext';
 import { HomeStackParamList, MainTabParamList } from '../../navigation/types';
 import { dueByToday, dueLabel } from '../../reminders/due';
@@ -58,8 +59,7 @@ const TIPS: { key: TipKey; title: string; body: string }[] = [
   { key: 'confirmedMeeting', title: 'Confirm you met.', body: 'The morning after, two taps. Only meetings you both confirm count.' },
 ];
 
-// Ask "Did you meet…?" an hour after the connection was last active, for at
-// most this many people at a time.
+// Use the meeting date for both immediate prompts and morning follow-ups.
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
@@ -127,6 +127,10 @@ export function useUpdatesFeed() {
       coreApi.getPendingMeetings().then(page => setPendingMeetings(page.items), () => undefined),
     ]);
   }, []);
+  // Home and Updates suppress the foreground banner, so refresh the cards here.
+  useFocusEffect(useCallback(() => onForegroundPush(({ data }) => {
+    if (data.type === 'meeting_confirm') void load();
+  }), [load]));
   return { feed, notices, waitlistNotices, pendingMeetings, load };
 }
 
@@ -164,7 +168,7 @@ export function useUpdates(meetings: Meeting[], feed: MemberUpdate[] | null = nu
     .sort((a, b) => b.at - a.at)
     .map(x => x.update);
 
-  // Accepted Commits are the server's independent meeting confirmations.
+  // Each member answers independently for event Commits and Go Live connections.
   const ask = pendingMeetings.filter(m => m.can_respond && !!m.commit_id);
   const asking = new Set(ask.map(m => m.contact_member_id));
   const confirm = ask.map((m): Update => {
@@ -175,7 +179,7 @@ export function useUpdates(meetings: Meeting[], feed: MemberUpdate[] | null = nu
       kind: 'network',
       meta: 'Confirm',
       title: `Did you meet ${first}${meetingDay(m.occurred_at, now)}?`,
-      body: 'Confirmed meetings move people inward',
+      body: 'You can add a private note with either answer.',
       icon: <Avatar memberId={m.contact_member_id} initials={m.contact_name ? initialsOf(m.contact_name) : '?'} size="sm" />,
       actions: [
         { label: "No, we didn't", track: 'home_meeting_not_yet', onPress: () => navigation.navigate('MeetingOutcome', { memberId: m.contact_member_id, name: who, commitId: m.commit_id!, decision: 'DENY' }) },

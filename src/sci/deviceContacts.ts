@@ -3,7 +3,7 @@ import Contacts from 'react-native-contacts';
 import type { RawContact } from './contacts';
 
 // The only place that talks to the phone's contacts. Asked when the member
-// chooses to invite, never at start-up.
+// chooses to connect contacts or invite someone, never at start-up.
 // Android asks through React Native: the library's request never settles
 // after the system dialog the first time (new architecture).
 export async function askForContactsAccess(): Promise<boolean> {

@@ -8,7 +8,7 @@ import { startCheckInLinks } from './checkInLinks';
 import { WorkSetupScreen } from '../screens/onboarding/WorkSetupScreen';
 
 export function RootNavigator() {
-  const { isAuthenticated, isRestoring, needsOnboarding, needsWorkSetup } = useAuth();
+  const { isAuthenticated, isRestoring, needsOnboarding, needsWorkSetup, memberId } = useAuth();
   // Give the wordmark a brief minimum display before revealing the restored session.
   const [beatDone, setBeatDone] = useState(false);
   // Listen for explicit check-in links without opening a browser at startup.
@@ -21,7 +21,7 @@ export function RootNavigator() {
     return () => clearTimeout(timer);
   }, []);
 
-  // Also avoids flashing the sign-up screen while a stored Entra session is
+  // Also avoids flashing the sign-up screen while a stored member session is
   // still being read from the Keychain on app start.
   const ready = !isRestoring && beatDone;
 
@@ -39,7 +39,8 @@ export function RootNavigator() {
   // One Splash for the whole start (it isn't remounted, so it doesn't replay).
   return (
     <View style={styles.fill}>
-      {ready && (isAuthenticated && !needsOnboarding ? needsWorkSetup ? <WorkSetupScreen /> : <MainTabs /> : <AuthStack />)}
+      {ready && (!isAuthenticated ? <AuthStack /> :
+        needsOnboarding || needsWorkSetup ? <WorkSetupScreen key={memberId} /> : <MainTabs />)}
       {!splashGone && (
         <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { opacity: fade }]}>
           <Splash />

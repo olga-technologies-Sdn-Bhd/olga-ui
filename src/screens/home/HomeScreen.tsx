@@ -75,7 +75,7 @@ const PULL_HOLD = 64;
 // The wordmark, greeting and Ask Ol-ga bar give way to the updates as the
 // member scrolls.
 export function HomeScreen({ navigation }: Props) {
-  const { name, memberId } = useAuth();
+  const { name, memberId, startWorkSetup } = useAuth();
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const topInset = useTopInset();
@@ -376,11 +376,11 @@ export function HomeScreen({ navigation }: Props) {
         <Animated.View style={[styles.body, { opacity: cardFade }]}>
           {sci?.intent_status === 'MISSING' && memberId && dismissedFor !== memberId && (
             <View style={{ paddingVertical: 12 }}>
-              <Text style={{ color: colors.ink, fontWeight: '600' }}>Complete your networking intent</Text>
-              <Text style={{ color: colors.muted, marginVertical: 6 }}>Add what you offer and who you want to meet before going live.</Text>
+              <Text style={{ color: colors.ink, fontWeight: '600' }}>Complete your profile</Text>
+              <Text style={{ color: colors.muted, marginVertical: 6 }}>Tell Ol-ga about your work and who you want to meet. You can pause and return anytime.</Text>
               <View style={{ flexDirection: 'row', gap: 24 }}>
-                <Pressable track="create_intent" accessibilityRole="button" hitSlop={8} onPress={() => navigation.navigate('Business', { setup: true })}>
-                  <Text style={{ color: colors.accent }}>Create intent</Text>
+                <Pressable track="create_intent" accessibilityRole="button" hitSlop={8} onPress={startWorkSetup}>
+                  <Text style={{ color: colors.accent }}>Continue setup</Text>
                 </Pressable>
                 <Pressable track="dismiss_intent" accessibilityRole="button" hitSlop={8} onPress={() => setDismissedFor(memberId)}>
                   <Text style={{ color: colors.muted }}>Not now</Text>

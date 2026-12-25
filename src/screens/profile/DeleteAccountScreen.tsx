@@ -4,7 +4,7 @@ import { Trash2 } from 'lucide-react-native';
 import { StyleSheet, Text, View } from 'react-native';
 import { ApiError, newIdempotencyKey } from '../../api/client';
 import { coreApi } from '../../api/core';
-import type { MemberContactProof, Profile } from '../../api/types';
+import type { DeletionProof, Profile } from '../../api/types';
 import { ContactVerificationSheet } from './ContactVerificationSheet';
 import { BackHeader } from '../../components/BackHeader';
 import { Button } from '../../components/Button';
@@ -13,6 +13,7 @@ import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { Screen } from '../../components/Screen';
 import { useAuth } from '../../context/AuthContext';
 import { HomeStackParamList } from '../../navigation/types';
+import { reportDeletionFailure } from '../../errors/deletionReports';
 import { useDataExport } from '../../profile/useDataExport';
 import { radius, ThemeColors } from '../../theme/colors';
 import { useTheme } from '../../theme/ThemeContext';
@@ -42,9 +43,9 @@ export function DeleteAccountScreen({ navigation }: Props) {
   const busy = useRef(false);
   const [asking, setAsking] = useState(false);
   const [profile, setProfile] = useState<Profile | null>(null);
-  const lastProof = useRef<MemberContactProof | null>(null);
+  const lastProof = useRef<DeletionProof | null>(null);
 
-  async function send(proof: MemberContactProof) {
+  async function send(proof: DeletionProof) {
     if (busy.current) return;
     busy.current = true;
     setDeleting(true);
@@ -59,9 +60,9 @@ export function DeleteAccountScreen({ navigation }: Props) {
       busy.current = false;
       setDeleting(false);
       setError(
-        e instanceof ApiError && e.status > 0
-          ? "We couldn't confirm your deletion request. Try again."
-          : 'No connection. Check your internet and try again.'
+        e instanceof ApiError && e.code === 'DELETION_STORAGE_UNAVAILABLE'
+          ? 'This device could not save the deletion receipt. Please try again.'
+          : "We couldn't confirm your deletion request. Try again."
       );
       throw e;
     }
@@ -71,7 +72,10 @@ export function DeleteAccountScreen({ navigation }: Props) {
     setDeleting(true);
     setError(null);
     try { setProfile(await coreApi.getMyProfile()); }
-    catch { setError('Could not load your account. Check your connection and try again.'); }
+    catch (e) {
+      reportDeletionFailure('profile', 'none', e);
+      setError('Could not load your account. Check your connection and try again.');
+    }
     finally { setDeleting(false); }
   }
 
@@ -94,7 +98,7 @@ export function DeleteAccountScreen({ navigation }: Props) {
       </Card>
 
       <View style={styles.note}>
-        <Text style={styles.body}>After you verify a registered contact, your account is deactivated and deletion starts automatically. You'll be signed out on this phone.</Text>
+        <Text style={styles.body}>After you verify your identity, your account is deactivated and deletion starts automatically. You'll be signed out on this phone.</Text>
         <Text style={[styles.body, styles.strong]}>This can't be undone.</Text>
       </View>
 

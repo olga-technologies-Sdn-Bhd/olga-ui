@@ -3,11 +3,10 @@ import { StyleSheet, Text, View } from 'react-native';
 import { Pressable } from './Pressable';
 import { OlgaSpinner } from './OlgaSpinner';
 import Svg, { Path } from 'react-native-svg';
-import type { EntraProvider } from '../auth/useEntraLogin';
 import { useTheme } from '../theme/ThemeContext';
 
 type Props = {
-  provider: EntraProvider;
+  provider: 'apple' | 'google';
   onPress: () => void;
   loading?: boolean;
   disabled?: boolean;
@@ -16,8 +15,7 @@ type Props = {
 // Branded "Continue with Google / Apple" buttons, styled per each provider's
 // sign-in button guidelines (Google Identity branding; Apple HIG "Sign in with
 // Apple"). Text uses the platform system font (Roboto / San Francisco), as
-// both guidelines ask. Sign-in itself still goes through Entra (domain_hint),
-// not a provider SDK.
+// both guidelines ask.
 const PALETTE = {
   google: {
     light: { bg: '#FFFFFF', border: '#747775', text: '#1F1F1F' },

@@ -24,6 +24,7 @@ import { MATCH_LIMIT } from '../../config/env';
 import { useLive } from '../../context/LiveContext';
 import { usePrefs } from '../../context/PrefsContext';
 import { confirmVisible } from '../../sci/pausedVisibility';
+import { useOfflineChat } from '../../context/OfflineChatContext';
 import { GoLiveMode, useNearby } from '../../context/NearbyContext';
 import { nearbyFailure } from '../../nearby/types';
 import type { NearbyRequest } from '../../nearby/types';
@@ -112,6 +113,7 @@ export function AnywhereView({ navigation, onSwitchMode, resumeLive }: Props) {
   const {
     prefs: { privacy },
   } = usePrefs();
+  const { peers } = useOfflineChat();
   const { available: nearbyOn, setAvailable, grantConsent, people: nearbyPeople, requests, ble, online } = useNearby();
   const [searching, setSearching] = useState(false);
   const [stopping, setStopping] = useState(false);
@@ -333,7 +335,8 @@ export function AnywhereView({ navigation, onSwitchMode, resumeLive }: Props) {
   const recent = requests
     .filter((r) => r.status === 'accepted' && r.sync.outcome === 'connected' && !nearbyFailure(r))
     .filter((r, i, all) => all.findIndex((x) => x.peer.m === r.peer.m) === i)
-    .slice(0, 3);
+    .slice(0, 3)
+    .map(r => ({ ...r, peerName: peers.find(p => p.memberId === r.peer.m)?.name?.trim() || r.peerName }));
 
   const bluetoothNote =
     !nearbyOn || ble.bluetooth === 'on' || ble.bluetooth === 'unknown'
@@ -502,7 +505,7 @@ export function AnywhereView({ navigation, onSwitchMode, resumeLive }: Props) {
                   {r.peerName || r.peer.h}
                 </Text>
                 <Text style={styles.sub}>
-                  {r.peerName ? r.peer.h : 'Name appears once they’re back online'}
+                  {r.peerName ? r.peer.h : 'Connected'}
                 </Text>
               </View>
             </Pressable>

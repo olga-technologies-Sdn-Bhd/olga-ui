@@ -645,7 +645,8 @@ export function NearbyProvider({ children }: { children: React.ReactNode }) {
             sync: { ...r.sync, done: true, outcome: 'connected' },
           };
           patchRequest(r.id, () => accepted);
-          if (wasPending) notifyAccepted(accepted);
+          // Core sends a combined acceptance and note prompt for Go Live.
+          if (wasPending && connection.connection_source !== 'GO_LIVE') notifyAccepted(accepted);
         }
       }
 

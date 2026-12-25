@@ -4,6 +4,7 @@ import React_RCTAppDelegate
 import ReactAppDependencyProvider
 import react_native_app_auth
 import FirebaseCore
+import GoogleSignIn
 
 @main
 class AppDelegate: UIResponder, UIApplicationDelegate, RNAppAuthAuthorizationFlowManager {
@@ -50,6 +51,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate, RNAppAuthAuthorizationFlo
   // the hosted sign-in page redirects back to the olga-dev:// scheme; any other
   // URL (an event link, olgaapp://event/<id>) goes to React Native's Linking.
   func handleOpen(url: URL) -> Bool {
+    if GIDSignIn.sharedInstance.handle(url) { return true }
     if let authorizationFlowManagerDelegate = self.authorizationFlowManagerDelegate,
        authorizationFlowManagerDelegate.resumeExternalUserAgentFlow(with: url) {
       return true

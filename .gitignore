@@ -77,3 +77,6 @@ yarn-error.log
 # Play upload key: never commit the keystore or its passwords
 *.jks
 upload-key.properties
+
+# Copied from android/app/firebase/<env>/ at build time
+android/app/google-services.json

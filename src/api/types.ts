@@ -56,6 +56,7 @@ export type MemberLookupRequest = {
 };
 
 export type MemberLookupBody = {
+  social_provider?: 'APPLE' | 'GOOGLE';
   session_token?: string;
   session_expires_at?: string;
   member_id: string;
@@ -69,7 +70,7 @@ export type MemberLookupResponse = WithEtag<MemberLookupBody>;
 
 export type ContactProvider = 'EMAIL' | 'PHONE';
 export type MemberContactProof = { provider: ContactProvider; value: string; verification_token: string };
-export type MemberContactUpdateRequest = { current: MemberContactProof; contact: MemberContactProof };
+export type MemberContactUpdateRequest = { current: DeletionProof; contact: MemberContactProof };
 
 // Phone OTP (Twilio Verify behind Core). Phones are E.164, e.g. +60123456789.
 // POST /v1/auth/phone/verifications -> 202 { status: 'PENDING' }.
@@ -558,10 +559,11 @@ export type ConnectionRequestResponse = {
 
 // POST /v1/me/privacy-requests. A DELETE request takes the member out of
 // Ol-ga at once (Core ends Live Mode and hides them from matches, events and
-// Commits); the data is erased within 30 days. A second open one is 409
-// PRIVACY_REQUEST_ALREADY_OPEN.
+// Commits); the data is erased within 30 days. Core returns the existing
+// request in PROCESSING when a member confirms a pending deletion again.
 export type PrivacyRequestType = 'DELETE';
-export type PrivacyRequestCreate = { request_type: PrivacyRequestType; confirmed: true; proof: MemberContactProof };
+export type DeletionProof = MemberContactProof | { provider: 'APPLE' | 'GOOGLE'; value: string; verification_token: string };
+export type PrivacyRequestCreate = { request_type: PrivacyRequestType; confirmed: true; proof: DeletionProof };
 export type PrivacyRequestResponse = {
   privacy_request_id: string;
   request_type: PrivacyRequestType;
@@ -584,6 +586,9 @@ export type SyncPage = { items: SyncItem[]; next_cursor?: string | null; has_mor
 
 // GET /v1/connections: the member's confirmed relationships.
 export type Connection = {
+  connection_source?: 'EVENT' | 'GO_LIVE' | 'INVITATION' | 'GENERAL';
+  event_id?: string | null;
+  event_name?: string | null;
   connection_id: string;
   member_id: string;
   status: string; // ACTIVE

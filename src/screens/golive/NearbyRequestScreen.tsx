@@ -6,6 +6,7 @@ import { BackHeader } from '../../components/BackHeader';
 import { Button } from '../../components/Button';
 import { Card } from '../../components/Card';
 import { Screen } from '../../components/Screen';
+import { useOfflineChat } from '../../context/OfflineChatContext';
 import { useNearby } from '../../context/NearbyContext';
 import { estimateScore } from '../../nearby/score';
 import { GoLiveStackParamList } from '../../navigation/types';
@@ -21,6 +22,7 @@ export function NearbyRequestScreen({ route, navigation }: Props) {
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const { requests, respond, people, myCard, banner, dismissBanner } = useNearby();
+  const { peers } = useOfflineChat();
   const request = requests.find((r) => r.id === route.params.requestId);
   // Already looking at it (opened from the notification or the banner): no banner on top.
   const bannerId = banner?.id;
@@ -39,6 +41,9 @@ export function NearbyRequestScreen({ route, navigation }: Props) {
     );
   }
 
+  const peerName = request.status === 'accepted' && request.sync.outcome === 'connected'
+    ? peers.find(p => p.memberId === request.peer.m)?.name?.trim() || request.peerName
+    : request.peerName;
   const incoming = request.direction === 'in';
   const failure = nearbyFailure(request);
   const waiting = awaitingNearbyConfirmation(request);
@@ -46,10 +51,10 @@ export function NearbyRequestScreen({ route, navigation }: Props) {
     ? request.status === 'pending'
       ? 'Wants to meet you'
       : request.status === 'accepted'
-        ? `You're connected${request.peerName ? ` with ${request.peerName}` : ''}`
+        ? `You're connected${peerName ? ` with ${peerName}` : ''}`
         : 'You declined'
     : request.status === 'accepted'
-      ? `${request.peerName || 'They'} accepted your Commit`
+      ? `${peerName || 'They'} accepted your Commit`
       : request.delivered ? 'Commit sent' : 'Sending…';
 
   return (
@@ -85,9 +90,9 @@ export function NearbyRequestScreen({ route, navigation }: Props) {
         <View style={styles.note}>
           <Text style={styles.noteText}>
             {request.status === 'accepted'
-              ? request.peerName
-                ? `You'll find ${request.peerName} in Chat once you're online.`
-                : 'Their name appears once one of you is back online.'
+              ? peerName
+                ? `You'll find ${peerName} in Chat.`
+                : 'You can message them in Chat.'
               : request.status === 'declined'
                 ? "They won't be told."
                 : request.delivered

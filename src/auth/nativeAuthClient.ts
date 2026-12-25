@@ -26,9 +26,7 @@ export class NativeAuthError extends Error {
   }
 }
 
-// The tenant's app registration doesn't allow native auth yet (AADSTS550022
-// "Confidential Client is not supported", or the API not enabled). The app
-// then falls back to the Microsoft-hosted page so sign-in keeps working.
+// Offer another method if the tenant cannot complete an in-app challenge.
 export function isNativeAuthUnavailable(error: unknown): boolean {
   return (
     error instanceof NativeAuthError &&
@@ -40,8 +38,6 @@ export function isNativeAuthUnavailable(error: unknown): boolean {
 }
 
 // Entra asks the user to register a strong auth method before continuing.
-// The in-app flow doesn't implement that step, so the app hands over to the
-// Microsoft-hosted page, which does.
 export function isRegistrationRequired(error: unknown): boolean {
   return error instanceof NativeAuthError && (error.code === 'registration_required' || error.subError === 'registration_required');
 }

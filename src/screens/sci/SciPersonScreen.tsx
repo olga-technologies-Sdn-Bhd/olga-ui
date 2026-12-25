@@ -108,32 +108,38 @@ export function PersonPage({
   const tag = c.projection_state === 'UNAVAILABLE' ? null : sciContactTag(c);
   const first = anonymous ? 'them' : c.label.split(/\s+/)[0];
 
-  // How you met: the event of your Commit with them, if there was one.
-  const [met, setMet] = useState<{ conversationId: string; event?: string } | null>(null);
+  const [met, setMet] = useState<{ conversationId: string; source?: string } | null>(null);
   useEffect(() => {
-    if (!c.contact_member_id) return;
+    setMet(null);
+    const memberId = c.contact_member_id;
+    if (!memberId) return;
     let live = true;
-    coreApi
-      .getMeetings()
-      .then(async (page) => {
-        const m = page?.items?.find((x) => x.member_id === c.contact_member_id);
-        if (!live) return;
-        if (!m && c.lifecycle_state === 'CONNECTED') {
-          const connection = (await coreApi.getConnectionsFresh()).find(x => x.member_id === c.contact_member_id && x.status === 'ACTIVE');
-          if (live && connection) setMet({ conversationId: connection.conversation_id });
-          return;
-        }
-        if (!m) return;
-        const e = m.plan?.event_id ? (events ?? []).find((x) => x.event_id === m.plan?.event_id) : undefined;
-        setMet({ conversationId: m.conversation_id, event: e ? [e.name, e.venue].filter(Boolean).join(' · ') : undefined });
-      })
-      .catch(() => {});
+    async function loadConnection() {
+      const connections = await coreApi.getConnectionsFresh().catch(() => coreApi.getConnections()).catch(() => []);
+      if (!live) return;
+      const connection = connections.find(x => x.member_id === memberId && x.status === 'ACTIVE');
+      const origin = connection?.connection_source;
+      // Older servers only provide event context through the conversation.
+      const meeting = origin ? undefined : (await coreApi.getMeetings().catch(() => null))?.items.find(x => x.member_id === memberId);
+      const conversationId = connection?.conversation_id ?? meeting?.conversation_id;
+      if (!live || !conversationId) return;
+      const eventId = connection?.event_id ?? meeting?.plan?.event_id;
+      const event = events?.find(x => x.event_id === eventId);
+      const eventLabel = [connection?.event_name || event?.name, event?.venue].filter(Boolean).join(' · ');
+      const source = origin === 'EVENT' || eventId
+        ? eventLabel || 'Connected at an event'
+        : origin === 'GO_LIVE' ? 'Connected via Go Live'
+        : origin === 'INVITATION' ? 'Connected by invitation'
+        : undefined;
+      setMet({ conversationId, source });
+    }
+    void loadConnection();
     return () => {
       live = false;
     };
-  }, [c.contact_member_id, c.lifecycle_state, events]);
+  }, [c.contact_member_id, events]);
 
-  const howMet = howMetGiven ?? met?.event ?? (met || c.lifecycle_state === 'CONNECTED' ? 'Connected on Ol-ga' : c.projection_state === 'UNAVAILABLE' ? 'On Ol-ga' : 'From your contacts');
+  const howMet = howMetGiven ?? met?.source ?? (met || c.lifecycle_state === 'CONNECTED' ? 'Connected on Ol-ga' : c.projection_state === 'UNAVAILABLE' ? 'On Ol-ga' : 'From your contacts');
   const why = whyGiven
     ? whyGiven
     : c.reason_code
@@ -253,6 +259,9 @@ export function PersonPage({
               {history.map(item => (
                 <View key={item.interaction_id}>
                   <Text style={styles.value}>{interactionLabel(item)}</Text>
+                  {!!prefs.meetingNotes[item.interaction_id] && (
+                    <Text style={styles.value}>Private note · {prefs.meetingNotes[item.interaction_id]}</Text>
+                  )}
                   <Text style={styles.private}>{new Date(item.occurred_at).toLocaleDateString()}{item.event_name ? ` · ${item.event_name}` : ''}</Text>
                 </View>
               ))}

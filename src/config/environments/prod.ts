@@ -15,8 +15,12 @@ export const environment: Environment = {
     apiScope: 'api://c7a91ce0-6138-4330-9043-f63b10734001/access_as_user',
     redirectScheme: 'olga',
   },
-  // Production sign-in is browser-delegated only: the email code is entered
-  // on the Microsoft-hosted page, never in the app.
   linkScheme: 'olgaapp',
-  inAppEmailOtp: false,
+  inAppEmailOtp: true,
+  // Google Cloud project olga-prod.
+  googleContacts: {
+    androidClientId: '900198494407-jj7kqr5292fo81a43ghkr7pd64hbc320.apps.googleusercontent.com',
+    iosClientId: '900198494407-2ukpch1pt9d0svk45vdobnjni46lq766.apps.googleusercontent.com',
+    androidPackage: 'com.olga.connect',
+  },
 };

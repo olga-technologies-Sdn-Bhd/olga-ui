@@ -14,6 +14,7 @@ import { useAuth } from './AuthContext';
 import { useEvents } from './EventsContext';
 import { MatchFilters, usePrefs } from './PrefsContext';
 import { showDialog } from '../components/DialogHost';
+import { pushOnGoLive } from '../push/askPush';
 
 type ActiveEvent = { eventId: string; name: string; endsAt: string; liveCount?: number } | null;
 
@@ -505,6 +506,7 @@ export function LiveProvider({ children }: { children: React.ReactNode }) {
       setEventPublished({ id: started.session_id, want: eventWant(activeEvent.eventId) });
       applySession(started);
       completeTip('wentLive');
+      void pushOnGoLive(memberId);
       return null;
     } catch (e) {
       logApiError('Start Live Mode', e);
@@ -687,6 +689,7 @@ export function LiveProvider({ children }: { children: React.ReactNode }) {
         setGeneralPublished({ id: shareId, want: intentText });
         setDisplayedShareId(shareId);
         setGeneralUntil(new Date(published.general_until));
+        if (!status.general_until) void pushOnGoLive(memberId);
       },
       shareId, sharingVersion: status.e_tag,
       contextId: GENERAL_CONTEXT, expiresAt: until.toISOString(), wantText: intentText, offerText: primaryOffer,

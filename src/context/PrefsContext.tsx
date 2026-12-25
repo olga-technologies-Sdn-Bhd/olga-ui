@@ -1,12 +1,11 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import * as Keychain from 'react-native-keychain';
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { loadMemberPrefs, saveMemberPrefs } from './memberPrefsStore';
 import type { SciContact } from '../api/types';
 import { useAuth } from './AuthContext';
 
 // Per-member settings that only live on this phone: the Go Live colour
 // (personal and cosmetic, board 15), the filter (no Core field yet) and which
 // Home tips are done. Keyed by member so a second account starts fresh.
-const SERVICE = 'olga.prefs';
 
 export type GoLiveColorKey = 'charcoal' | 'green' | 'coral' | 'ocean' | 'violet' | 'pearl';
 
@@ -69,13 +68,14 @@ export type MemberPrefs = {
   tipsDone: Partial<Record<TipKey, true>>;
   // By the other member's ID.
   meetings: Record<string, MeetingAnswer>;
+  meetingNotes: Record<string, string>;
   privacy: Privacy;
   contactNotes: Record<string, ContactNote>;
   // Updates already shown on the Updates screen, newest last (the bell's dot).
   seenUpdates: string[];
 };
 
-const DEFAULT_PREFS: MemberPrefs = { goLiveColor: 'charcoal', liveDuration: 60, filters: DEFAULT_FILTERS, tipsDone: {}, meetings: {}, privacy: DEFAULT_PRIVACY, contactNotes: {}, seenUpdates: [] };
+const DEFAULT_PREFS: MemberPrefs = { goLiveColor: 'charcoal', liveDuration: 60, filters: DEFAULT_FILTERS, tipsDone: {}, meetings: {}, meetingNotes: {}, privacy: DEFAULT_PRIVACY, contactNotes: {}, seenUpdates: [] };
 const ASK_AGAIN_MS = 24 * 3600 * 1000;
 
 type PrefsState = {
@@ -86,24 +86,14 @@ type PrefsState = {
   setFilters: (filters: MatchFilters) => void;
   completeTip: (tip: TipKey) => void;
   snoozeMeeting: (memberId: string) => void;
-  saveMeeting: (memberId: string, answer: MeetingAnswer) => void;
+  saveMeeting: (memberId: string, answer: MeetingAnswer, interactionId?: string) => void;
+  saveMeetingNote: (interactionId: string, note: string) => void;
   setPrivacy: (change: Partial<Privacy>) => void;
   setContactNote: (linkId: string, change: Partial<ContactNote>) => void;
   markUpdatesSeen: (keys: string[]) => void;
 };
 
 const PrefsContext = createContext<PrefsState | undefined>(undefined);
-
-type Stored = Record<string, Partial<MemberPrefs>>;
-
-async function loadAll(): Promise<Stored> {
-  try {
-    const result = await Keychain.getGenericPassword({ service: SERVICE });
-    return result ? (JSON.parse(result.password) as Stored) : {};
-  } catch {
-    return {};
-  }
-}
 
 function withDefaults(stored?: Partial<MemberPrefs>): MemberPrefs {
   return {
@@ -123,17 +113,16 @@ export function PrefsProvider({ children }: { children: React.ReactNode }) {
   const { memberId } = useAuth();
   const [prefs, setPrefs] = useState<MemberPrefs>(DEFAULT_PREFS);
   const [initial, setInitial] = useState<{ member: typeof memberId; privacy: Privacy | null }>();
-  const all = useRef<Stored>({});
 
   useEffect(() => {
     let cancelled = false;
     setPrefs(DEFAULT_PREFS);
-    loadAll().then((stored) => {
+    const load = memberId ? loadMemberPrefs(memberId) : Promise.resolve(undefined);
+    load.catch(() => undefined).then((stored) => {
       if (cancelled) return;
-      const saved = memberId ? stored[memberId]?.privacy : undefined;
+      const saved = stored?.privacy;
       setInitial({ member: memberId, privacy: saved ? { ...DEFAULT_PRIVACY, ...saved } : null });
-      all.current = stored;
-      setPrefs(withDefaults(memberId ? stored[memberId] : undefined));
+      setPrefs(withDefaults(stored));
     });
     return () => {
       cancelled = true;
@@ -146,13 +135,7 @@ export function PrefsProvider({ children }: { children: React.ReactNode }) {
         const next = change(current);
         // Nothing changed: no save, and no new prefs object to re-render with.
         if (next === current || JSON.stringify(next) === JSON.stringify(current)) return current;
-        if (memberId) {
-          all.current = { ...all.current, [memberId]: next };
-          Keychain.setGenericPassword(SERVICE, JSON.stringify(all.current), {
-            service: SERVICE,
-            accessible: Keychain.ACCESSIBLE.WHEN_UNLOCKED_THIS_DEVICE_ONLY,
-          }).catch(() => {});
-        }
+        if (memberId) void saveMemberPrefs(memberId, next).catch(() => {});
         return next;
       });
     },
@@ -172,10 +155,13 @@ export function PrefsProvider({ children }: { children: React.ReactNode }) {
         update((p) => (p.tipsDone[tip] ? p : { ...p, tipsDone: { ...p.tipsDone, [tip]: true } })),
       snoozeMeeting: (other: string) =>
         update((p) => ({ ...p, meetings: { ...p.meetings, [other]: { ...p.meetings[other], snoozedUntil: Date.now() + ASK_AGAIN_MS } } })),
-      saveMeeting: (other: string, answer: MeetingAnswer) =>
+      saveMeetingNote: (interactionId: string, note: string) =>
+        update((p) => ({ ...p, meetingNotes: { ...p.meetingNotes, [interactionId]: note } })),
+      saveMeeting: (other: string, answer: MeetingAnswer, interactionId?: string) =>
         update((p) => ({
           ...p,
           tipsDone: { ...p.tipsDone, confirmedMeeting: true },
+          meetingNotes: interactionId && answer.note ? { ...p.meetingNotes, [interactionId]: answer.note } : p.meetingNotes,
           meetings: { ...p.meetings, [other]: { ...answer, answeredAt: Date.now() } },
         })),
       setPrivacy: (change: Partial<Privacy>) => update((p) => ({ ...p, privacy: { ...p.privacy, ...change } })),

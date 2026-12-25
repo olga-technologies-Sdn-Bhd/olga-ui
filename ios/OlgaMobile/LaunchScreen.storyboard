@@ -23,7 +23,7 @@
                         <constraints>
                             <constraint firstItem="Lg1-oG-0Ol" firstAttribute="centerX" secondItem="Ze5-6b-2t3" secondAttribute="centerX" id="Cx1-aa-001"/>
                             <constraint firstItem="Lg1-oG-0Ol" firstAttribute="centerY" secondItem="Ze5-6b-2t3" secondAttribute="centerY" id="Cy1-aa-002"/>
-                            <constraint firstItem="Lg1-oG-0Ol" firstAttribute="width" secondItem="Ze5-6b-2t3" secondAttribute="width" multiplier="0.4" id="Wd1-aa-003"/>
+                            <constraint firstItem="Lg1-oG-0Ol" firstAttribute="width" secondItem="Ze5-6b-2t3" secondAttribute="width" multiplier="0.6" id="Wd1-aa-003"/>
                             <constraint firstItem="Lg1-oG-0Ol" firstAttribute="height" secondItem="Lg1-oG-0Ol" secondAttribute="width" multiplier="7:16" id="Ar1-aa-004"/>
                         </constraints>
                         <viewLayoutGuide key="safeArea" id="Bcu-3y-fUS"/>

@@ -1,15 +1,14 @@
 import { Check } from 'lucide-react-native';
 import { ComponentRef, useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, Easing, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Animated, AppState, Easing, Keyboard, KeyboardAvoidingView, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { coreApi } from '../../api/core';
 import { nlpApi } from '../../api/nlp';
-import { newIdempotencyKey, withRetries } from '../../api/client';
+import { withRetries } from '../../api/client';
 import type { VentureIntentSetRequest } from '../../api/types';
-import { buildContactImport, deviceContactsFrom, DIAL_CODES, IMPORT_MAX } from '../../sci/contacts';
-import { askForContactsAccess, readDeviceContacts } from '../../sci/deviceContacts';
-import { setPhoneContacts } from '../../sci/connectedContacts';
-import { rememberPhone } from '../../sci/contactSources';
+import { loadSetup, removeSetup, saveSetup, type SetupMarker } from '../../auth/setupProgress';
+import { apiSessionRevision, getApiSessionMemberId } from '../../auth/apiSession';
+import { ContactSetup } from './ContactSetup';
 import { businessesFrom } from '../../sci/business';
 import { saveBusiness } from '../../sci/businessStore';
 import { buildIntentSet, cleanTags } from '../../sci/intents';
@@ -31,7 +30,6 @@ import { haptics } from '../../utils/haptics';
 // company, industry, base, stage, customers and markets. From those it
 // drafts who they want to meet, shows the profile to confirm, and saves
 // both to the server: the profile to Core, the intent to the matching API.
-// Steps 1 and 2 of 5 (account and verification) were the sign-up itself.
 
 type Key = 'role' | 'company' | 'industry' | 'based' | 'stage' | 'customers' | 'markets';
 type Answers = Partial<Record<Key, string>> & { marketList?: string[] };
@@ -44,7 +42,7 @@ type Question = {
   // A chip that asks to type the answer instead.
   typeChip?: string;
   placeholder: string;
-  stage: 3 | 4;
+  stage: 1 | 2;
 };
 
 const QUESTIONS: Question[] = [
@@ -54,16 +52,16 @@ const QUESTIONS: Question[] = [
     chips: ['Founder or CEO', 'Director', 'Manager', 'Investor'],
     typeChip: 'Other',
     placeholder: 'Your role',
-    stage: 3,
+    stage: 1,
   },
-  { key: 'company', ask: () => 'Which company?', placeholder: 'Company name', stage: 3 },
+  { key: 'company', ask: () => 'Which company?', placeholder: 'Company name', stage: 1 },
   {
     key: 'industry',
     ask: () => 'Which industry fits best?',
     chips: ['AI and education', 'Workforce', 'SaaS', 'Fintech', 'Telco', 'Government', 'Consulting'],
     typeChip: 'Other',
     placeholder: 'Your industry',
-    stage: 3,
+    stage: 1,
   },
   {
     key: 'based',
@@ -71,20 +69,20 @@ const QUESTIONS: Question[] = [
     chips: ['Kuala Lumpur', 'Singapore', 'Jakarta'],
     typeChip: 'Somewhere else',
     placeholder: 'City',
-    stage: 3,
+    stage: 1,
   },
   {
     key: 'stage',
     ask: (a) => `Two more questions so I can find the right people. What stage is ${a.company || 'your company'} at?`,
     chips: ['Early', 'Scaling', 'Established'],
     placeholder: 'Stage',
-    stage: 4,
+    stage: 2,
   },
   {
     key: 'customers',
     ask: () => 'Who are your customers?',
     placeholder: 'e.g. Universities, TVET colleges and government agencies',
-    stage: 4,
+    stage: 2,
   },
   {
     key: 'markets',
@@ -92,11 +90,11 @@ const QUESTIONS: Question[] = [
     chips: ['Malaysia', 'Singapore', 'Indonesia', 'Thailand', 'Vietnam', 'Philippines', 'India'],
     multi: true,
     placeholder: 'Markets',
-    stage: 4,
+    stage: 2,
   },
 ];
 
-type Phase = 'ask' | 'draft' | 'editDraft' | 'confirm' | 'saving' | 'welcome';
+type Phase = 'ask' | 'draft' | 'editDraft' | 'confirm' | 'saving';
 
 const listOf = (items: string[]) =>
   items.length <= 1 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`;
@@ -137,7 +135,7 @@ export function WorkSetupScreen() {
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const { top, bottom } = useSafeAreaInsets();
-  const { name, memberId, mobile, finishWorkSetup } = useAuth();
+  const { name, memberId, needsOnboarding, finishWorkSetup, logOut } = useAuth();
   const first = name?.trim().split(/\s+/)[0] || 'there';
 
   const [index, setIndex] = useState(0);
@@ -149,20 +147,100 @@ export function WorkSetupScreen() {
   const [draft, setDraft] = useState<{ text: string; tags: string[] }>({ text: '', tags: [] });
   const [draftEdit, setDraftEdit] = useState('');
   const [offer, setOffer] = useState('');
-  const [contactsSkipped, setContactsSkipped] = useState(false);
   const [saveError, setSaveError] = useState(false);
+  const [offerMissing, setOfferMissing] = useState(false); // Save was tapped too early
+  const offerInput = useRef<ComponentRef<typeof TextInput>>(null);
+  const summaryY = useRef(0);
+  const offerY = useRef(0);
   const ventureAttempt = useRef(newId('venture'));
   const intentAttempt = useRef<{ signature: string; request: VentureIntentSetRequest } | null>(null);
-  const importedPhone = useRef(false);
+  const [ready, setReady] = useState(false);
+  const [contacts, setContacts] = useState(false);
+  const [input, setInput] = useState('');
+  const [storageError, setStorageError] = useState(false);
+  const complete = useRef(false);
+  const saving = useRef(false);
+  const lastStep = useRef('');
+  const progress = useMemo(() => ({
+    required: needsOnboarding, index, answers, thread, phase, draft, draftEdit, offer, picked, typing, input,
+    venture: ventureAttempt.current, intent: intentAttempt.current,
+  }), [needsOnboarding, index, answers, thread, phase, draft, draftEdit, offer, picked, typing, input]);
+
+  useEffect(() => {
+    if (!memberId) return;
+    let active = true;
+    void loadSetup<typeof progress & SetupMarker>(memberId).then(saved => {
+      if (!active) return;
+      if (needsOnboarding && saved?.contacts) {
+        complete.current = true;
+        setContacts(true);
+      } else if (saved && QUESTIONS[saved.index] && Array.isArray(saved.thread)) {
+        setTyping(saved.typing ?? false);
+        setInput(saved.input ?? '');
+        intentAttempt.current = saved.intent ?? null;
+        setIndex(saved.index);
+        setAnswers(saved.answers);
+        setThread(saved.thread);
+        setDraft(saved.draft);
+        setDraftEdit(saved.draftEdit);
+        setOffer(saved.offer);
+        setPicked(saved.picked);
+        setPhase(saved.phase === 'saving' ? 'confirm' : saved.phase);
+        ventureAttempt.current = saved.venture;
+      }
+      setReady(true);
+    }).catch(() => {
+      if (active) setStorageError(true);
+    });
+    return () => { active = false; };
+  }, [memberId, needsOnboarding]);
+
+  useEffect(() => {
+    if (!memberId || !ready || complete.current || progress.phase === 'saving') return;
+    function persist() {
+      if (!memberId || complete.current || saving.current) return;
+      void saveSetup(memberId, progress).then(() => setStorageError(false), () => setStorageError(true));
+    }
+    // Checkpoint answers and selections immediately. Only debounce free typing.
+    const step = JSON.stringify([progress.phase, progress.index, progress.picked, progress.typing]);
+    const changed = step !== lastStep.current;
+    lastStep.current = step;
+    if (changed) persist();
+    const timer = changed ? undefined : setTimeout(persist, 300);
+    const listener = AppState.addEventListener('change', state => {
+      if (state !== 'active') persist();
+    });
+    return () => {
+      if (timer !== undefined) clearTimeout(timer);
+      listener.remove();
+    };
+  }, [memberId, ready, progress]);
+
+  async function leave() {
+    if (!memberId || !ready || saving.current) return;
+    await saveSetup(memberId, progress).catch(() => setStorageError(true));
+    if (needsOnboarding) await logOut();
+    else finishWorkSetup(memberId);
+  }
   const scroller = useRef<ComponentRef<typeof ScrollView>>(null);
 
   const q = QUESTIONS[index];
-  const stage = phase === 'ask' ? q.stage : 5;
+  const stage = phase === 'ask' ? q.stage : 3;
+
+  // The previous signup input can still own the keyboard when work setup opens.
+  useEffect(() => {
+    Keyboard.dismiss();
+  }, []);
+
+  function revealLatest() {
+    scroller.current?.scrollToEnd({ animated: false });
+  }
 
   useEffect(() => {
-    const t = setTimeout(() => scroller.current?.scrollToEnd({ animated: true }), 60);
-    return () => clearTimeout(t);
-  }, [thread, phase, typing, picked]);
+    if (phase === 'ask') return;
+    const frame = requestAnimationFrame(revealLatest);
+    return () => cancelAnimationFrame(frame);
+  }, [phase]);
 
   function say(...items: Item[]) {
     setThread((list) => [...list, ...items]);
@@ -174,6 +252,7 @@ export function WorkSetupScreen() {
     haptics.tick();
     const next: Answers = { ...answers, [q.key]: clean, ...(list ? { marketList: list } : {}) };
     setAnswers(next);
+    setInput('');
     setTyping(false);
     setPicked([]);
     const me: Item = { id: `a${index}`, from: 'me', text: clean };
@@ -195,7 +274,16 @@ export function WorkSetupScreen() {
     setPhase('confirm');
   }
 
-  async function save(importPhone: boolean) {
+  // Save was tapped before the offer is long enough: mark the box and go to it.
+  function showOfferProblem() {
+    haptics.tick();
+    setOfferMissing(true);
+    offerInput.current?.focus();
+    // After the keyboard has opened and the list has resized.
+    setTimeout(() => scroller.current?.scrollTo({ y: Math.max(summaryY.current + offerY.current - 12, 0), animated: true }), 350);
+  }
+
+  async function save() {
     const wantText = cleanIntentText(draft.text);
     const offerText = cleanIntentText(offer);
     if (!wantText) {
@@ -203,7 +291,15 @@ export function WorkSetupScreen() {
       setPhase('editDraft');
       return;
     }
-    if (!offerText || !memberId || phase === 'saving') return;
+    if (saving.current || phase === 'saving') return;
+    if (!offerText) {
+      showOfferProblem();
+      return;
+    }
+    if (!memberId) return;
+    saving.current = true;
+    const revision = apiSessionRevision();
+    const current = () => revision === apiSessionRevision() && getApiSessionMemberId() === memberId;
     setPhase('saving');
     setSaveError(false);
     const headline = [answers.role, answers.company].filter(Boolean).join(', ').slice(0, 240);
@@ -217,9 +313,12 @@ export function WorkSetupScreen() {
       .join(' ')
       .slice(0, 2000);
     try {
+      await saveSetup(memberId, progress).catch(() => setStorageError(true));
+      if (!current()) return;
       let business = businessesFrom(await coreApi.listVentures())[0];
       if (!business) {
         const industries = await coreApi.getProfileIndustries().catch(() => []);
+        if (!current()) return;
         const selectedIndustry = answers.industry?.trim().toLowerCase();
         const industryCode = industries.find(item => item.name.toLowerCase() === selectedIndustry || item.code.toLowerCase() === selectedIndustry)?.code;
         const venture = await coreApi.createVenture({
@@ -229,7 +328,9 @@ export function WorkSetupScreen() {
         }, { idempotencyKey: ventureAttempt.current });
         business = { venture_id: venture.venture_id, name: venture.name };
       }
+      if (!current()) return;
       const profile = await coreApi.getMyProfile();
+      if (!current()) return;
       await coreApi.updateMyProfile(
         {
           display_name: profile.display_name ?? name ?? '',
@@ -252,30 +353,6 @@ export function WorkSetupScreen() {
         },
         profile.etag
       );
-      // Import before submitting the primary intents so the initial scoring job includes these contacts.
-      if (importPhone && !importedPhone.current) {
-        if (await askForContactsAccess()) {
-          const raw = await readDeviceContacts();
-          const code = DIAL_CODES.find(d => mobile?.startsWith(d.code))?.code;
-          const people = deviceContactsFrom(raw, code);
-          const seen = new Set<string>();
-          const unique = people.filter(p => {
-            const keys = [p.email?.toLowerCase(), p.phone].filter((v): v is string => !!v);
-            const duplicate = keys.some(k => seen.has(k));
-            keys.forEach(k => seen.add(k));
-            return !duplicate;
-          });
-          for (let i = 0; i < unique.length; i += IMPORT_MAX) {
-            const request = buildContactImport(unique.slice(i, i + IMPORT_MAX), memberId);
-            const key = newIdempotencyKey();
-            await withRetries(timeoutMs => coreApi.importContacts(request, { idempotencyKey: key, timeoutMs }));
-          }
-          setPhoneContacts(raw);
-          await rememberPhone(memberId);
-          importedPhone.current = true;
-        } else setContactsSkipped(true);
-      }
-
       await saveBusiness(memberId, business);
       const signature = JSON.stringify([business.venture_id, offerText, wantText, draft.tags]);
       if (intentAttempt.current?.signature !== signature) {
@@ -283,27 +360,56 @@ export function WorkSetupScreen() {
         const preview = await nlpApi.previewPrimaryIntent({ offer_text: offerText, want_text: wantText, tags });
         intentAttempt.current = { signature, request: buildIntentSet(business.venture_id, offerText, wantText, preview) };
       }
+      if (!current()) return;
+      // Keep the same intent_set_id if the app closes before the response arrives.
+      await saveSetup(memberId, { ...progress, intent: intentAttempt.current }).catch(() => setStorageError(true));
       const request = intentAttempt.current.request;
       const version = await coreApi.getSciSummary().then(s => s.projection_version).catch(() => null);
-      await withRetries(timeoutMs => nlpApi.submitVentureIntentSet(request, { timeoutMs }));
+      await withRetries(timeoutMs => {
+        if (!current()) throw new Error('Session changed');
+        return nlpApi.submitVentureIntentSet(request, { timeoutMs });
+      });
       if (version != null) await expectNewScores(memberId, version);
       await saveIntentSet(memberId, { venture_id: business.venture_id, offer_text: offerText, want_text: wantText, tags: request.tags }).catch(() => undefined);
+      if (!current()) return;
+      if (needsOnboarding) {
+        // Discard the draft. Reopening now only shows the optional contacts step.
+        await saveSetup(memberId, { required: true, contacts: true }).catch(() => setStorageError(true));
+        complete.current = true;
+        setContacts(true);
+      } else {
+        await removeSetup(memberId).catch(() => undefined);
+        complete.current = true;
+        finishWorkSetup(memberId);
+      }
       haptics.success();
-      setPhase('welcome');
     } catch {
       setSaveError(true);
       setPhase('confirm');
+    } finally {
+      saving.current = false;
     }
   }
 
-  if (phase === 'welcome') return <Welcome first={first} onDone={finishWorkSetup} styles={styles} colors={colors} />;
+  if (!ready && storageError) {
+    return (
+      <View style={[styles.page, { justifyContent: 'center', padding: 24, gap: 16 }]}>
+        <Text style={styles.error}>Couldn't read your saved progress. Please sign in again.</Text>
+        <Pressable track="setup_read_error_exit" onPress={logOut} accessibilityRole="button">
+          <Text style={styles.exit}>Sign out</Text>
+        </Pressable>
+      </View>
+    );
+  }
+  if (!ready || !memberId) return <View style={styles.page} />;
+  if (contacts) return <ContactSetup memberId={memberId} onDone={finishWorkSetup} />;
 
   const chipsFor = phase === 'ask' && !typing && q.chips;
   const activeDraft = phase === 'editDraft' ? draftEdit : draft.text;
   const draftValid = cleanIntentText(activeDraft) !== null;
 
   return (
-    <KeyboardAvoidingView style={styles.page} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+    <KeyboardAvoidingView style={styles.page} behavior="padding" enabled={!chipsFor}>
       <View style={[styles.header, { paddingTop: top + 8 }]}>
         <View style={styles.topline}>
           <View style={styles.mark}>
@@ -311,21 +417,30 @@ export function WorkSetupScreen() {
           </View>
           <View style={styles.headerText}>
             <Text style={styles.logo}>Ol-ga</Text>
-            <Text style={styles.stageText}>Setting up your account · about 3 min</Text>
+            <Text style={styles.stageText}>Complete your profile</Text>
           </View>
-          <Text style={styles.count}>{stage} of 5</Text>
-          <Pressable track="work_setup_skip" onPress={finishWorkSetup} hitSlop={10} accessibilityRole="button">
-            <Text style={styles.skip}>Skip</Text>
+          <Text style={styles.count}>{stage} of 3</Text>
+          <Pressable track={needsOnboarding ? 'work_setup_sign_out' : 'work_setup_back'} disabled={phase === 'saving'} onPress={leave} hitSlop={10} accessibilityRole="button">
+            <Text style={styles.exit}>{needsOnboarding ? 'Sign out' : 'Back'}</Text>
           </Pressable>
         </View>
+        {storageError && <Text style={styles.error}>Couldn't save progress on this phone. Keep the app open.</Text>}
         <View style={styles.progress} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-          {[1, 2, 3, 4, 5].map((n) => (
+          {[1, 2, 3].map((n) => (
             <View key={n} style={[styles.segment, n <= stage && styles.segmentOn]} />
           ))}
         </View>
       </View>
 
-      <ScrollView ref={scroller} style={styles.flex} contentContainerStyle={styles.thread} keyboardShouldPersistTaps="handled">
+      <ScrollView
+        ref={scroller}
+        style={styles.flex}
+        contentContainerStyle={styles.thread}
+        keyboardShouldPersistTaps="handled"
+        removeClippedSubviews={false}
+        onLayout={phase === 'ask' ? revealLatest : undefined}
+        onContentSizeChange={phase === 'ask' ? revealLatest : undefined}
+      >
         {thread.map((item) => (
           <Bubble key={item.id} item={item} styles={styles} />
         ))}
@@ -406,37 +521,41 @@ export function WorkSetupScreen() {
         )}
 
         {(phase === 'confirm' || phase === 'saving') && (
-          <View style={styles.summary}>
+          <View style={styles.summary} onLayout={(e) => { summaryY.current = e.nativeEvent.layout.y; }}>
             <View style={styles.summaryHead}>
               <View style={styles.initials}>
                 <Text style={styles.initialsText}>{(name ?? '?').trim().split(/\s+/).map((p) => p[0]).slice(0, 2).join('').toUpperCase()}</Text>
               </View>
               <View style={styles.flex}>
                 <Text style={styles.summaryName}>{name}</Text>
-                <Text style={styles.summarySub}>Email and mobile verified</Text>
+                <Text style={styles.summarySub}>Review your details</Text>
               </View>
             </View>
             <Row label="Role" value={[answers.role, answers.company].filter(Boolean).join(', ')} styles={styles} />
             <Row label="Industry" value={[answers.industry, answers.stage].filter(Boolean).join(' · ')} styles={styles} />
             <Row label="Based in" value={answers.based} styles={styles} />
             <Row label="Markets" value={answers.marketList?.join(', ')} styles={styles} />
-            <IntentTextInput kind="offer" value={offer} onChangeText={setOffer} editable={phase !== 'saving'} />
+            <View onLayout={(e) => { offerY.current = e.nativeEvent.layout.y; }}>
+              <IntentTextInput
+                kind="offer"
+                value={offer}
+                onChangeText={setOffer}
+                editable={phase !== 'saving'}
+                inputRef={offerInput}
+                requiredError={offerMissing ? 'Add what you offer (at least 50 characters).' : undefined}
+              />
+            </View>
             <Row label="Who you want to meet" value={draft.text} styles={styles} />
-            <Text style={styles.never}>Import your phone contacts into SCI™ to score them against your goals. No invitations are sent.</Text>
-            {contactsSkipped && <Text style={styles.never}>Contacts permission was declined. You can import contacts later.</Text>}
             <Text style={styles.never}>Ol-ga never reads your messages. You can change all of this later in Account.</Text>
             {saveError && <Text style={styles.error}>Couldn't save your profile. Check your connection and try again.</Text>}
             <Pressable
               track="work_setup_save"
-              onPress={() => save(true)}
-              disabled={phase === 'saving' || !cleanIntentText(offer)}
+              onPress={save}
+              disabled={phase === 'saving'}
               accessibilityRole="button"
               style={({ pressed }) => [styles.btn, styles.btnInk, styles.btnWide, (pressed || phase === 'saving') && styles.pressed]}
             >
-              <Text style={styles.btnInkText}>{phase === 'saving' ? 'Saving…' : 'Save & import contacts'}</Text>
-            </Pressable>
-            <Pressable track="work_setup_save_no_contacts" onPress={() => save(false)} disabled={phase === 'saving' || !cleanIntentText(offer)} accessibilityRole="button" style={[styles.btn, styles.btnOutline, styles.btnWide]}>
-              <Text style={styles.btnOutlineText}>Save without contacts</Text>
+              <Text style={styles.btnInkText}>{phase === 'saving' ? 'Saving…' : 'Save profile'}</Text>
             </Pressable>
           </View>
         )}
@@ -445,9 +564,9 @@ export function WorkSetupScreen() {
       {/* Typing: free answers, or "Other" for a chip question. */}
       {phase === 'ask' && (!q.chips || typing) && (
         <View style={[styles.composer, { paddingBottom: Math.max(bottom, 10) }]}>
-          <ChatComposer key={`${q.key}-${typing}`} placeholder={q.placeholder} inputLabel={q.placeholder} submitLabel="Send" onSubmit={(v) => answer(v)} />
+          <ChatComposer key={`${q.key}-${typing}`} value={input} onChangeText={setInput} placeholder={q.placeholder} inputLabel={q.placeholder} submitLabel="Send" onSubmit={(v) => answer(v)} />
           {typing && (
-            <Text style={styles.back} onPress={() => setTyping(false)} suppressHighlighting accessibilityRole="button">
+            <Text style={styles.back} onPress={() => { setInput(''); setTyping(false); }} suppressHighlighting accessibilityRole="button">
               Pick from the list instead
             </Text>
           )}
@@ -487,24 +606,6 @@ function Row({ label, value, styles }: { label: string; value?: string; styles: 
   );
 }
 
-function Welcome({ first, onDone, styles, colors }: { first: string; onDone: () => void; styles: ReturnType<typeof makeStyles>; colors: ThemeColors }) {
-  const pop = useRef(new Animated.Value(0)).current;
-  useEffect(() => {
-    Animated.spring(pop, { toValue: 1, useNativeDriver: true, friction: 6 }).start();
-    const t = setTimeout(onDone, 2400);
-    return () => clearTimeout(t);
-  }, [pop, onDone]);
-  return (
-    <Pressable track="work_setup_welcome" onPress={onDone} style={styles.welcome} accessibilityRole="button" accessibilityLabel={`Welcome to Ol-ga, ${first}. Continue`}>
-      <Animated.View style={[styles.welcomeMark, { transform: [{ scale: pop }] }]}>
-        <OlgaMark size={64} color={colors.text} />
-      </Animated.View>
-      <Text style={styles.welcomeTitle}>Welcome to Ol-ga, {first}</Text>
-      <Text style={styles.welcomeSub}>Account created · Profile ready</Text>
-    </Pressable>
-  );
-}
-
 const makeStyles = (colors: ThemeColors) =>
   StyleSheet.create({
     page: { flex: 1, backgroundColor: colors.bg },
@@ -516,12 +617,12 @@ const makeStyles = (colors: ThemeColors) =>
     logo: { fontFamily: fonts.headingExtraBold, fontSize: 15, fontWeight: semibold, color: colors.text },
     stageText: { fontSize: 11.5, color: colors.muted },
     count: { fontSize: 12, color: colors.muted },
-    skip: { fontFamily: fonts.bodyBold, fontSize: 12.5, fontWeight: semibold, color: colors.text, marginLeft: 6 },
+    exit: { fontFamily: fonts.bodyBold, fontSize: 12.5, fontWeight: semibold, color: colors.text, marginLeft: 6 },
     progress: { flexDirection: 'row', gap: 4 },
     segment: { flex: 1, height: 3, borderRadius: 2, backgroundColor: colors.progressTrack },
     segmentOn: { backgroundColor: colors.accent },
 
-    thread: { flexGrow: 1, justifyContent: 'flex-end', paddingHorizontal: 16, paddingTop: 16, paddingBottom: 12, gap: 8 },
+    thread: { paddingHorizontal: 16, paddingTop: 16, paddingBottom: 12, gap: 8 },
     bubble: { maxWidth: '86%', paddingHorizontal: 13, paddingVertical: 9, borderRadius: 16 },
     theirs: { alignSelf: 'flex-start', backgroundColor: colors.surface2, borderTopLeftRadius: 4 },
     mine: { alignSelf: 'flex-end', backgroundColor: colors.ink, borderTopRightRadius: 4 },
@@ -565,8 +666,4 @@ const makeStyles = (colors: ThemeColors) =>
     composer: { paddingHorizontal: 16, paddingTop: 6, gap: 6, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line },
     back: { fontSize: 12.5, color: colors.muted, textAlign: 'center', paddingVertical: 2 },
 
-    welcome: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 10, backgroundColor: colors.bg, padding: 24 },
-    welcomeMark: { marginBottom: 12 },
-    welcomeTitle: { fontFamily: fonts.headingExtraBold, fontSize: 22, fontWeight: semibold, color: colors.text, textAlign: 'center' },
-    welcomeSub: { fontSize: 13, color: colors.muted },
   });
