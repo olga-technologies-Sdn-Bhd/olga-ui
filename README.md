@@ -35,7 +35,7 @@ As of 18 Dec 2026. `develop` is build **19** (`versionCode` / `CURRENT_PROJECT_V
 
 | Area | What works |
 | --- | --- |
-| Sign up and sign in | In-app email and phone codes, direct Apple and Google sign-in, optional resumable profile setup |
+| Sign up and sign in | In-app email and phone codes, direct Apple and Google sign-in, required new-account profile setup that resumes on the same device, optional contact import |
 | Home | Social Capital card, Updates from `GET /v1/me/updates` (Commits waiting, new connections, events), Ol-ga places, This week |
 | Network | SCI ring and list, person page with private notes and next step, contact import (phone, Google), invitations by link and QR |
 | Go Live | Live at an event or Anywhere, matches with fit %, filters, Commits left, Extend and End live session, nearby (Bluetooth) |

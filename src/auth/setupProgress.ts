@@ -6,24 +6,39 @@ let writes = Promise.resolve();
 
 export async function loadSetup<T>(id: string): Promise<T | undefined> {
   await writes;
-  try {
-    const record = await Keychain.getGenericPassword({ service: service(id) });
-    return record ? JSON.parse(record.password) as T : undefined;
-  } catch { return undefined; }
+  const read = () => Keychain.getGenericPassword({ service: service(id) });
+  // A transient Keychain failure must not look like a completed signup.
+  const record = await read().catch(read);
+  return record ? JSON.parse(record.password) as T : undefined;
+}
+
+// Only a new signup marks setup as required. Older drafts are voluntary edits.
+export type SetupMarker = { required?: boolean; contacts?: boolean };
+
+export async function requiresSetup(id: string, newSignup = false) {
+  if ((await loadSetup<SetupMarker>(id))?.required === true) return true;
+  if (!newSignup) return false;
+  await saveSetup(id, { required: true });
+  return true;
 }
 
 export function saveSetup(id: string, state: object) {
   const payload = JSON.stringify(state);
-  writes = writes.then(async () => {
-    await Keychain.setGenericPassword('setup', payload, {
+  const save = writes.then(async () => {
+    const result = await Keychain.setGenericPassword('setup', payload, {
       service: service(id), accessible: Keychain.ACCESSIBLE.WHEN_UNLOCKED_THIS_DEVICE_ONLY,
     });
-  }).catch(() => undefined);
-  return writes;
+    if (!result) throw new Error('Could not save setup progress');
+  });
+  writes = save.catch(() => undefined);
+  return save;
 }
 
 export function removeSetup(id: string) {
-  const clear = writes.then(async () => { await Keychain.resetGenericPassword({ service: service(id) }); });
+  const clear = writes.then(async () => {
+    const remove = () => Keychain.resetGenericPassword({ service: service(id) });
+    await remove().catch(remove);
+  });
   writes = clear.catch(() => undefined);
   return clear;
 }

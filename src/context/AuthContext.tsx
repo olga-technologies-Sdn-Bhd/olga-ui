@@ -11,7 +11,7 @@ import type { ContactProvider, DeletionProof, Profile } from '../api/types';
 import { clearNearby } from '../nearby/store';
 import { registerDevice, removeDevice } from '../chat/device';
 import { clearSocial, Verified } from '../auth/interactive';
-import { removeSetup } from '../auth/setupProgress';
+import { removeSetup, requiresSetup } from '../auth/setupProgress';
 import { removeMemberPrefs } from './memberPrefsStore';
 import { onPushTokenChange, pushRegistration } from '../push/push';
 import { clearPendingText } from '../chat/textOutbox';
@@ -44,7 +44,7 @@ type AuthState = {
   social: StoredMember['social'];
   needsWorkSetup: boolean;
   startWorkSetup: () => void;
-  finishWorkSetup: () => void;
+  finishWorkSetup: (id: string) => void;
   logOut: () => Promise<void>;
   contactUpdated: (profile: Profile, provider: ContactProvider, value: string) => Promise<boolean>;
   // Files the deletion request with Core, then signs out and forgets this
@@ -88,10 +88,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const clearNotice = useCallback(() => setNotice(null), []);
 
   const [needsWorkSetup, setNeedsWorkSetup] = useState(false);
+  const [requiredFor, setRequiredFor] = useState<string | null>(null);
   const applyMember = useCallback((next: StoredMember | null) => {
     // Imported address books belong to whoever connected them.
     if (next?.member_id !== memberRef.current?.member_id) clearConnectedContacts();
-    if (!next) setNeedsWorkSetup(false);
+    if (!next) {
+      setNeedsWorkSetup(false);
+      setRequiredFor(null);
+    }
     memberRef.current = next;
     setMember(next);
   }, []);
@@ -192,7 +196,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [signedInMemberId]);
 
   useEffect(() => {
-    Promise.all([loadMemberStore(), restoreApiSession(), restoreDeletionReceipt()]).then(([loaded]) => setStore(loaded));
+    Promise.all([loadMemberStore(), restoreApiSession(), restoreDeletionReceipt()]).then(async ([loaded]) => {
+      const id = loaded.current ? loaded.members[loaded.current]?.member_id : undefined;
+      // Resolve the local marker before allowing the navigator to render Home.
+      if (id && id === getApiSessionMemberId() && !pendingReceipt(id)) {
+        try {
+          if (await requiresSetup(id)) setRequiredFor(id);
+        } catch {
+          setNotice("Couldn't read setup on this phone. Please sign in again.");
+          setStore({ ...loaded, current: null });
+          return;
+        }
+      }
+      setStore(loaded);
+    });
   }, []);
 
   const currentKey = store?.current;
@@ -262,7 +279,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [storesLoaded, store, applyMember, persist]);
 
   const startWorkSetup = useCallback(() => setNeedsWorkSetup(true), []);
-  const finishWorkSetup = useCallback(() => setNeedsWorkSetup(false), []);
+  const finishWorkSetup = useCallback((id: string) => {
+    if (memberRef.current?.member_id !== id) return;
+    setRequiredFor(null);
+    setNeedsWorkSetup(false);
+  }, []);
 
   const completeLogin = useCallback(async (verified: Verified, name?: string) => {
     if (verified.existing !== (name === undefined) || Date.now() >= verified.expires)
@@ -282,8 +303,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const latest = await loadMemberStore();
     if (revision !== apiSessionRevision() || getApiSessionMemberId() !== next.member_id)
       throw new ApiError(401, 'SESSION_CHANGED', 'Please sign in again.');
+    const required = await requiresSetup(next.member_id, !verified.existing);
+    if (revision !== apiSessionRevision()) return;
     await persist(withMember({ ...latest, current: key }, key, next));
     if (revision !== apiSessionRevision()) return;
+    setRequiredFor(required ? next.member_id : null);
     applyMember(next);
     trackEvent('login');
   }, [applyMember, persist]);
@@ -392,7 +416,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     () => ({
       isAuthenticated: member !== null,
       isRestoring,
-      needsOnboarding: false,
+      needsOnboarding: member !== null && member.member_id === requiredFor,
       social: member?.social,
       email: (member && !member.social && currentKey && !isPhoneKey(currentKey) ? currentKey : null),
       memberId: member?.member_id ?? null,
@@ -412,6 +436,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       currentKey,
       isRestoring,
       member,
+      requiredFor,
       completeLogin,
       startWorkSetup,
       needsWorkSetup,
