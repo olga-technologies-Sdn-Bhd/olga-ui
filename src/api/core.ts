@@ -650,6 +650,14 @@ export const coreApi = {
 
   // Files a request to delete this member's account (202). Pass the same
   // idempotencyKey when retrying the same request.
-  requestAccountDeletion: (proof: PrivacyRequestCreate['proof'], options: RequestOptions) =>
-    client.post<PrivacyRequestResponse>('/v1/me/privacy-requests', { request_type: 'DELETE', confirmed: true, proof } satisfies PrivacyRequestCreate, options),
+  requestAccountDeletion: async (proof: PrivacyRequestCreate['proof'], options: RequestOptions) => {
+    const { status, data, headers } = await client.send<PrivacyRequestResponse>('POST', '/v1/me/privacy-requests',
+      { request_type: 'DELETE', confirmed: true, proof } satisfies PrivacyRequestCreate, options);
+    // Only a confirmed deletion receipt permits local cleanup and a success notice.
+    if (status !== 202 || data?.request_type !== 'DELETE' || data.status !== 'PROCESSING' ||
+        typeof data.privacy_request_id !== 'string' || !data.privacy_request_id.trim()) {
+      throw new ApiError(status, INVALID_RESPONSE, 'Could not confirm account deletion.', headers.get('X-Correlation-Id') ?? undefined);
+    }
+    return data;
+  },
 };

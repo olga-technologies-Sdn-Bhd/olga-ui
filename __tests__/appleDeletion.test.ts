@@ -44,7 +44,8 @@ describe.each(['ios', 'android'])('Apple deletion on %s', os => {
     setAccessTokenProvider(() => 'member-session');
     const original = global.fetch;
     const request = jest.fn().mockResolvedValue({
-      ok: true, status: 202, text: async () => JSON.stringify({ status: 'PROCESSING' }),
+      ok: true, status: 202,
+      text: async () => JSON.stringify({ privacy_request_id: 'request-1', request_type: 'DELETE', status: 'PROCESSING' }),
     });
     global.fetch = request;
     try {
@@ -58,6 +59,29 @@ describe.each(['ios', 'android'])('Apple deletion on %s', os => {
         request_type: 'DELETE', confirmed: true,
         proof: { provider: 'EMAIL', value: alias, verification_token: idToken },
       });
+    } finally {
+      global.fetch = original;
+    }
+  });
+
+  it('requires an accepted deletion receipt before reporting success', async () => {
+    const { coreApi } = require('../src/api/core');
+    const original = global.fetch;
+    const proof = { provider: 'EMAIL', value: alias, verification_token: 'test-proof' };
+    const receipt = { privacy_request_id: 'request-1', request_type: 'DELETE', status: 'PROCESSING' };
+    const headers = { get: () => null };
+    try {
+      for (const body of [null, { ...receipt, status: 'OPEN' }, { ...receipt, request_type: 'EXPORT' },
+        { ...receipt, privacy_request_id: '' }]) {
+        global.fetch = jest.fn().mockResolvedValue({ ok: true, status: 202, headers, text: async () => JSON.stringify(body) });
+        await expect(coreApi.requestAccountDeletion(proof, { idempotencyKey: 'retry' }))
+          .rejects.toMatchObject({ code: 'INVALID_RESPONSE' });
+      }
+      global.fetch = jest.fn().mockResolvedValue({
+        ok: false, status: 409, headers, text: async () => JSON.stringify({ code: 'PRIVACY_REQUEST_ALREADY_OPEN' }),
+      });
+      await expect(coreApi.requestAccountDeletion(proof, { idempotencyKey: 'retry' }))
+        .rejects.toMatchObject({ status: 409, code: 'PRIVACY_REQUEST_ALREADY_OPEN' });
     } finally {
       global.fetch = original;
     }

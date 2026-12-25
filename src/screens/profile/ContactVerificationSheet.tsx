@@ -157,11 +157,14 @@ export function ContactVerificationSheet({ provider, profile, onClose, onSaved, 
       }
       if (onConfirmed && !(err instanceof OtpFeedback))
         reportDeletionFailure(verifying ? 'verification' : 'submit', method.current, err);
-      const message = err instanceof OtpFeedback ? err.message
-        : verifying && method.current === 'apple' && !(err instanceof NativeAuthError)
-          ? 'Apple sign-in could not finish. Try again or verify another registered contact.'
-          : verificationMessage(err);
+      let message = err instanceof OtpFeedback ? err.message : verificationMessage(err);
+      if (verifying && method.current === 'apple' && !(err instanceof NativeAuthError)) {
+        message = 'Apple sign-in could not finish. Try again or verify another registered contact.';
+      }
       if (onConfirmed && currentProof.current && err instanceof ApiError) {
+        if (err.code === 'INVALID_RESPONSE' || err.code === 'PRIVACY_REQUEST_ALREADY_OPEN' || err.status === 0) {
+          message = 'We could not confirm whether deletion started. Retry deletion to send the same request again.';
+        }
         if (['SESSION_CHANGED', 'CONTACT_VERIFICATION_REQUIRED', 'EMAIL_VERIFICATION_REQUIRED', 'CONTACT_ACCOUNT_MISMATCH',
           'ENTRA_IDENTITY_REQUIRED', 'ENTRA_IDENTITY_BINDING_FAILED'].includes(err.code)) {
           reset();

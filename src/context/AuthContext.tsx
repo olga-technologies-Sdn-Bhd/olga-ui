@@ -567,20 +567,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       try {
         await coreApi.requestAccountDeletion(proof, { idempotencyKey });
       } catch (error) {
-        // Already requested (e.g. from another phone): same outcome, carry on.
-        const alreadyOpen = error instanceof ApiError && error.status === 409 && error.code === 'PRIVACY_REQUEST_ALREADY_OPEN';
-        if (!alreadyOpen) {
-          // Not a member any more: back to sign-up, as at app start.
-          if (error instanceof ApiError && error.status === 404 && error.code === 'MEMBER_NOT_REGISTERED') {
-            if (memberRef.current?.member_id === memberId) memberRef.current = null;
-            await forgetAllSources(memberId).catch(() => undefined);
-            await clearCache(memberId);
-            await clearPendingText(memberId).catch(() => false);
-            await persist(withoutMember(await loadMemberStore(), memberKey));
-            applyMember(null);
-          }
-          throw error;
+        // A missing member requires sign-up again, but does not confirm deletion.
+        if (error instanceof ApiError && error.status === 404 && error.code === 'MEMBER_NOT_REGISTERED' &&
+            memberRef.current?.member_id === memberId) {
+          memberRef.current = null;
+          await forgetAllSources(memberId).catch(() => undefined);
+          await clearCache(memberId);
+          await clearPendingText(memberId).catch(() => false);
+          await persist(withoutMember(await loadMemberStore(), memberKey));
+          applyMember(null);
         }
+        throw error;
       }
       // Core has accepted deletion. A Keychain failure must never trigger another POST.
       if (memberRef.current?.member_id !== memberId) return;
