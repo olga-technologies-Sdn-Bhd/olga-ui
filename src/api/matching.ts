@@ -45,12 +45,9 @@ async function pollUntil<T>(fn: () => Promise<T>, done: (value: T) => boolean, d
 export const GENERAL_CONTEXT = 'GENERAL';
 // Go Live > Anywhere shares general intents until their expires_at.
 // Stopping uses a server operation; STOP_AFTER_MS is only for draft intents.
-const DAY_MS = 24 * 60 * 60 * 1000;
-export const GENERAL_DURATIONS = [
-  { ms: DAY_MS, label: '1 day', short: '1d' },
-  { ms: 7 * DAY_MS, label: '1 week', short: '1w' },
-  { ms: 30 * DAY_MS, label: '30 days', short: '30d' },
-];
+export function liveMinutes(value: unknown): number {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 5 && value <= 120 ? value : 60;
+}
 const STOP_AFTER_MS = 60 * 1000;
 
 type FindMatchesInput = {
@@ -64,6 +61,7 @@ type FindMatchesInput = {
   // General: don't re-save an intent whose text hasn't changed and that
   // still has over half its time left without outlasting expiresAt (each
   // save is reprocessed, ~20 s on dev).
+  prepareOnly?: boolean;
   keepUnchanged?: boolean;
   shareId?: string;
   onPublished?: (status: LiveStatus) => void;
@@ -208,7 +206,7 @@ export async function findMatches(input: FindMatchesInput): Promise<MatchCard[]>
 }
 
 async function performFindMatches(
-  { contextId, expiresAt, wantText, offerText, minMatchPercent, keepUnchanged, sharingVersion, shareId, onPublished }: FindMatchesInput,
+  { contextId, expiresAt, wantText, offerText, minMatchPercent, keepUnchanged, prepareOnly, sharingVersion, shareId, onPublished }: FindMatchesInput,
   options: (write?: boolean, until?: number) => RequestOptions,
   check: () => void,
   searchDeadline: number,
@@ -292,8 +290,9 @@ async function performFindMatches(
   if (status === 'FAILED') throw new MatchingError('INTENT_FAILED');
   if (status !== 'MATCH_READY') throw new MatchingError('TIMED_OUT');
 
-  // Publish only a ready WANT, using the version captured before writing.
   check();
+  if (prepareOnly) return [];
+  // Publish only a ready WANT, using the version captured before writing.
   if (contextId === GENERAL_CONTEXT && sharingVersion) {
     const published = await coreApi.publishSharing(intentId, expiresAt, sharingVersion, options(true), shareId);
     check();

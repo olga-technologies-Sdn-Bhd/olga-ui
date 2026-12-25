@@ -487,6 +487,10 @@ export const coreApi = {
   // start until the end. A repeat scan returns the same check-in.
   checkInToEvent: (eventId: string, token: string, options?: RequestOptions) =>
     client.post<EventRegistration>(`/v1/events/${encodeURIComponent(eventId)}/check-in`, { token }, options),
+  primaryIntent: () => client.get<import('./types').PrimaryIntent>('/v1/me/primary-intent', { timeoutMs: 12000 }),
+  removePrimaryIntent: (version: string) => client.del<void>('/v1/me/primary-intent',
+    { headers: { 'If-Match': version } }),
+  retrySci: () => client.post('/v1/sci/retry', {}),
   // Starts Live Mode, or extends the same session when already live.
   liveStatus: () => client.get<LiveStatus>('/v1/me/live-status', { timeoutMs: 10000 }),
   saveLivePreferences: (paused: boolean, commitFrom: LiveStatus['commit_from'], version: string) =>

@@ -1,3 +1,4 @@
+import { features } from '../../config/features';
 import { useFocusEffect } from '@react-navigation/native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { ArrowLeft, Briefcase, ChevronRight, Info, Search, UserPlus } from 'lucide-react-native';
@@ -197,7 +198,7 @@ function MemberSciScreen({ navigation, route }: Props) {
           </Pressable>
           <Text style={styles.sub}>Connections with a match of 30% or higher. Tap the info icon to learn more.</Text>
           <NetworkRing count={sciCount} goal={countOrNull(displayedSummary?.goal?.goal_value)} people={closest} meInitials={initialsOf(name ?? '')} />
-          {(updating || !!summary) && <SciRefreshStatus updating={updating} slow={timedOut} onRetry={restartPolling} />}
+          {(updating || !!summary) && <SciRefreshStatus summary={summary} onSetup={() => navigation.navigate('Business', { setup: true })} updating={updating} slow={timedOut} onRetry={restartPolling} />}
 
           <View style={styles.legend}>
             {LAYERS.map((l) => (
@@ -262,16 +263,18 @@ function MemberSciScreen({ navigation, route }: Props) {
             )}
           </View>
 
-          <Pressable track="sci_business" onPress={openBusiness} style={styles.linkRow} accessibilityRole="button">
-            <View style={styles.linkIcon}>
-              <Briefcase size={18} color={colors.text} strokeWidth={1.8} />
-            </View>
-            <View style={styles.rowText}>
-              <Text style={styles.name}>{business ? 'Your business' : 'Add your business'}</Text>
-              <Text style={styles.sub}>{business ? `${business.name} · View goals or connect contacts` : 'Set your goals to find relevant people'}</Text>
-            </View>
-            <ChevronRight size={18} color={colors.muted} />
-          </Pressable>
+          {features.sciBusiness && (
+            <Pressable track="sci_business" onPress={openBusiness} style={styles.linkRow} accessibilityRole="button">
+              <View style={styles.linkIcon}>
+                <Briefcase size={18} color={colors.text} strokeWidth={1.8} />
+              </View>
+              <View style={styles.rowText}>
+                <Text style={styles.name}>{business ? 'Your business' : 'Add your business'}</Text>
+                <Text style={styles.sub}>{business ? `${business.name} · View goals or connect contacts` : 'Set your goals to find relevant people'}</Text>
+              </View>
+              <ChevronRight size={18} color={colors.muted} />
+            </Pressable>
+          )}
         </>
       )}
 

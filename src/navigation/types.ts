@@ -33,9 +33,9 @@ export type HomeStackParamList = {
   // What Ol-ga sends push notifications about.
   Notifications: undefined;
   // The member's Business or Project, the start of their Social Capital Index.
-  Business: undefined;
+  Business: { resumeLive?: string; setup?: boolean } | undefined;
   // What the business offers and wants (OFFER and WANT).
-  OfferWant: { ventureId: string };
+  OfferWant: { ventureId: string; resumeLive?: string };
   // The business's Social Capital Index: the people scored for it.
   Sci: { ventureId?: string; name?: string } | undefined;
   // Everyone in the SCI, with search and band filters; band preselects one.
@@ -58,8 +58,8 @@ export type HomeStackParamList = {
 };
 
 export type GoLiveStackParamList = {
-  GoLive: undefined;
-  Filters: { draftGoal?: string } | undefined;
+  GoLive: { resumeLive?: string } | undefined;
+  Filters: { draftGoal?: string; eventId?: string } | undefined;
   LiveMatches: undefined;
   EmptyRoom: undefined;
   Commit: { memberId: string; meetAgain?: boolean; displayName?: string; attemptId?: string };

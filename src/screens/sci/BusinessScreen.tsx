@@ -23,13 +23,19 @@ type Props = NativeStackScreenProps<HomeStackParamList, 'Business'>;
 
 // The member's Business or Project, the start of their Social Capital Index.
 // The API has no list call, so the saved one is kept on this phone.
-export function BusinessScreen({ navigation }: Props) {
+export function BusinessScreen({ navigation, route }: Props) {
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const { memberId } = useAuth();
   const [loading, setLoading] = useState(true);
   const [business, setBusiness] = useState<SavedBusiness | null>(null);
   const [name, setName] = useState('');
+  const resumeLive = route.params?.resumeLive;
+  useEffect(() => {
+    if (business && route.params?.setup && navigation.isFocused()) {
+      navigation.replace('OfferWant', { ventureId: business.venture_id, resumeLive });
+    }
+  }, [business, route.params?.setup, navigation, resumeLive]);
   const [saving, setSaving] = useState(false);
   // Trying again with the same name reuses the same ID and key, so a lost
   // answer never makes a second business; a new name is a new action.
@@ -109,7 +115,7 @@ export function BusinessScreen({ navigation }: Props) {
               </View>
             </View>
           </Card>
-          <Button track="your_goals" label="Your goals" onPress={() => navigation.navigate('OfferWant', { ventureId: business.venture_id })} />
+          <Button track="your_goals" label="Your goals" onPress={() => navigation.navigate('OfferWant', { ventureId: business.venture_id, resumeLive })} />
           <Button track="invite_people" label="Invite people" variant="secondary" onPress={() => navigation.navigate('ConnectContacts', { ventureId: business.venture_id })} />
           <Button track="your_network"
             label="View your network"

@@ -34,6 +34,8 @@ const KINDS: { key: string; icon: LucideIcon | typeof GoLiveMark; title: string;
     sub: 'Someone wants to meet you, time to meet, and did you meet',
     purposes: ['CONNECTION_REQUEST', 'CONNECTION_ACCEPTED', 'INTRODUCTION_REQUEST', 'MEETING_TIME', 'MEETING_CONFIRM'],
   },
+  { key: 'intent', icon: GoLiveMark, title: 'Intent setup', sub: 'A reminder if you skip your goals', purposes: ['INTENT_MISSING'] },
+  { key: 'review', icon: GoLiveMark, title: 'Review my intent', sub: 'Remind me after 90 days without changing my goals', purposes: ['INTENT_REVIEW'] },
   { key: 'golive', icon: GoLiveMark, title: 'Go Live matches', sub: 'New people who fit what you’re looking for', purposes: ['MATCH'] },
   {
     key: 'events',
@@ -61,11 +63,13 @@ export function NotificationsScreen({ navigation }: Props) {
     pushAllowed().then(setAllowed).catch(() => setAllowed(null));
     try {
       const saved = await withRetries((timeoutMs) => coreApi.getNotificationPreferences({ timeoutMs }));
-      setOff(new Set(saved.filter((p) => !p.push_enabled).map((p) => p.purpose_code)));
+      const disabled = new Set(saved.filter(p => !p.push_enabled).map(p => p.purpose_code));
+      if (!saved.some(p => p.purpose_code === 'INTENT_REVIEW')) disabled.add('INTENT_REVIEW');
+      setOff(disabled);
     } catch (e) {
       // Older Core without the list: everything starts on, as it does on the server.
       if (e instanceof ApiError && (e.status === 404 || e.status === 405)) {
-        setOff(new Set());
+        setOff(new Set(['INTENT_REVIEW']));
         return;
       }
       const line = safeLogLine('Load notification settings', e);

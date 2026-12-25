@@ -1,3 +1,4 @@
+import { features } from '../../config/features';
 import { BottomTabScreenProps } from '@react-navigation/bottom-tabs';
 import { CompositeScreenProps, useFocusEffect } from '@react-navigation/native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
@@ -182,9 +183,11 @@ export function EventsScreen({ navigation, route }: Props) {
         {cancelled ? (
           <Text style={[styles.tagPast, { color: colors.danger }]}>Cancelled</Text>
         ) : !isPast && !!memberId && event.host_member_id === memberId ? (
-          <View style={styles.tag}>
-            <Text style={styles.tagGoing}>Hosting</Text>
-          </View>
+          features.hosting && (
+            <View style={styles.tag}>
+              <Text style={styles.tagGoing}>Hosting</Text>
+            </View>
+          )
         ) : mine && !isPast ? (
           <View style={styles.tag}>
             <Check size={11} color={colors.positive} strokeWidth={3} />
@@ -231,15 +234,17 @@ export function EventsScreen({ navigation, route }: Props) {
           >
             <ScanLine size={22} color={colors.text} strokeWidth={2} />
           </Pressable>
-          <Pressable track="olgo_host"
-            onPress={() => navigation.navigate('HostEvent')}
-            accessibilityRole="button"
-            accessibilityLabel="Host an event with Ol-go"
-            style={({ pressed }) => [styles.olgo, pressed && styles.rowPressed]}
-          >
-            <Plus size={15} color={colors.onBrand} strokeWidth={2.6} />
-            <Text style={styles.olgoText}>Ol-go</Text>
-          </Pressable>
+          {features.hosting && (
+            <Pressable track="olgo_host"
+              onPress={() => navigation.navigate('HostEvent')}
+              accessibilityRole="button"
+              accessibilityLabel="Host an event with Ol-go"
+              style={({ pressed }) => [styles.olgo, pressed && styles.rowPressed]}
+            >
+              <Plus size={15} color={colors.onBrand} strokeWidth={2.6} />
+              <Text style={styles.olgoText}>Ol-go</Text>
+            </Pressable>
+          )}
         </View>
 
         {/* Events | Places, as one segmented control. */}
@@ -263,6 +268,7 @@ export function EventsScreen({ navigation, route }: Props) {
         {section === 'events' && (
           <View style={styles.filters}>
             {([['upcoming', 'For you'], ['hosting', 'Hosting'], ['past', 'Past']] as const).map(([key, label]) => {
+              if (key === 'hosting' && !features.hosting) return null;
               const on = tab === key;
               return (
                 <Pressable track="events_tab"
@@ -295,7 +301,11 @@ export function EventsScreen({ navigation, route }: Props) {
 
       {section === 'places' && (
         <View style={styles.flex}>
-          <PlacesView paddingBottom={paddingBottom} onOpen={(p) => navigation.navigate('PlaceDetail', { placeId: p.place_id })} />
+          {features.places ? (
+            <PlacesView paddingBottom={paddingBottom} onOpen={(p) => navigation.navigate('PlaceDetail', { placeId: p.place_id })} />
+          ) : (
+            <Text style={styles.note}>Coming soon</Text>
+          )}
         </View>
       )}
       <View style={[styles.flex, section === 'places' && styles.hidden]}>
@@ -358,7 +368,7 @@ export function EventsScreen({ navigation, route }: Props) {
             </>
           )}
 
-          {tab === 'hosting' && (
+          {features.hosting && tab === 'hosting' && (
             <HostingTab
               onCreate={() => navigation.navigate('HostEvent')}
               onOpen={(eventId) => navigation.navigate('HostedEvent', { eventId })}

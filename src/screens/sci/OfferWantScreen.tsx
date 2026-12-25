@@ -2,7 +2,10 @@ import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { CircleAlert } from 'lucide-react-native';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { ApiError, withRetries } from '../../api/client';
+import { ApiError, getMemberId, withRetries } from '../../api/client';
+import { useNearby } from '../../context/NearbyContext';
+import { useLive } from '../../context/LiveContext';
+import { navigationRef } from '../../navigation/navigationRef';
 import { coreApi } from '../../api/core';
 import { nlpApi } from '../../api/nlp';
 import type { PrimaryIntentPreview, VentureIntentSetRequest } from '../../api/types';
@@ -16,7 +19,7 @@ import { Screen } from '../../components/Screen';
 import { TagInput } from '../../components/TagInput';
 import { useAuth } from '../../context/AuthContext';
 import { HomeStackParamList } from '../../navigation/types';
-import { loadIntentSet, saveIntentSet } from '../../sci/intentStore';
+import { loadIntentSet, saveIntentSet, removeIntentSet } from '../../sci/intentStore';
 import {
   buildIntentSet,
   cleanIntentText,
@@ -40,6 +43,9 @@ type Props = NativeStackScreenProps<HomeStackParamList, 'OfferWant'>;
 // which the network screen follows.
 export function OfferWantScreen({ navigation, route }: Props) {
   const { ventureId } = route.params;
+  const { applyGoals, isLive, generalUntil } = useLive();
+  const { available: nearby } = useNearby();
+  const [version, setVersion] = useState<string>();
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const { memberId } = useAuth();
@@ -61,7 +67,14 @@ export function OfferWantScreen({ navigation, route }: Props) {
       setLoading(false);
       return;
     }
-    loadIntentSet(memberId, ventureId)
+    coreApi.primaryIntent().then(goals => {
+      if (goals.venture_id === ventureId && goals.status === 'READY' && goals.offer_text && goals.want_text) {
+        if (active) setVersion(goals.e_tag);
+        return { venture_id: ventureId, offer_text: goals.offer_text, want_text: goals.want_text, tags: goals.tags ?? [] };
+      }
+      if (goals.status === 'MISSING') return null;
+      return loadIntentSet(memberId, ventureId);
+    }).catch(() => loadIntentSet(memberId, ventureId))
       .then((s) => {
         if (!active || !s) return;
         setSaved(s);
@@ -122,6 +135,12 @@ export function OfferWantScreen({ navigation, route }: Props) {
       setTags(preview.canonical_tags);
       setPreview(null);
       setJustSaved(true);
+      if (getMemberId() === memberId) applyGoals(cleanOffer, cleanWant);
+      if (route.params.resumeLive && memberId === getMemberId() && navigation.isFocused()) {
+        const resumeLive = route.params.resumeLive;
+        navigation.setParams({ resumeLive: undefined });
+        navigationRef.navigate('GoLiveTab', { screen: 'GoLive', params: { resumeLive } });
+      }
     } catch (e) {
       // The server refused this exact request for good (e.g. tags changed too
       // recently): the next try is a new one.
@@ -134,6 +153,30 @@ export function OfferWantScreen({ navigation, route }: Props) {
     }
   };
 
+  const remove = () => {
+    if (!memberId || !version || busy) return;
+    if (isLive || generalUntil || nearby) return showDialog('Stop Go Live first', 'End your live session before removing your goals.');
+    showDialog('Remove your permanent goals?', 'This removes your current Offer and Want and clears your current SCI score. You keep your connections. You’ll need new goals to go live.', [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Remove', style: 'destructive', onPress: async () => {
+        if (getMemberId() !== memberId) return;
+        setBusy('save');
+        try {
+          await coreApi.removePrimaryIntent(version);
+          await removeIntentSet(memberId).catch(() => undefined);
+          if (getMemberId() !== memberId) return;
+          applyGoals('', '');
+          setSaved(null);
+          setOffer('');
+          setWant('');
+          setTags([]);
+          setVersion(undefined);
+        } catch { showDialog('Could not remove goals', 'Stop any live session, reopen your goals and try again.'); }
+        finally { setBusy(null); }
+      } },
+    ]);
+  };
+
   const seeNetwork = () => navigation.navigate('Sci', { ventureId });
 
   return (
@@ -143,7 +186,7 @@ export function OfferWantScreen({ navigation, route }: Props) {
         <Text style={styles.sub}>Loading…</Text>
       ) : (
         <>
-          <Text style={styles.lead}>Describe what you offer and what you’re looking for. Add tags to help Ol-ga find relevant matches.</Text>
+          <Text style={styles.lead}>These are your permanent goals. Saving updates your SCI. You can change who you’re looking for just for a Go Live session.</Text>
           <Text style={styles.label}>What you offer</Text>
           <IntentTextInput kind="offer" value={offer} onChangeText={changeOffer} editable={!busy} />
           <Text style={styles.label}>What you’re looking for</Text>
@@ -165,7 +208,7 @@ export function OfferWantScreen({ navigation, route }: Props) {
                 <Text style={styles.title}>Draft for review</Text>
                 <Text style={styles.body}>{preview.preview_text}</Text>
               </Card>
-              <Button track="save_changes" label="Save changes" loading={busy === 'save'} onPress={save} />
+              <Button track="save_changes" label={route.params.resumeLive ? 'Save and continue to Go Live' : 'Save changes'} loading={busy === 'save'} onPress={save} />
               <Button track="edit" label="Edit" variant="secondary" onPress={() => setPreview(null)} />
             </>
           )}
@@ -177,6 +220,7 @@ export function OfferWantScreen({ navigation, route }: Props) {
               <Button track="see_your_network" label="See your SCI™" small onPress={seeNetwork} style={styles.action} />
             </Card>
           )}
+          {version && !justSaved && !preview && <Button track="remove_goals" label="Remove saved goals" variant="secondary" disabled={!!busy} onPress={remove} />}
           {saved && !justSaved && !preview && <Button track="see_your_network" label="See your SCI™" variant="secondary" onPress={seeNetwork} />}
         </>
       )}

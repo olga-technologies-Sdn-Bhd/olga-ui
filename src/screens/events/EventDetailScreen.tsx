@@ -1,3 +1,4 @@
+import { features } from '../../config/features';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useFocusEffect } from '@react-navigation/native';
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -74,10 +75,11 @@ export function EventDetailScreen({ route, navigation }: Props) {
   const topInset = useTopInset();
   const paddingBottom = useTabContentBottom();
   const { getEvent, isGone, error: eventsError, register, answer, refresh, refreshIfStale } = useEvents();
-  const { setActiveEvent, intentText, setIntentText } = useLive();
+  const { setActiveEvent, eventWant, setEventWant } = useLive();
   const { memberId } = useAuth();
   // Always the latest server data (admins can edit name, times, venue).
   const { eventId } = route.params;
+  const intentText = eventWant(eventId);
   const listedEvent = getEvent(eventId);
   const gone = isGone(eventId);
   const [historyAttempt, setHistoryAttempt] = useState(0);
@@ -263,7 +265,7 @@ export function EventDetailScreen({ route, navigation }: Props) {
   function saveIntent() {
     const clean = cleanIntentText(draft);
     if (!clean) return;
-    setIntentText(clean);
+    setEventWant(eventId, clean);
     setEditing(false);
   }
 
@@ -321,7 +323,7 @@ export function EventDetailScreen({ route, navigation }: Props) {
 
   // The pinned bar: what to do next, or (registered, nothing to do yet) a quiet confirmation.
   const actions = [
-    hosting && !ended && { key: 'manage_event', label: 'Manage event', primary: true, onPress: () => navigation.navigate('HostedEvent', { eventId }) },
+    features.hosting && hosting && !ended && { key: 'manage_event', label: 'Manage event', primary: true, onPress: () => navigation.navigate('HostedEvent', { eventId }) },
     invited && { key: 'invitation_decline', label: 'Decline', primary: false, loading: answering === 'decline', onPress: confirmDecline },
     invited && !full && { key: 'invitation_accept', label: 'Accept', primary: true, loading: answering === 'accept', onPress: () => handleAnswer(true) },
     !registered && !invited && !ended && !full && !hosting && { key: 'register', label: fewSeats ? `Register · ${fewSeats}` : 'Register', primary: true, loading: registering, onPress: handleRegister },
@@ -347,7 +349,7 @@ export function EventDetailScreen({ route, navigation }: Props) {
           {longDate(event.starts_at)}
           {!!event.venue && ' · '}
           {/* An Ol-ga venue opens its place page; a custom venue is just its name. */}
-          {!!event.venue && (event.venue_id && !ended ? (
+          {!!event.venue && (features.places && event.venue_id && !ended ? (
             <Text style={styles.venueLink} onPress={() => navigation.navigate('PlaceDetail', { placeId: event.venue_id! })} accessibilityRole="link" suppressHighlighting>
               {event.venue}
             </Text>

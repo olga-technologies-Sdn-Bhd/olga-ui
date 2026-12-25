@@ -3,7 +3,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { AppState } from 'react-native';
 import { ApiError, getMemberId, newIdempotencyKey, REQUEST_CANCELLED, withRetries } from '../api/client';
 import { coreApi } from '../api/core';
-import { checkSharingTarget, findMatches, GENERAL_CONTEXT, GENERAL_DURATIONS, loadGeneralIntents, MatchCard, MatchingError, stopGeneralSharing } from '../api/matching';
+import { checkSharingTarget, findMatches, GENERAL_CONTEXT, liveMinutes, MatchCard, MatchingError, stopGeneralSharing } from '../api/matching';
 import type { ConsentDecision, LiveModeSession, LiveStatus } from '../api/types';
 import {
   LIVE_MODE_DURATION_MINUTES,
@@ -70,6 +70,9 @@ type LiveState = {
   // Live while the server session's active_until is in the future.
   isLive: boolean;
   activeUntil: Date | null;
+  eventWindow: import('../reminders/liveExpiry').LiveWindow | null;
+  generalWindow: import('../reminders/liveExpiry').LiveWindow | null;
+  clockOffset: number;
   // Starts (or extends) Live Mode for activeEvent. Resolves with a blocker
   // the screen should handle, or null when live. Throws ApiError otherwise.
   goLive: () => Promise<GoLiveBlocker | null>;
@@ -87,6 +90,11 @@ type LiveState = {
   // What the member is looking for (Home "Your intent"); saved as the WANT
   // intent for the active event when matching runs.
   intentText: string;
+  primaryOffer: string;
+  primaryWant: string;
+  eventWant: (eventId: string) => string;
+  setEventWant: (eventId: string, text: string) => void;
+  applyGoals: (offer: string, want: string) => void;
   setIntentText: (text: string) => void;
   // Latest matches for the active event; null until matching has run.
   matches: MatchCard[] | null;
@@ -101,7 +109,7 @@ type LiveState = {
   generalMatches: MatchCard[] | null;
   // Sharing until (null: not sharing). From the server: refreshGeneral().
   generalUntil: Date | null;
-  // How long the next share lasts (GENERAL_DURATIONS), chosen before sharing.
+  // How long the next share lasts (5–120 minutes), chosen before sharing.
   generalDurationMs: number;
   setGeneralDurationMs: (ms: number) => void;
   // Starts sharing (or searches again while sharing). Throws as runMatching.
@@ -165,17 +173,30 @@ export function LiveProvider({ children }: { children: React.ReactNode }) {
   const generalRevision = useRef(0);
   const generalStopping = useRef(false);
   const eventStopping = useRef(false);
-  const [intentText, setIntentText] = useState('');
+  const [primaryWant, setPrimaryWant] = useState('');
+  const [primaryOffer, setPrimaryOffer] = useState('');
+  const [generalDraft, setIntentText] = useState('');
+  const [eventDraft, setEventDraft] = useState<{ id: string; text: string } | null>(null);
+  const applyGoals = useCallback((offer: string, want: string) => {
+    if (!want) { setIntentText(''); setEventDraft(null); }
+    setPrimaryOffer(offer);
+    setPrimaryWant(want);
+  }, []);
+  const intentText = generalDraft || primaryWant;
+  const eventWant = useCallback((id: string) => eventDraft?.id === id ? eventDraft.text : primaryWant, [eventDraft, primaryWant]);
+  const setEventWant = useCallback((id: string, text: string) => setEventDraft({ id, text }), []);
   const [intentEditSession, setIntentEditSession] = useState<string | null>(null);
   const [matches, setMatches] = useState<MatchCard[] | null>(null);
   const [generalMatches, setGeneralMatches] = useState<MatchCard[] | null>(null);
   // Capture the grant represented by the rendered Stop action. A later poll
   // may update statusRef while Bluetooth is being switched off.
+  // Remember only the Want accepted for this session, never an unsaved editor draft.
+  const [eventPublished, setEventPublished] = useState<{ id: string; want: string }>();
+  const [generalPublished, setGeneralPublished] = useState<{ id: string; want: string }>();
   const [displayedShareId, setDisplayedShareId] = useState<string>();
   const [generalUntil, setGeneralUntil] = useState<Date | null>(null);
-  const [generalDurationMs, setGeneralDurationMs] = useState(GENERAL_DURATIONS[1].ms);
-  const intentRef = useRef(intentText);
-  intentRef.current = intentText;
+  const [generalDurationMs, setGeneralDurationMs] = useState(60 * 60_000);
+
   const [passedIds, setPassedIds] = useState<string[]>([]);
   const [committedIds, setCommittedIds] = useState<string[]>([]);
   // Latest known consent decisions for this member (from GET or our POST).
@@ -185,11 +206,13 @@ export function LiveProvider({ children }: { children: React.ReactNode }) {
   const startedAt = useRef<{ id: string; at: number } | null>(null);
   const eventRef = useRef<ActiveEvent>(null);
   useEffect(() => {
-    if (activeEvent) eventRef.current = activeEvent;
+    if (activeEvent || !sessionRef.current) eventRef.current = activeEvent;
   }, [activeEvent]);
   const applySession = useCallback((next: LiveModeSession | null) => {
     const previous = sessionRef.current;
     if (previous && !next) {
+      setEventDraft(null);
+      setEventPublished(undefined);
       eventSearch.current?.controller.abort();
       setMatches(null);
       const started = startedAt.current?.id === previous.session_id ? startedAt.current.at : undefined;
@@ -206,7 +229,9 @@ export function LiveProvider({ children }: { children: React.ReactNode }) {
       generalSearch.current.controller.abort();
     setDisplayedShareId(status.general_until ? status.general_share_id : undefined);
     const previousShare = statusRef.current?.general_share_id;
+    if (!status.general_until) setGeneralPublished(undefined);
     if (previousShare && previousShare !== status.general_share_id) {
+      setIntentText('');
       setGeneralMatches(null);
       if (generalSearch.current?.shareId === previousShare) generalSearch.current.controller.abort();
     }
@@ -304,8 +329,14 @@ export function LiveProvider({ children }: { children: React.ReactNode }) {
       }
       generalRevision.current++;
       generalSearch.current?.controller.abort();
+      const previous = statusRef.current;
+      if (previous?.general_until && Date.parse(previous.general_until) <= Date.now() + serverOffset.current) {
+        statusRef.current = { ...previous, general_until: undefined, general_share_id: undefined };
+      }
       setDisplayedShareId(undefined);
+      setGeneralPublished(undefined);
       setGeneralUntil(null);
+      setIntentText('');
       setGeneralMatches(null);
     };
     expire();
@@ -315,12 +346,14 @@ export function LiveProvider({ children }: { children: React.ReactNode }) {
   const activeUntil = session ? new Date(session.active_until) : null;
   const isLive = Boolean(activeUntil && activeUntil.getTime() > now);
 
-  // Re-check every 30 s while live so isLive and the countdown follow active_until.
+  // Update at the actual deadline so a fresh session can start immediately.
   useEffect(() => {
     if (!session) return;
-    setNow(Date.now() + serverOffset.current);
-    const timer = setInterval(() => setNow(Date.now() + serverOffset.current), 10000);
-    return () => clearInterval(timer);
+    const update = () => setNow(Date.now() + serverOffset.current);
+    update();
+    const timer = setInterval(update, 10000);
+    const expiry = setTimeout(update, Math.max(0, Date.parse(session.active_until) - Date.now() - serverOffset.current));
+    return () => { clearInterval(timer); clearTimeout(expiry); };
   }, [session]);
 
   // Session ended by time: drop it.
@@ -343,6 +376,11 @@ export function LiveProvider({ children }: { children: React.ReactNode }) {
     setDisplayedShareId(undefined);
     statusRef.current = null;
     setIntentText('');
+    setPrimaryOffer('');
+    setPrimaryWant('');
+    setEventPublished(undefined);
+    setGeneralPublished(undefined);
+    setEventDraft(null);
     setVisibilityConfirmed(false);
     setActiveEvent(null);
     return () => {
@@ -437,7 +475,7 @@ export function LiveProvider({ children }: { children: React.ReactNode }) {
         if (
           e instanceof ApiError &&
           ['LIVE_MODE_NOT_ACTIVE', 'EVENT_NOT_FOUND', ...OFFLINE_CODES].includes(e.code) &&
-          sessionRef.current?.event_id === eventId
+          sessionRef.current?.session_id === session.session_id
         ) {
           handleSessionEnded(eventId, e);
         }
@@ -455,14 +493,16 @@ export function LiveProvider({ children }: { children: React.ReactNode }) {
     eventBusy.current = true;
     statusRevision.current++;
     try {
-      // The member's choice (GOL-02). 'Until it ends' asks for the time left in
-      // the event; the server also caps every session at the event's end.
-      const chosen = liveDuration ?? LIVE_MODE_DURATION_MINUTES;
-      const untilEnd = Math.ceil((new Date(activeEvent.endsAt).getTime() - Date.now()) / 60000);
-      const minutes = chosen === 'event' ? Math.min(240, Math.max(5, untilEnd)) : chosen;
+      const minutes = liveMinutes(liveDuration ?? LIVE_MODE_DURATION_MINUTES);
+      // Prepare a distinct event WANT before creating any visible session.
+      await findMatches({ contextId: activeEvent.eventId, expiresAt: activeEvent.endsAt,
+        wantText: eventWant(activeEvent.eventId), offerText: primaryOffer, keepUnchanged: true, prepareOnly: true });
+      if (getMemberId() !== memberId || eventStopping.current || savingPrivacy.current ||
+          eventRef.current?.eventId !== activeEvent.eventId) throw new ApiError(0, REQUEST_CANCELLED, 'Session changed');
       const started = await coreApi.startLiveMode(activeEvent.eventId, { duration_minutes: minutes });
       if (getMemberId() !== memberId || savingPrivacy.current) throw new ApiError(0, REQUEST_CANCELLED, 'Session changed');
       startedAt.current = { id: started.session_id, at: Date.now() };
+      setEventPublished({ id: started.session_id, want: eventWant(activeEvent.eventId) });
       applySession(started);
       completeTip('wentLive');
       return null;
@@ -478,7 +518,7 @@ export function LiveProvider({ children }: { children: React.ReactNode }) {
       eventBusy.current = false;
       void refreshStatus();
     }
-  }, [memberId, activeEvent, applySession, markGone, completeTip, liveDuration, refreshStatus]);
+  }, [memberId, activeEvent, applySession, markGone, completeTip, liveDuration, refreshStatus, eventWant, primaryOffer]);
 
   const checkConsent = useCallback(async (purpose: ConsentPurpose): Promise<ConsentStatus> => {
     if (decisions.current[purpose] === 'GRANTED') return 'GRANTED';
@@ -595,15 +635,19 @@ export function LiveProvider({ children }: { children: React.ReactNode }) {
     if (decisions.current.MATCHING === 'DENIED') throw new MatchingError('CONSENT_DENIED');
     const controller = new AbortController();
     eventSearch.current?.controller.abort();
+    const current = sessionRef.current;
     const done = findMatches({
       contextId: activeEvent.eventId, expiresAt: activeEvent.endsAt,
-      wantText: next?.intentText ?? intentText, minMatchPercent: next?.minMatch ?? filters.minMatch,
+      wantText: next?.intentText ?? eventWant(activeEvent.eventId), offerText: primaryOffer, keepUnchanged: true, minMatchPercent: next?.minMatch ?? filters.minMatch,
       signal: controller.signal, timeoutMs: next?.timeoutMs,
     });
     eventSearch.current = { controller, done };
     try {
       const found = await done;
       if (controller.signal.aborted) throw new ApiError(0, REQUEST_CANCELLED, 'Request cancelled');
+      if (current && current.event_id === activeEvent.eventId && sessionRef.current?.session_id === current.session_id) {
+        setEventPublished({ id: current.session_id, want: next?.intentText ?? eventWant(activeEvent.eventId) });
+      }
       setMatches(found);
       return found;
     } catch (e) {
@@ -612,7 +656,7 @@ export function LiveProvider({ children }: { children: React.ReactNode }) {
     } finally {
       if (eventSearch.current?.controller === controller) eventSearch.current = null;
     }
-  }, [activeEvent, intentText, filters.minMatch]);
+  }, [activeEvent, eventWant, primaryOffer, filters.minMatch]);
 
   const runGeneralMatching = useCallback(async () => {
     if (generalStopping.current) throw new ApiError(0, REQUEST_CANCELLED, 'Request cancelled');
@@ -640,11 +684,12 @@ export function LiveProvider({ children }: { children: React.ReactNode }) {
         if (!published.general_until) throw new ApiError(409, 'SHARING_CHANGED', 'Sharing ended.');
         // Discard any read that started before the publish acknowledgement.
         statusRevision.current++;
+        setGeneralPublished({ id: shareId, want: intentText });
         setDisplayedShareId(shareId);
         setGeneralUntil(new Date(published.general_until));
       },
       shareId, sharingVersion: status.e_tag,
-      contextId: GENERAL_CONTEXT, expiresAt: until.toISOString(), wantText: intentText,
+      contextId: GENERAL_CONTEXT, expiresAt: until.toISOString(), wantText: intentText, offerText: primaryOffer,
       keepUnchanged: true, signal: controller.signal,
     });
     generalSearch.current = { shareId, controller, done };
@@ -662,7 +707,7 @@ export function LiveProvider({ children }: { children: React.ReactNode }) {
         void refreshStatus();
       }
     }
-  }, [memberId, intentText, generalUntil, displayedShareId, generalDurationMs, refreshStatus, applyStatus]);
+  }, [memberId, intentText, primaryOffer, generalUntil, displayedShareId, generalDurationMs, refreshStatus, applyStatus]);
 
   const stopGeneral = useCallback(async () => {
     if (generalStopping.current) throw new ApiError(0, REQUEST_CANCELLED, 'Already stopping');
@@ -698,7 +743,9 @@ export function LiveProvider({ children }: { children: React.ReactNode }) {
       }
       if (getMemberId() !== memberId) return;
       setDisplayedShareId(undefined);
+      setGeneralPublished(undefined);
       setGeneralUntil(null);
+      setIntentText('');
       setGeneralMatches(null);
     } catch (e) {
       logApiError('Stop sharing', e);
@@ -712,14 +759,15 @@ export function LiveProvider({ children }: { children: React.ReactNode }) {
   const refreshGeneral = useCallback(async () => {
     const revision = generalRevision.current;
     try {
-      const { want } = await loadGeneralIntents();
-      if (revision !== generalRevision.current || generalStopping.current) return;
-      if (want && !intentRef.current.trim()) setIntentText(want);
+      const goals = await coreApi.primaryIntent();
+      if (revision !== generalRevision.current || generalStopping.current || getMemberId() !== memberId) return;
+      if (goals.status === 'READY') applyGoals(goals.offer_text ?? '', goals.want_text ?? '');
+      else if (goals.status === 'MISSING') applyGoals('', '');
       // Only Core can confirm that the member is sharing.
     } catch (e) {
       logApiError('General sharing', e);
     }
-  }, []);
+  }, [memberId, applyGoals]);
 
   // The saved intent (e.g. from the sign-up chat) comes from the server, so
   // it's there on any phone and after a restart.
@@ -734,13 +782,23 @@ export function LiveProvider({ children }: { children: React.ReactNode }) {
       setActiveEvent,
       isLive,
       activeUntil: isLive ? activeUntil : null,
+      clockOffset: serverOffset.current,
+      eventWindow: session ? {
+        id: session.session_id, eventId: session.event_id, until: Date.parse(session.active_until),
+        eventEnd: latest?.event_id === session.event_id ? Date.parse(latest.ends_at) : undefined,
+        want: eventPublished?.id === session.session_id ? eventPublished.want : undefined,
+      } : null,
+      generalWindow: generalUntil && displayedShareId ? {
+        id: displayedShareId, until: generalUntil.getTime(),
+        want: generalPublished?.id === displayedShareId ? generalPublished.want : undefined,
+      } : null,
       goLive,
       checkConsent,
       recordConsentDecision,
       stopLive,
       extendLive,
       intentText,
-      setIntentText,
+      setIntentText, primaryOffer, primaryWant, applyGoals, eventWant, setEventWant,
       matches,
       runMatching,
       generalMatches,
@@ -765,7 +823,7 @@ export function LiveProvider({ children }: { children: React.ReactNode }) {
     }),
     // activeUntil is derived from session; listing session keeps it stable.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [updateVisibility, refreshStatus, visibilityConfirmed, activeEvent, isLive, session, goLive, checkConsent, recordConsentDecision, stopLive, extendLive, intentText, matches, runMatching, generalMatches, generalUntil, generalDurationMs, runGeneralMatching, stopGeneral, refreshGeneral, filters, setFilters, intentEditSession, passedIds, committedIds, lastEnded]
+    [updateVisibility, refreshStatus, visibilityConfirmed, eventPublished, generalPublished, displayedShareId, latest, activeEvent, isLive, session, goLive, checkConsent, recordConsentDecision, stopLive, extendLive, intentText, primaryOffer, primaryWant, applyGoals, eventWant, setEventWant, matches, runMatching, generalMatches, generalUntil, generalDurationMs, runGeneralMatching, stopGeneral, refreshGeneral, filters, setFilters, intentEditSession, passedIds, committedIds, lastEnded]
   );
 
   return <LiveContext.Provider value={value}>{children}</LiveContext.Provider>;

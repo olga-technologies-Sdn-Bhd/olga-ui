@@ -4,6 +4,15 @@ import type { PushData } from './push';
 // Opens the screen a notification is about. False until navigation is ready.
 export function openPush(data: PushData): boolean {
   if (!navigationRef.isReady()) return false;
+  if (data.type === 'live_expiry') {
+    // A tap opens review only. Current local and server state decide what can be reused.
+    navigationRef.navigate('GoLiveTab', { screen: 'GoLive', initial: false });
+    return true;
+  }
+  if (data.type === 'intent_missing' || data.type === 'intent_review') {
+    navigationRef.navigate('HomeTab', { screen: 'Business', params: { setup: true }, initial: false });
+    return true;
+  }
   if (data.type === 'step_reminder' && data.contact) {
     // A next step that's due: that person's page.
     try {

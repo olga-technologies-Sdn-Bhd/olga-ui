@@ -13,7 +13,7 @@ import { ApiError, getMemberId, REQUEST_CANCELLED } from './client';
 const MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
 
 // Every cached read, so sign-out can delete them all.
-export const CACHED = ['events', 'event-history', 'profile', 'connections', 'meetings', 'commits-in', 'commits-out', 'attendees', 'conversations', 'sci-pending'] as const;
+export const CACHED = ['events', 'event-history', 'profile', 'connections', 'meetings', 'commits-in', 'commits-out', 'attendees', 'conversations', 'sci-pending', 'live-event', 'live-anywhere'] as const;
 export type CachedName = (typeof CACHED)[number];
 
 type Entry<T> = { savedAt: number; key: string; value: T };
@@ -89,6 +89,11 @@ export async function readCachedValue<T>(name: CachedName): Promise<T | undefine
   const generation = generations.get(memberId);
   const value = await read<T>(memberId, name, name);
   return getMemberId() === memberId && generations.get(memberId) === generation ? value : undefined;
+}
+
+export function saveLiveReminder(memberId: string, name: 'live-event' | 'live-anywhere',
+  value: import('../reminders/liveExpiry').LiveReminder | null) {
+  return write(memberId, generations.get(memberId), name, name, value);
 }
 
 export async function savePendingSciVersion(memberId: string, version: number | null) {

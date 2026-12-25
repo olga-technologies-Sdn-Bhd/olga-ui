@@ -12,9 +12,8 @@ export { cleanIntentText, INTENT_TEXT_MIN, INTENT_TEXT_MAX } from '../utils/inte
 export const MAX_TAGS = 50;
 export const TAG_MAX = 64;
 
-// The contract requires expires_at but defines no expiry for a primary intent;
-// a year is its own example. Backend/product still has to confirm this.
-export const INTENT_VALID_DAYS = 365;
+// Wire-compatible non-expiring primary goal. Sharing windows use separate timestamps.
+export const PRIMARY_EXPIRY = '9999-12-31T00:00:00Z';
 
 // Tags as the member typed them: trimmed, no blanks, no repeats (any case).
 export function cleanTags(input: string[]): string[] {
@@ -32,7 +31,8 @@ export function cleanTags(input: string[]): string[] {
 }
 
 // ISO 8601 in UTC with no fractions, like 2027-11-22T10:00:00Z.
-export function expiresAt(now: number, days = INTENT_VALID_DAYS): string {
+export function expiresAt(now: number, days?: number): string {
+  if (days === undefined) return PRIMARY_EXPIRY;
   return new Date(now + days * 24 * 60 * 60 * 1000).toISOString().replace(/\.\d{3}Z$/, 'Z');
 }
 
@@ -61,8 +61,7 @@ export function buildIntentSet(
   };
 }
 
-// What was saved last, kept on the phone: the contract has no call that returns
-// the whole current intent, so this is how the form comes back.
+// Offline fallback for the member’s most recent form.
 export type SavedIntentSet = {
   venture_id: string;
   offer_text: string;

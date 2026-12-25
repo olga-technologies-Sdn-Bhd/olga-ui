@@ -6,6 +6,13 @@ import { expectNewScores, isUpdatingScores, reconcilePendingScores } from '../sr
 const ready = (version: number) => ({ projection_status: 'READY', projection_version: version });
 
 describe('scores after saving an intent', () => {
+  it('separates intent setup and terminal failures from active scoring', () => {
+    const zero = { projection_version: 0, projection_status: 'READY' };
+    expect(isUpdatingScores('new', { ...zero, intent_status: 'MISSING' })).toBe(false);
+    expect(isUpdatingScores('new', { ...zero, intent_status: 'PROCESSING' })).toBe(true);
+    expect(isUpdatingScores('new', { ...zero, intent_status: 'FAILED' })).toBe(false);
+    expect(isUpdatingScores('new', { ...zero, projection_status: 'FAILED' })).toBe(false);
+  });
   it('only follows the server when nothing was saved', () => {
     expect(isUpdatingScores('mem_none', ready(3))).toBe(false);
     expect(isUpdatingScores('mem_none', null)).toBe(false);

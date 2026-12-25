@@ -32,7 +32,7 @@ type Props = NativeStackScreenProps<HomeStackParamList, 'Profile'>;
 export function ProfileScreen({ navigation }: Props) {
   const { name, email, mobile, memberId, logOut, contactUpdated } = useAuth();
   const { colors } = useTheme();
-  const { intentText } = useLive();
+  const { primaryWant: intentText } = useLive();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const [loggingOut, setLoggingOut] = useState(false);
   // The server only ever returns the masked number, so that is what a
@@ -199,15 +199,15 @@ export function ProfileScreen({ navigation }: Props) {
           <ChevronRight size={18} color={colors.muted} />
         </Pressable>
         <View style={styles.divider} />
-        {/* Intent is edited in the Go Live filter. */}
+        {/* Permanent goals are separate from live filters. */}
         <Pressable track="profile_go_live"
-          onPress={() => navigation.getParent()?.navigate('GoLiveTab', { screen: 'Filters' })}
+          onPress={() => navigation.navigate('Business', { setup: true })}
           accessibilityRole="button"
           style={({ pressed }) => [styles.row, pressed && styles.pressed]}
         >
           <RowIcon icon={Search} styles={styles} colors={colors} />
           <View style={styles.rowText}>
-            <Text style={styles.label}>Intent</Text>
+            <Text style={styles.label}>Your goals</Text>
             {!cleanIntentText(intentText) && <Text style={styles.rowSub}>{intentText.trim() ? 'Update your intent before going live' : 'Who you want to meet'}</Text>}
           </View>
           <ChevronRight size={18} color={colors.muted} />

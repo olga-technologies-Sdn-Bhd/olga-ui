@@ -123,14 +123,9 @@ let started = false;
 
 // Once, at app start: the notification that opened the app, and any tapped later.
 export function startPushTaps() {
-  const m = messaging();
-  if (started || !m) return;
+  if (started) return;
   started = true;
-  getInitialNotification(m)
-    .then((message) => capture(message?.data))
-    .catch(() => {});
-  onNotificationOpenedApp(m, (message) => capture(message.data));
-  // Reminders set on this phone (next steps) come through notifee.
+  // Local reminders also work without a Firebase registration.
   notifee
     .getInitialNotification()
     .then((opened) => capture(opened?.notification.data))
@@ -138,6 +133,12 @@ export function startPushTaps() {
   notifee.onForegroundEvent(({ type, detail }) => {
     if (type === EventType.PRESS) capture(detail.notification?.data);
   });
+  const m = messaging();
+  if (!m) return;
+  getInitialNotification(m)
+    .then((message) => capture(message?.data))
+    .catch(() => {});
+  onNotificationOpenedApp(m, (message) => capture(message.data));
 }
 
 // The signed-in app says how to open a tapped notification (null when it goes away).

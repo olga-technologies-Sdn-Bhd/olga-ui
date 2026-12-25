@@ -4,6 +4,7 @@ import { useEffect } from 'react';
 import { ChatTabIcon, EventsTabIcon, HomeTabIcon } from '../components/ProductTabIcons';
 import { GoLiveMark } from '../components/GoLiveMark';
 import { NetworkMark } from '../components/NetworkMark';
+import { LiveExpiryBanner } from '../components/LiveExpiryBanner';
 import { NearbyBanner } from '../components/NearbyBanner';
 import { useAuth } from '../context/AuthContext';
 import { InvitationsProvider, useInvitations } from '../context/InvitationsContext';
@@ -121,6 +122,7 @@ function MainTabsContent() {
         <Tab.Screen name="ChatTab" component={ChatStack} />
       </Tab.Navigator>
       <NearbyBanner />
+      <LiveExpiryBanner />
     </>
   );
 }

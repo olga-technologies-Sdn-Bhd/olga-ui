@@ -268,7 +268,7 @@ export type EventRegistration = {
 };
 
 export type LiveModeRequest = {
-  duration_minutes?: number; // 5–240, server default 60
+  duration_minutes?: number; // 5–120, server default 60
 };
 
 export type LiveStatus = {
@@ -916,7 +916,17 @@ export type SciGoal = {
 
 // projection_status is READY once scores are up to date; anything else
 // (e.g. RECALCULATING) means they are being worked out.
+export type PrimaryIntent = {
+  status: 'MISSING' | 'PROCESSING' | 'FAILED' | 'READY';
+  e_tag?: string;
+  venture_id?: string;
+  offer_text?: string;
+  want_text?: string;
+  tags?: string[];
+};
+
 export type SciSummary = {
+  intent_status?: PrimaryIntent['status'];
   sci_count: number;
   potential_count: number;
   waitlist_count: number;

@@ -16,14 +16,12 @@ import { buildIntentSet, cleanTags } from '../../sci/intents';
 import { saveIntentSet } from '../../sci/intentStore';
 import { expectNewScores } from '../../sci/pendingScores';
 import { newId } from '../../sci/ids';
-import { saveIntentText } from '../../api/matching';
 import { IntentTextInput } from '../../components/IntentTextInput';
 import { cleanIntentText } from '../../utils/intentText';
 import { ChatComposer } from '../../components/ChatComposer';
 import { OlgaMark } from '../../components/OlgaMark';
 import { Pressable } from '../../components/Pressable';
 import { useAuth } from '../../context/AuthContext';
-import { useLive } from '../../context/LiveContext';
 import { ThemeColors } from '../../theme/colors';
 import { useTheme } from '../../theme/ThemeContext';
 import { fonts, semibold } from '../../theme/typography';
@@ -140,7 +138,6 @@ export function WorkSetupScreen() {
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const { top, bottom } = useSafeAreaInsets();
   const { name, memberId, mobile, finishWorkSetup } = useAuth();
-  const { setIntentText } = useLive();
   const first = name?.trim().split(/\s+/)[0] || 'there';
 
   const [index, setIndex] = useState(0);
@@ -280,8 +277,6 @@ export function WorkSetupScreen() {
       }
 
       await saveBusiness(memberId, business);
-      await saveIntentText(wantText);
-      setIntentText(wantText);
       const signature = JSON.stringify([business.venture_id, offerText, wantText, draft.tags]);
       if (intentAttempt.current?.signature !== signature) {
         const tags = cleanTags([answers.industry ?? '', ...draft.tags]);

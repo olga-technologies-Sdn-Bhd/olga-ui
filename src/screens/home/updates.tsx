@@ -122,7 +122,7 @@ export function useUpdatesFeed() {
       // Changed and cancelled events. A failure keeps what's already shown.
       coreApi.getNotifications().then((page) => {
         setNotices(eventNotices(page.items ?? []));
-        setWaitlistNotices((page.items ?? []).filter(n => n.purpose_code === 'SCI_WAITLIST_ENTERED' || n.purpose_code === 'SCI_WAITLIST_EXITED'));
+        setWaitlistNotices((page.items ?? []).filter(n => n.purpose_code === 'INTENT_MISSING' || n.purpose_code === 'INTENT_REVIEW' || n.purpose_code === 'SCI_WAITLIST_ENTERED' || n.purpose_code === 'SCI_WAITLIST_EXITED'));
       }, () => undefined),
       coreApi.getPendingMeetings().then(page => setPendingMeetings(page.items), () => undefined),
     ]);
@@ -284,7 +284,15 @@ export function useUpdates(meetings: Meeting[], feed: MemberUpdate[] | null = nu
     })
     .filter((u): u is Update => u !== null);
 
-  const waitlistChanges = waitlistNotices.map((n): Update => ({
+  const waitlistChanges = waitlistNotices.map((n): Update => n.purpose_code.startsWith('INTENT_') ? ({
+    key: n.notification_id,
+    kind: 'network',
+    meta: ago(n.created_at, now),
+    title: n.purpose_code === 'INTENT_REVIEW' ? 'Review your networking intent' : 'Complete your networking intent',
+    body: 'Tell Ol-ga what you offer and who you want to meet.',
+    icon: <SlidersHorizontal size={15} color={colors.accent} />,
+    onPress: () => navigation.navigate('Business', { setup: true }),
+  }) : ({
     key: `waitlist-${n.notification_id}`,
     kind: 'network',
     meta: ['SCI™ · Waitlist', ago(n.created_at, now)].filter(Boolean).join(' · '),

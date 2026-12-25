@@ -1,3 +1,4 @@
+import { useIntentGate } from './useIntentGate';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CalendarDays, ChevronDown, Clock, Radio, Sparkles } from 'lucide-react-native';
@@ -6,7 +7,7 @@ import { Pressable } from '../../components/Pressable';
 import { ApiError, REQUEST_CANCELLED } from '../../api/client';
 import { coreApi } from '../../api/core';
 import type { CommitQuota } from '../../api/types';
-import { MatchingError, MatchingFailure } from '../../api/matching';
+import { liveMinutes, MatchingError, MatchingFailure } from '../../api/matching';
 import { BottomSheet, SheetGroup, SheetOption } from '../../components/BottomSheet';
 import { Button } from '../../components/Button';
 import { DiscoveryGuide } from '../../components/DiscoveryGuide';
@@ -32,7 +33,8 @@ import { fonts, semibold, typeSize } from '../../theme/typography';
 import { topMatches } from './LiveMatchesScreen';
 import { AnywhereView } from './AnywhereView';
 import { showDialog } from '../../components/DialogHost';
-import { LiveDuration, usePrefs } from '../../context/PrefsContext';
+import Slider from '@react-native-community/slider';
+import { usePrefs } from '../../context/PrefsContext';
 import { confirmVisible } from '../../sci/pausedVisibility';
 import { haptics } from '../../utils/haptics';
 import { cleanIntentText, intentLengthMessage } from '../../utils/intentText';
@@ -48,14 +50,7 @@ const AUTO_ATTEMPTS = 3;
 const RETRY_DELAY_MS = 2000;
 const RETRYABLE: MatchingFailure[] = ['MATCHING_FAILED', 'TIMED_OUT'];
 
-// GOL-02: 30/60/90/120 min or until the event ends; default 60 (prefs).
-const LIVE_DURATIONS: { value: LiveDuration; label: string; short: string }[] = [
-  { value: 30, label: '30 min', short: '30m' },
-  { value: 60, label: '1 hr', short: '1h' },
-  { value: 90, label: '1.5 hr', short: '1.5h' },
-  { value: 120, label: '2 hr', short: '2h' },
-  { value: 'event', label: 'Until the event ends', short: 'End' },
-];
+
 
 
 const BLOCKER_MESSAGES: Record<Exclude<GoLiveBlocker, 'CONSENT_REQUIRED'>, string> = {
@@ -104,12 +99,12 @@ const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, 
 // GOL-02: how much more time a live session can take (the server caps it at
 // the event's end).
 const EXTEND_OPTIONS = [
+  { minutes: 15, label: '+15 minutes' },
   { minutes: 30, label: '+30 minutes' },
   { minutes: 60, label: '+1 hour' },
-  { minutes: 120, label: '+2 hours' },
 ];
 
-export function GoLiveScreen({ navigation }: Props) {
+export function GoLiveScreen({ navigation, route }: Props) {
   const discoveryHeaderHeight = useGoLiveHeaderHeight();
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
@@ -135,16 +130,17 @@ export function GoLiveScreen({ navigation }: Props) {
     matches,
     passedIds,
     filters,
-    intentText,
+    eventWant,
     committedIds,
     lastEnded,
     clearEnded,
   } = useLive();
+  const intentText = eventWant(activeEvent?.eventId ?? '');
   const {
     prefs: { liveDuration, privacy },
     setLiveDuration,
   } = usePrefs();
-  const durationIndex = Math.max(0, LIVE_DURATIONS.findIndex((d) => d.value === liveDuration));
+  const duration = liveMinutes(liveDuration);
   // Commits left at this event, for the footer (refreshed as Commits are sent).
   const [quota, setQuota] = useState<CommitQuota | null>(null);
   const quotaEventId = isLive ? activeEvent?.eventId : undefined;
@@ -263,13 +259,10 @@ export function GoLiveScreen({ navigation }: Props) {
     }
     setError(null);
     if (!(await confirmVisible(privacy.paused, () => updateVisibility({ paused: false })))) return;
-    // Ask for what isn't on record yet (Live Mode, then matching). An
-    // unknown answer (no policy, offline) doesn't block: the server decides.
     for (const purpose of ['LIVE_MODE', 'MATCHING'] as const) {
-      if ((await checkConsent(purpose)) === 'ASK') {
-        askForConsent(purpose);
-        return;
-      }
+      const decision = await checkConsent(purpose);
+      if (decision === 'ASK') return askForConsent(purpose);
+      if (decision !== 'GRANTED') return setError('Could not confirm consent. Please try again.');
     }
     setSearching(true);
     try {
@@ -283,11 +276,12 @@ export function GoLiveScreen({ navigation }: Props) {
       }
     } catch (e) {
       setSearching(false);
+      if (e instanceof MatchingError) { setError(MATCHING_MESSAGES[e.reason]); return; }
       const unreachable = e instanceof ApiError && e.code === 'NETWORK_ERROR';
-      // No internet: Nearby still finds people close by, over Bluetooth.
+      // Nearby also needs an online eligibility check before advertising.
       setError(
         unreachable
-          ? 'No internet. Switch to Anywhere to find people nearby over Bluetooth.'
+          ? 'Connect to the internet to verify your goals and start Go Live.'
           : "We couldn’t confirm Go Live. Try again."
       );
       return;
@@ -313,7 +307,7 @@ export function GoLiveScreen({ navigation }: Props) {
         );
         return;
       }
-      if (decision === 'GRANTED') handleGoLive();
+      if (decision === 'GRANTED') void gate.current();
       else setError(MATCHING_MESSAGES.CONSENT_DENIED);
     };
     showDialog(CONSENT_PROMPTS[purpose].title, CONSENT_PROMPTS[purpose].body, [
@@ -334,7 +328,7 @@ export function GoLiveScreen({ navigation }: Props) {
       const result = await extendLive(minutes);
       setExtendOpen(false);
       if (result === 'EXTENDED') haptics.success();
-      else if (result === 'AT_EVENT_END') showDialog('Already live until the end', 'Your session runs until the event closes.', undefined, { icon: Clock });
+      else if (result === 'AT_EVENT_END') showDialog('At the session limit', 'Visibility ends at the event close or two hours from the original start, whichever comes first.', undefined, { icon: Clock });
       else showDialog('Your session has ended', 'Tap Go Live and confirm to start a new session.', undefined, { icon: Clock });
     } catch {
       showDialog("Couldn't add time", 'Check your connection and try again.', undefined, { icon: Clock, tone: 'danger' });
@@ -359,7 +353,7 @@ export function GoLiveScreen({ navigation }: Props) {
     }
   }
 
-  const openFilter = () => navigation.navigate('Filters');
+  const openFilter = () => navigation.navigate('Filters', { eventId: activeEvent?.eventId });
 
   // Stable inputs for the radar, so this screen re-rendering (it does every
   // 30 s) never rebuilds it mid-animation.
@@ -370,13 +364,7 @@ export function GoLiveScreen({ navigation }: Props) {
   );
   // The count on the card climbs with the avatars as they arrive.
   const counted = useCountUp(people.length, isLive && !searching && people.length > 0);
-  const goLiveRef = useRef(handleGoLive);
-  useEffect(() => {
-    goLiveRef.current = handleGoLive;
-  });
-  const onHoldComplete = useCallback(() => {
-    goLiveRef.current();
-  }, []);
+
   const openMatches = useCallback(() => navigation.navigate('LiveMatches'), [navigation]);
 
   // Two ways to Go Live, on one switch: Event (this screen) and Everywhere
@@ -384,8 +372,11 @@ export function GoLiveScreen({ navigation }: Props) {
   // the switch waits until it ends. With no choice made: the event when
   // there's one, else Everywhere (also with no internet: close by works without).
   const everywhere = !isLive && (mode === 'anywhere' || (mode === null && (!room || nearbyAvailable || online === false)));
+  const gate = useIntentGate(everywhere || isLive ? undefined : activeEvent?.eventId,
+    route.params?.resumeLive, handleGoLive, setError);
+  const onHoldComplete = useCallback(() => { void gate.current(); }, [gate]);
   if (everywhere) {
-    return <AnywhereView navigation={navigation} onSwitchMode={setMode} />;
+    return <AnywhereView resumeLive={route.params?.resumeLive} navigation={navigation} onSwitchMode={setMode} />;
   }
   // The pinned top bar: a title row, and the mode switch until live.
   const top = (title: React.ReactNode) => (scrollY: Animated.Value) => (
@@ -533,7 +524,7 @@ export function GoLiveScreen({ navigation }: Props) {
         people={people}
         disabled={searching}
         onHoldComplete={onHoldComplete}
-        confirmationMessage={`${liveDuration === 'event' ? 'Stay live until this event ends.' : `Go Live for up to ${LIVE_DURATIONS[durationIndex].label}.`} Your role and what you’re looking for may appear in event matches.`}
+        confirmationMessage={`Go Live for up to ${duration} minutes or until the event ends. Your role and what you’re looking for may appear in event matches.`}
         onOpenMatches={openMatches}
         beforeConfirm={() => confirmVisible(privacy.paused, () => updateVisibility({ paused: false }))}
         headerAbove={!isLive ? discoveryHeaderHeight : undefined}
@@ -660,25 +651,14 @@ export function GoLiveScreen({ navigation }: Props) {
         <View style={styles.duration}>
           <View style={styles.durationHead}>
             <Text style={styles.durationTitle}>Stay live for</Text>
+            <Text style={styles.durationValue}>{duration} min</Text>
           </View>
-          <View style={styles.durationChips}>
-            {LIVE_DURATIONS.map((d) => {
-              const on = d.value === liveDuration;
-              return (
-                <Pressable track="go_live_duration"
-                  key={String(d.value)}
-                  onPress={() => {
-                    if (!on) haptics.tick();
-                    setLiveDuration(d.value);
-                  }}
-                  accessibilityRole="radio"
-                  accessibilityState={{ selected: on }}
-                  style={[styles.durationChip, on && styles.durationChipOn]}
-                >
-                  <Text style={[styles.durationChipText, on && styles.durationChipTextOn]}>{d.short}</Text>
-                </Pressable>
-              );
-            })}
+          <Slider minimumValue={5} maximumValue={120} step={1} value={duration}
+            onValueChange={setLiveDuration} accessibilityLabel="Event duration in minutes"
+            minimumTrackTintColor={colors.brand} maximumTrackTintColor={colors.track} thumbTintColor={colors.brand} />
+          <View style={styles.durationStops}>
+            <Text style={styles.durationStop}>5 min</Text>
+            <Text style={styles.durationStop}>2 hours</Text>
           </View>
         </View>
       )}
@@ -735,7 +715,7 @@ export function GoLiveScreen({ navigation }: Props) {
         visible={extendOpen}
         onClose={() => !extending && setExtendOpen(false)}
         title="Stay live longer"
-        subtitle="Same relevant people, no new search. Never past the event's end."
+        subtitle="Visibility ends after two hours total or when the event ends."
       >
         <SheetGroup>
           {EXTEND_OPTIONS.map((o) => (

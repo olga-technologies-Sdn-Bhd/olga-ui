@@ -36,8 +36,8 @@ export const DEFAULT_FILTERS: MatchFilters = {
 // eventGuide: the one-time "How Ol-ga events work" sheet on an event page.
 export type TipKey = 'wentLive' | 'savedFilter' | 'confirmedMeeting' | 'eventGuide';
 
-// How long Go Live lasts (GOL-02): minutes, or until the event ends.
-export type LiveDuration = 30 | 60 | 90 | 120 | 'event';
+// Session length in whole minutes.
+export type LiveDuration = number;
 
 // How a meeting went, kept on this device only: Core records that the meeting
 // happened (relationship outcome) but has no place yet for the rating or the

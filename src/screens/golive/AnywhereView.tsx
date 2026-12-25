@@ -1,4 +1,5 @@
 import Slider from '@react-native-community/slider';
+import { useIntentGate } from './useIntentGate';
 import { useFocusEffect } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { Bluetooth, ChevronRight, Search, Sparkles, WifiOff } from 'lucide-react-native';
@@ -6,7 +7,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Platform, StyleSheet, Text, View } from 'react-native';
 import { Pressable } from '../../components/Pressable';
 import { REQUEST_CANCELLED, ApiError } from '../../api/client';
-import { GENERAL_DURATIONS, MatchCard, MatchingError, MatchingFailure } from '../../api/matching';
+import { MatchCard, MatchingError, MatchingFailure } from '../../api/matching';
 import { BleDebugPanel } from '../../components/BleDebugPanel';
 import { Button } from '../../components/Button';
 import { DiscoveryGuide } from '../../components/DiscoveryGuide';
@@ -81,14 +82,15 @@ function initialsFor(card: MatchCard) {
 
 type Props = {
   navigation: NativeStackNavigationProp<GoLiveStackParamList, 'GoLive'>;
+  resumeLive?: string;
   onSwitchMode: (mode: GoLiveMode) => void;
 };
 
 // Go Live > Everywhere: no event needed. One hold shares your intent with
-// matching members anywhere (general matching, 1 to 30 days, with the switch
+// matching members anywhere (general matching, 5 to 120 minutes, with the switch
 // to stop) and, while Ol-ga is open, makes you findable by people close by
 // over Bluetooth (Nearby). Discovery pauses offline and queued answers wait for sync.
-export function AnywhereView({ navigation, onSwitchMode }: Props) {
+export function AnywhereView({ navigation, onSwitchMode, resumeLive }: Props) {
   const discoveryHeaderHeight = useGoLiveHeaderHeight();
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
@@ -115,7 +117,7 @@ export function AnywhereView({ navigation, onSwitchMode }: Props) {
   const [stopping, setStopping] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [dialog, setDialog] = useState<'intent' | 'nearby' | null>(null);
-  const durationIndex = Math.max(0, GENERAL_DURATIONS.findIndex((d) => d.ms === generalDurationMs));
+  const minutes = generalDurationMs / 60_000;
   const offline = online === false;
 
   // Still sharing from before (another session, another phone)? Ask Ol-ga
@@ -128,6 +130,9 @@ export function AnywhereView({ navigation, onSwitchMode }: Props) {
   // Keep Stop available after an ambiguous network outcome.
   const attemptedSharing = useRef(false);
   const sharing = Boolean(generalUntil);
+  useEffect(() => {
+    if (sharing) attemptedSharing.current = false;
+  }, [sharing]);
 
   const openFilter = () => navigation.navigate('Filters');
   const openMatches = useCallback(() => navigation.navigate('AnywhereMatches'), [navigation]);
@@ -153,13 +158,16 @@ export function AnywhereView({ navigation, onSwitchMode }: Props) {
     if (online) setOfflineNote(false);
   }, [online]);
 
-  // The hold starts Nearby first when privacy settings can be reached, then online matching.
+  // Ask before either channel starts. Nearby also requires its own Bluetooth consent.
   async function goLive() {
     if (searching || stopping) return;
     if (!cleanIntentText(intentText)) {
       setDialog('intent');
       return;
     }
+    const consent = await checkConsent('MATCHING');
+    if (consent === 'ASK') return askForConsent(true);
+    if (consent !== 'GRANTED') return setError('Could not confirm matching consent. Try again.');
     if (!nearbyOn) {
       const result = await setAvailable(true);
       if (result === 'NEED_INTENT') {
@@ -218,7 +226,7 @@ export function AnywhereView({ navigation, onSwitchMode }: Props) {
       askForConsent();
       return;
     }
-    if (consent === 'NO_POLICY') {
+    if (consent !== 'GRANTED') {
       setError("Matching isn't available right now. Please try again later.");
       return;
     }
@@ -236,7 +244,7 @@ export function AnywhereView({ navigation, onSwitchMode }: Props) {
     }
   }
 
-  function askForConsent() {
+  function askForConsent(startBoth = false) {
     const save = async (decision: 'GRANTED' | 'DENIED') => {
       try {
         await recordConsentDecision('MATCHING', decision, 'go_live_anywhere_consent');
@@ -250,7 +258,10 @@ export function AnywhereView({ navigation, onSwitchMode }: Props) {
         );
         return;
       }
-      if (decision === 'GRANTED') find();
+      if (decision === 'GRANTED') {
+        if (startBoth) void goLiveRef.current();
+        else void find();
+      }
       else setError(MATCHING_MESSAGES.CONSENT_DENIED);
     };
     showDialog(
@@ -288,12 +299,11 @@ export function AnywhereView({ navigation, onSwitchMode }: Props) {
     }
   }
 
-  const goLiveRef = useRef(goLive);
-  goLiveRef.current = goLive;
+  const goLiveRef = useIntentGate('GENERAL', resumeLive, goLive, setError);
   // A restored session is read-only until the member explicitly searches.
   const onHoldComplete = useCallback(() => {
-    goLiveRef.current();
-  }, []);
+    void goLiveRef.current();
+  }, [goLiveRef]);
 
   const shown = useMemo(() => (generalMatches ?? []).slice(0, MATCH_LIMIT), [generalMatches]);
   const close = useMemo(() => nearbyPeople.slice(0, MATCH_LIMIT), [nearbyPeople]);
@@ -343,7 +353,7 @@ export function AnywhereView({ navigation, onSwitchMode }: Props) {
   return (
     <Screen
       renderHeader={(scrollY) => (
-        // Sharing runs for days in the background: Event stays open.
+        // Sharing runs for up to two hours in the background: Event stays open.
         <GoLiveTop scrollY={scrollY} modeSwitch={<GoLiveModeSwitch mode="anywhere" onChange={trySwitch} disabled={searching || stopping} offline={offline} scrollY={scrollY} />}>
           <View style={styles.header}>
             <Text style={styles.title}>Anywhere</Text>
@@ -370,7 +380,7 @@ export function AnywhereView({ navigation, onSwitchMode }: Props) {
         onHoldComplete={onHoldComplete}
         confirmationMessage={offline
           ? 'Nearby pauses when Ol-ga can’t reach your privacy settings.'
-          : `Your role and what you’re looking for may appear in matches for up to ${GENERAL_DURATIONS[durationIndex].label}. Nearby can also use Bluetooth while Ol-ga is open.`}
+          : `Your role and what you’re looking for may appear in matches for up to ${minutes} minutes. Nearby can also use Bluetooth while Ol-ga is open.`}
         onOpenMatches={openFound}
         beforeConfirm={() => confirmVisible(privacy.paused, () => updateVisibility({ paused: false }))}
         headerAbove={discoveryHeaderHeight}
@@ -501,33 +511,19 @@ export function AnywhereView({ navigation, onSwitchMode }: Props) {
       )}
 
       {/* How long to share, chosen before sharing (as "Stay live for"). */}
-      {!sharing && !searching && !offline && (
+      {!sharing && !nearbyOn && !searching && !offline && (
         <View style={styles.duration}>
           <View style={styles.durationHead}>
             <Text style={styles.durationTitle}>Share for</Text>
-            <Text style={styles.durationValue}>{GENERAL_DURATIONS[durationIndex].label}</Text>
+            <Text style={styles.durationValue}>{minutes} min</Text>
           </View>
-          <Slider
-            minimumValue={0}
-            maximumValue={GENERAL_DURATIONS.length - 1}
-            step={1}
-            value={durationIndex}
-            onValueChange={(i) => {
-              const next = GENERAL_DURATIONS[Math.round(i)].ms;
-              if (next !== generalDurationMs) haptics.tick();
-              setGeneralDurationMs(next);
-            }}
-            minimumTrackTintColor={colors.brand}
-            maximumTrackTintColor={colors.track}
-            thumbTintColor={colors.brand}
-            accessibilityLabel="Share for"
-          />
+          <Slider minimumValue={5} maximumValue={120} step={1} value={minutes}
+            onValueChange={value => setGeneralDurationMs(Math.round(value) * 60_000)}
+            minimumTrackTintColor={colors.brand} maximumTrackTintColor={colors.track}
+            thumbTintColor={colors.brand} accessibilityLabel="Anywhere and Nearby duration in minutes" />
           <View style={styles.durationStops}>
-            {GENERAL_DURATIONS.map((d, i) => (
-              <Text key={d.ms} style={[styles.durationStop, i === durationIndex && styles.durationStopOn]}>
-                {d.short}
-              </Text>
-            ))}
+            <Text style={styles.durationStop}>5 min</Text>
+            <Text style={styles.durationStop}>2 hours</Text>
           </View>
         </View>
       )}

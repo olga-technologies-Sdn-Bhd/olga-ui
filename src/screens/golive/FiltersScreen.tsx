@@ -29,7 +29,9 @@ const SENIORITIES: { key: Seniority; label: string }[] = [
 export function FiltersScreen({ navigation, route }: Props) {
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
-  const { filters, setFilters, intentText, setIntentText, isLive, canEditIntent, markIntentEdited, runMatching } = useLive();
+  const { filters, setFilters, intentText: general, setIntentText, eventWant, setEventWant, isLive, canEditIntent, markIntentEdited, runMatching, activeEvent } = useLive();
+  const eventId = route.params?.eventId ?? (isLive ? activeEvent?.eventId : undefined);
+  const intentText = eventId ? eventWant(eventId) : general;
   const draftGoal = canEditIntent ? route.params?.draftGoal?.trim() : undefined;
   const [intent, setIntent] = useState(draftGoal || intentText);
   const [minMatch, setMinMatch] = useState(filters.minMatch);
@@ -54,7 +56,8 @@ export function FiltersScreen({ navigation, route }: Props) {
     const nextIntent = cleanIntent ?? intentText;
     const intentChanged = canEditIntent && nextIntent !== intentText;
     if (intentChanged) {
-      setIntentText(nextIntent);
+      if (eventId) setEventWant(eventId, nextIntent);
+      else setIntentText(nextIntent);
       // "This will find you new matches": once per live session.
       if (isLive) markIntentEdited();
     }
@@ -76,6 +79,7 @@ export function FiltersScreen({ navigation, route }: Props) {
 
       <View style={styles.group}>
         <Text style={styles.heading}>What you're looking for</Text>
+        <Text style={styles.hint}>For this session only. Your saved goals and SCI stay unchanged.</Text>
         {draftGoal && <Text style={styles.hint}>Review this draft. It won’t be used for matching until you save.</Text>}
         <IntentTextInput kind="want" value={intent} onChangeText={setIntent} editable={canEditIntent} />
         <Text style={styles.hint}>

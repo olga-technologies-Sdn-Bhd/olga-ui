@@ -1,3 +1,4 @@
+import { features } from '../../config/features';
 import { BottomTabScreenProps } from '@react-navigation/bottom-tabs';
 import { CompositeScreenProps } from '@react-navigation/native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
@@ -108,6 +109,7 @@ export function HomeScreen({ navigation }: Props) {
   // Ol-ga places (sample data until the places API is ready).
   const [places, setPlaces] = useState<Place[]>([]);
   useEffect(() => {
+    if (!features.places) return;
     let live = true;
     placesApi.listPlaces().then(list => live && setPlaces(list)).catch(() => undefined);
     return () => {
@@ -127,6 +129,7 @@ export function HomeScreen({ navigation }: Props) {
       .catch(() => undefined);
   }, [loadFeed, setSci]);
 
+  const [dismissedFor, setDismissedFor] = useState<string | null>(null);
   const updatingSci = isUpdatingScores(memberId, sci);
   const { timedOut: sciSlow, refresh: restartSciPolling } = useBackoffPoll(async () => {
     const next = await coreApi.getSciSummary();
@@ -344,12 +347,12 @@ export function HomeScreen({ navigation }: Props) {
                   {!!goalTarget && <Text style={styles.countLabel}>of {formatCount(goalTarget)}</Text>}
                 </View>
                 {!goalTarget && <Text style={styles.countLabel}>Qualifying connections</Text>}
-                {(updatingSci || !!sci) && <SciRefreshStatus updating={updatingSci} slow={sciSlow} onRetry={restartSciPolling} color={colors.onInk} />}
+                {(updatingSci || !!sci) && <SciRefreshStatus summary={sci} onSetup={sci?.intent_status === 'MISSING' ? undefined : () => navigation.navigate('Business', { setup: true })} updating={updatingSci} slow={sciSlow} onRetry={restartSciPolling} color={colors.onInk} />}
                 {changesThisMonth > 0 && (
                   <View style={styles.delta}>
                     {/* Growth: an up-trend mark before the count. */}
                     <TrendingUp size={13} color={colors.liveFill} strokeWidth={2.4} />
-                    <Text style={styles.deltaText}>+{changesThisMonth} this month</Text>
+                    <Text style={styles.deltaText}>{changesThisMonth} {changesThisMonth === 1 ? 'meeting' : 'meetings'} this month</Text>
                   </View>
                 )}
               </View>
@@ -371,6 +374,20 @@ export function HomeScreen({ navigation }: Props) {
 
         {/* Prompts fade as they pass under the pinned Ask bar. */}
         <Animated.View style={[styles.body, { opacity: cardFade }]}>
+          {sci?.intent_status === 'MISSING' && memberId && dismissedFor !== memberId && (
+            <View style={{ paddingVertical: 12 }}>
+              <Text style={{ color: colors.ink, fontWeight: '600' }}>Complete your networking intent</Text>
+              <Text style={{ color: colors.muted, marginVertical: 6 }}>Add what you offer and who you want to meet before going live.</Text>
+              <View style={{ flexDirection: 'row', gap: 24 }}>
+                <Pressable track="create_intent" accessibilityRole="button" hitSlop={8} onPress={() => navigation.navigate('Business', { setup: true })}>
+                  <Text style={{ color: colors.accent }}>Create intent</Text>
+                </Pressable>
+                <Pressable track="dismiss_intent" accessibilityRole="button" hitSlop={8} onPress={() => setDismissedFor(memberId)}>
+                  <Text style={{ color: colors.muted }}>Not now</Text>
+                </Pressable>
+              </View>
+            </View>
+          )}
           <Pressable track="home_next_action"
             style={({ pressed }) => [styles.nextAction, pressed && styles.pressed]}
             accessibilityRole="button"
@@ -411,7 +428,7 @@ export function HomeScreen({ navigation }: Props) {
           {shown.length === 0 && (
             <Text style={styles.empty}>New updates will appear here.</Text>
           )}
-          {places.length > 0 && (
+          {features.places && places.length > 0 && (
             <View style={styles.week}>
               <View style={styles.updatesHead}>
                 <Text style={styles.h2}>Ol-ga places near you</Text>

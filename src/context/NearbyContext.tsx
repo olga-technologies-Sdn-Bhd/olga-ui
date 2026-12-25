@@ -44,6 +44,7 @@ type NearbyState = {
   mode: GoLiveMode | null;
   setMode: (mode: GoLiveMode) => void;
   available: boolean;
+  nearbyDeadline: number;
   setAvailable: (on: boolean) => Promise<AvailableResult>;
   grantConsent: () => void;
   ble: BleDiscoveryState;
@@ -105,7 +106,8 @@ function notifyAccepted(request: NearbyRequest) {
 
 export function NearbyProvider({ children }: { children: React.ReactNode }) {
   const { memberId, name } = useAuth();
-  const { intentText, setIntentText, visibilityConfirmed } = useLive();
+  const [nearbyUntil, setNearbyUntil] = useState(0);
+  const { intentText, primaryOffer, visibilityConfirmed, generalDurationMs, generalUntil, setIntentText } = useLive();
   const { prefs: { privacy } } = usePrefs();
   const [saved, setSaved] = useState<NearbySaved>(EMPTY_NEARBY);
   const savedRef = useRef(saved);
@@ -121,8 +123,7 @@ export function NearbyProvider({ children }: { children: React.ReactNode }) {
   const currentMemberId = useRef(memberId);
   currentMemberId.current = memberId;
   const [banner, setBanner] = useState<NearbyRequest | null>(null);
-  const intentRef = useRef(intentText);
-  intentRef.current = intentText;
+
 
   const update = useCallback(
     (change: (current: NearbySaved) => NearbySaved) => {
@@ -154,19 +155,16 @@ export function NearbyProvider({ children }: { children: React.ReactNode }) {
     if (!memberId) return;
     loadNearby(memberId).then((s) => {
       if (cancelled) return;
-      savedRef.current = s;
-      setSaved(s);
+      // Never resume broadcasting or reuse a previous session's text on sign-in.
+      const inactive = { ...s, intent: '', available: false };
+      savedRef.current = inactive;
+      setSaved(inactive);
       setLoaded(true);
-      if (s.intent && !intentRef.current.trim()) setIntentText(s.intent);
     });
     return () => {
       cancelled = true;
     };
-  }, [memberId, setIntentText]);
-
-  useEffect(() => {
-    if (loaded && intentText.trim() && intentText !== savedRef.current.intent) update((s) => ({ ...s, intent: intentText }));
-  }, [intentText, loaded, update]);
+  }, [memberId]);
 
   // The profile behind the card, refreshed whenever Ol-ga can be reached.
   const refreshProfile = useCallback(async () => {
@@ -202,10 +200,10 @@ export function NearbyProvider({ children }: { children: React.ReactNode }) {
     };
   }, [memberId]);
 
-  const want = cleanIntentText(intentText || saved.intent) ?? '';
+  const want = cleanIntentText(intentText) ?? '';
   const myCard = useMemo(
-    () => (memberId && want ? buildCard(memberId, saved.headline, saved.roleCategory, want, cleanIntentText(saved.offer) ?? '', chatKey) : null),
-    [memberId, want, saved.headline, saved.roleCategory, saved.offer, chatKey]
+    () => (memberId && want ? buildCard(memberId, saved.headline, saved.roleCategory, want, cleanIntentText(primaryOffer) ?? '', chatKey) : null),
+    [memberId, want, saved.headline, saved.roleCategory, primaryOffer, chatKey]
   );
   const myName = saved.name || name || '';
 
@@ -218,7 +216,20 @@ export function NearbyProvider({ children }: { children: React.ReactNode }) {
   const handleMessage = useRef<(payload: string) => void>(() => {});
   const onMessage = useCallback((payload: string) => handleMessage.current(payload), []);
   const privacyReachable = memberId != null && privacyMemberId === memberId;
-  const enabled = loaded && saved.available && privacyReachable && visibilityConfirmed && !privacy.paused && myCard !== null;
+  const endAt = Math.min(nearbyUntil, generalUntil?.getTime() ?? Infinity);
+  useEffect(() => {
+    if (!saved.available || !endAt) return;
+    const stopIfDue = () => {
+      if (Date.now() < endAt) return;
+      setNearbyUntil(0);
+      setIntentText('');
+      update(s => ({ ...s, available: false }));
+    };
+    const timer = setTimeout(stopIfDue, Math.max(0, endAt - Date.now()));
+    const listener = AppState.addEventListener('change', state => { if (state === 'active') stopIfDue(); });
+    return () => { clearTimeout(timer); listener.remove(); };
+  }, [endAt, saved.available, update, setIntentText]);
+  const enabled = loaded && saved.available && Date.now() < endAt && privacyReachable && visibilityConfirmed && !privacy.paused && myCard !== null;
   useEffect(() => {
     if (loaded && privacy.paused && saved.available) update(s => ({ ...s, available: false }));
   }, [loaded, privacy.paused, saved.available, update]);
@@ -446,16 +457,16 @@ export function NearbyProvider({ children }: { children: React.ReactNode }) {
 
   const changeScan = useRef<{ member: string; cursor?: string; ids: Map<string, string> } | null>(null);
   const syncing = useRef(false);
-  const checkPrivacyReachability = useCallback(async () => {
+  const checkPrivacyReachability = useCallback(async (requireIntent = true) => {
     if (!memberId) return false;
     try {
-      const status = await coreApi.liveStatus();
-      if (status.paused) {
+      const [status, goals] = await Promise.all([coreApi.liveStatus(), requireIntent ? coreApi.primaryIntent() : null]);
+      if (status.paused || (requireIntent && goals?.status !== 'READY')) {
         if (currentMemberId.current === memberId) setPrivacyMemberId(null);
         return false;
       }
       if (currentMemberId.current !== memberId) return false;
-      setPrivacyMemberId(memberId);
+      if (requireIntent) setPrivacyMemberId(memberId);
       return true;
     } catch {
       if (currentMemberId.current === memberId) setPrivacyMemberId(null);
@@ -505,7 +516,7 @@ export function NearbyProvider({ children }: { children: React.ReactNode }) {
         return;
       }
       if (!maySync.current) { reached = visibilityConfirmed; return; }
-      if (!(await checkPrivacyReachability()) || !maySync.current || currentMemberId.current !== memberId) return;
+      if (!(await checkPrivacyReachability(savedRef.current.available)) || !maySync.current || currentMemberId.current !== memberId) return;
       note(true);
       const open = savedRef.current.requests.filter(r => !r.sync.done && Date.now() - r.createdAt < REQUEST_LIFETIME_MS);
       if (open.length === 0) return;
@@ -673,6 +684,8 @@ export function NearbyProvider({ children }: { children: React.ReactNode }) {
     async (on: boolean): Promise<AvailableResult> => {
       const revision = ++availabilityRevision.current;
       if (!on) {
+        setNearbyUntil(0);
+        setIntentText('');
         update((s) => ({ ...s, available: false }));
         return 'OK';
       }
@@ -682,13 +695,14 @@ export function NearbyProvider({ children }: { children: React.ReactNode }) {
       await requestNotificationPermission().catch(() => false);
       if (!maySync.current || currentMemberId.current !== memberId || revision !== availabilityRevision.current)
         return 'PRIVACY_UNAVAILABLE';
+      setNearbyUntil(Date.now() + Math.min(7_200_000, generalDurationMs));
       update((s) => ({ ...s, available: true }));
       // Going invisible later keeps the member in Everywhere, not their event.
       setMode('anywhere');
       refreshProfile();
       return 'OK';
     },
-    [memberId, update, want, refreshProfile, checkPrivacyReachability]
+    [memberId, update, want, refreshProfile, checkPrivacyReachability, generalDurationMs, setIntentText]
   );
 
   const sendCommit = useCallback(
@@ -739,6 +753,7 @@ export function NearbyProvider({ children }: { children: React.ReactNode }) {
       mode,
       setMode,
       available: enabled,
+      nearbyDeadline: saved.available ? endAt : 0,
       setAvailable,
       grantConsent: () => update((s) => ({ ...s, consented: true })),
       ble,
@@ -762,7 +777,7 @@ export function NearbyProvider({ children }: { children: React.ReactNode }) {
         setBanner(null);
       },
     }),
-    [mode, saved, enabled, setAvailable, update, ble, people, myCard, sendCommit, respond, banner, online, inRange, sendPayload, addPayloadListener]
+    [mode, saved, enabled, endAt, setAvailable, update, ble, people, myCard, sendCommit, respond, banner, online, inRange, sendPayload, addPayloadListener]
   );
 
   return <NearbyContext.Provider value={value}>{children}</NearbyContext.Provider>;

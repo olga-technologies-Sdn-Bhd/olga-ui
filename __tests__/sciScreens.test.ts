@@ -154,8 +154,8 @@ describe('primary intent', () => {
     expect(cleanTags(['x'.repeat(100)])[0]).toHaveLength(64);
   });
 
-  it('expires a year after sending, in UTC with no fractions', () => {
-    expect(expiresAt(Date.UTC(2026, 10, 22, 10, 0, 0, 123))).toBe('2027-11-22T10:00:00Z');
+  it('uses the permanent goal expiry independently of session duration', () => {
+    expect(expiresAt(Date.UTC(2026, 10, 22, 10, 0, 0, 123))).toBe('9999-12-31T00:00:00Z');
   });
 
   it('saves exactly what was previewed, with tags in structured_intent', () => {
@@ -164,7 +164,7 @@ describe('primary intent', () => {
     expect(set.tags).toEqual(preview.canonical_tags);
     expect(set.tag_fingerprint).toBe(preview.tag_fingerprint);
     expect(set.previewed_at).toBe(preview.previewed_at);
-    expect(set.expires_at).toBe('2027-11-22T10:00:00Z');
+    expect(set.expires_at).toBe('9999-12-31T00:00:00Z');
     expect(set.intent_set_id).toMatch(/^intentset_/);
   });
 

@@ -1,3 +1,4 @@
+import { features } from '../../config/features';
 import { Check, ChevronRight } from 'lucide-react-native';
 import { useMemo } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
@@ -22,12 +23,12 @@ export function SciStartSteps({ hasBusiness, hasPeople, scored, onBusiness, onIn
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const steps: Step[] = [
-    {
+    ...(features.sciBusiness ? [{
       title: 'Add your business',
       body: 'Enter your business name, then set your goals to help Ol-ga find matches.',
       done: hasBusiness,
       action: { label: 'Add business', onPress: onBusiness },
-    },
+    }] : []),
     {
       title: 'Find people you know',
       body: 'See who is already on Ol-ga, and invite the people who aren’t.',

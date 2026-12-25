@@ -1,3 +1,4 @@
+import { features } from '../../config/features';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { CalendarClock, ChevronLeft, CircleCheck, MapPin, Star, UtensilsCrossed } from 'lucide-react-native';
 import { useEffect, useMemo, useState } from 'react';
@@ -134,11 +135,13 @@ export function PlaceDetailScreen({ navigation, route }: Props) {
         </View>
       </ScrollView>
 
-      <View style={[styles.actions, { bottom: paddingBottom - 8 }]}>
-        <Pressable track="place_host" onPress={() => (!place.place_id.startsWith('plc_') ? navigation.navigate('HostEvent', { venueId: place.place_id }) : soon('Hosting'))} accessibilityRole="button" style={({ pressed }) => [styles.btn, styles.btnInk, pressed && styles.pressed]}>
-          <Text style={styles.btnInkText}>{place.place_id.startsWith('plc_') ? 'Hosting unavailable' : 'Host here'}</Text>
-        </Pressable>
-      </View>
+      {features.hosting && (
+        <View style={[styles.actions, { bottom: paddingBottom - 8 }]}>
+          <Pressable track="place_host" onPress={() => (!place.place_id.startsWith('plc_') ? navigation.navigate('HostEvent', { venueId: place.place_id }) : soon('Hosting'))} accessibilityRole="button" style={({ pressed }) => [styles.btn, styles.btnInk, pressed && styles.pressed]}>
+            <Text style={styles.btnInkText}>{place.place_id.startsWith('plc_') ? 'Hosting unavailable' : 'Host here'}</Text>
+          </Pressable>
+        </View>
+      )}
       {back}
     </View>
   );
