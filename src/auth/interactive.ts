@@ -83,8 +83,9 @@ export async function socialLogin(provider: 'APPLE' | 'GOOGLE') {
     return resolve(c, provider);
   }
   if (!NativeSignIn) throw new ApiError(503, 'PROVIDER_NOT_CONFIGURED', 'Provider unavailable');
+  const audience = provider === 'GOOGLE' ? c.google_audience ?? '' : '';
   const response: { token: string; code?: string; name?: string } =
-    JSON.parse(await NativeSignIn.authenticate(provider, c.nonce, c.google_audience ?? ''));
+    JSON.parse(await NativeSignIn.authenticate(provider, c.nonce, audience));
   if (!response.token) throw new ApiError(403, 'PROVIDER_VERIFICATION_FAILED', 'Verification failed');
   return resolve(c, provider, undefined, response.token, response.code, response.name);
 }

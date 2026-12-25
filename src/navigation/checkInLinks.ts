@@ -72,7 +72,7 @@ async function resolveTicket(value: Pending & { ticket: string }) {
   } finally {
     clearTimeout(timeout);
     resolving = false;
-    if (pending === value && opener && !retryTimer && AppState.currentState === 'active') {
+    if (pending === value && opener !== null && !retryTimer && AppState.currentState === 'active') {
       retryTimer = setTimeout(() => {
         retryTimer = undefined;
         flushCheckInLinks();

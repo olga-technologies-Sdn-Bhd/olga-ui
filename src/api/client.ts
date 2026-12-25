@@ -59,7 +59,7 @@ export function setAccessTokenProvider(provider: () => string | null) {
 }
 
 // Headers for an image the app loads straight from Core (<Image source>):
-// the same member and token headers every other Core call carries.
+// Core identifies the member from the session bearer alone.
 export function imageHeaders(): Record<string, string> {
   const headers: Record<string, string> = {};
   const token = accessTokenProvider();

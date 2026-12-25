@@ -90,13 +90,16 @@ describe('Core calls for businesses and SCI', () => {
   });
 
   it('accepts an invitation with no body, the token in the path', async () => {
-    const sent = mockFetch(200, { invitation_id: 'i1', connection_id: 'c1', conversation_id: 'chat_1', link_id: 'l1' });
+    const sent = mockFetch(200, {
+      invitation_id: 'i1', connection_request_id: 'r1', lifecycle_state: 'REQUEST_PENDING', link_id: 'l1',
+    });
     const token = 'ab12'.repeat(16);
     const accepted = await coreApi.acceptInvitation(token);
     expect(sent[0].method).toBe('POST');
     expect(sent[0].url).toMatch(new RegExp(`/v1/invitations/${token}/accept$`));
     expect(sent[0].body).toBeUndefined();
-    expect(accepted.conversation_id).toBe('chat_1');
+    expect(accepted.connection_request_id).toBe('r1');
+    expect(accepted.lifecycle_state).toBe('REQUEST_PENDING');
   });
 
   it('reads one page of SCI contacts with GET and no Idempotency-Key', async () => {

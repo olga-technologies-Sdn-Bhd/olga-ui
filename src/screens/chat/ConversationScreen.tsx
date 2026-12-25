@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useFocusEffect, useIsFocused } from '@react-navigation/native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { BellOff, EllipsisVertical, Lock, ShieldAlert } from 'lucide-react-native';
-import { FlatList, Platform, ScrollView, StyleSheet, Text, TextInput, View, type ViewToken } from 'react-native';
+import { FlatList, Platform, ScrollView, StyleSheet, Text, TextInput, View, type FlatListProps } from 'react-native';
 import { Pressable } from '../../components/Pressable';
 import { OlgaSpinner } from '../../components/OlgaSpinner';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -239,8 +239,8 @@ function ConversationThread({ route, navigation }: Props) {
   const reveal = (id: string) => setRevealed((current) => new Set(current).add(id));
   const hiddenFor = (id: string, from: 'me' | 'them', body?: string) => from === 'them' && !revealed.has(id) && isOffensive(body ?? '');
   const firstVisibleDay = useRef<string | null>(null);
-  const onViewableItemsChanged = useRef(({ viewableItems }: { viewableItems: ViewToken[] }) => {
-    const first = viewableItems[viewableItems.length - 1]?.item as ThreadRow | undefined;
+  const onViewableItemsChanged = useRef<NonNullable<FlatListProps<ThreadRow>['onViewableItemsChanged']>>(({ viewableItems }) => {
+    const first = viewableItems[viewableItems.length - 1]?.item;
     firstVisibleDay.current = first?.kind === 'msg' ? formatDayLabel(first.at) : null;
   }).current;
   const [floatingDay, setFloatingDay] = useState<string | null>(null);

@@ -34,7 +34,7 @@ const KINDS: { key: string; icon: LucideIcon | typeof GoLiveMark; title: string;
     sub: 'Someone wants to meet you, time to meet, and did you meet',
     purposes: ['CONNECTION_REQUEST', 'CONNECTION_ACCEPTED', 'INTRODUCTION_REQUEST', 'MEETING_TIME', 'MEETING_CONFIRM'],
   },
-  { key: 'intent', icon: GoLiveMark, title: 'Intent setup', sub: 'A reminder if you skip your goals', purposes: ['INTENT_MISSING'] },
+  { key: 'intent', icon: GoLiveMark, title: 'Intent setup', sub: 'Remind me if I remove my goals or processing fails', purposes: ['INTENT_MISSING'] },
   { key: 'review', icon: GoLiveMark, title: 'Review my intent', sub: 'Remind me after 90 days without changing my goals', purposes: ['INTENT_REVIEW'] },
   { key: 'golive', icon: GoLiveMark, title: 'Go Live matches', sub: 'New people who fit what you’re looking for', purposes: ['MATCH'] },
   {

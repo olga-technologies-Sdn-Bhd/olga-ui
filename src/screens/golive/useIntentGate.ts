@@ -52,7 +52,7 @@ export function useIntentGate(mode: string | undefined, resume: string | undefin
           return;
         }
         error('Preparing your intent…');
-        await new Promise(resolve => setTimeout(resolve, 2000));
+        await new Promise<void>(resolve => setTimeout(() => resolve(), 2000));
       }
       if (ticket === serial.current) error('Your intent is still processing. Try Go Live again shortly.');
     } catch {
