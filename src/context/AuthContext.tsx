@@ -33,6 +33,7 @@ import { loadMemberStore, saveMemberStore } from '../auth/memberStore';
 import { normalizePhone, PhoneProof, PhoneProofExpiredError, proofFrom, proofIsFresh, withPhoneRetries } from '../auth/phone';
 import { EmailStartResult, EntraLoginOptions, useEntraLogin } from '../auth/useEntraLogin';
 import { trackEvent } from '../analytics/analytics';
+import { reportDeletionFailure } from '../errors/deletionReports';
 
 type AuthState = {
   isAuthenticated: boolean;
@@ -561,7 +562,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     async (idempotencyKey: string, proof: MemberContactProof) => {
       const memberId = member?.member_id;
       const memberKey = email ?? currentKey;
-      if (!memberId || !memberKey) throw new Error('Not signed in');
+      if (!memberId || !memberKey || memberRef.current?.member_id !== memberId || getApiSessionMemberId() !== memberId)
+        throw new ApiError(401, 'SESSION_CHANGED', 'Sign in again before deleting your account.');
       try {
         await coreApi.requestAccountDeletion(proof, { idempotencyKey });
       } catch (error) {
@@ -580,16 +582,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           throw error;
         }
       }
-      // Requested: nothing of this member stays on the phone.
-      if (memberRef.current?.member_id === memberId) memberRef.current = null;
-      await forgetAllSources(memberId).catch(() => undefined);
-      await clearCache(memberId);
-      await clearPendingText(memberId).catch(() => false);
-      await clearNearby(memberId);
-      await clearApiSession();
-      await entraLogOut();
+      // Core has accepted deletion. A Keychain failure must never trigger another POST.
+      if (memberRef.current?.member_id !== memberId) return;
+      memberRef.current = null;
+      const cleanupFailed = (error: unknown) => reportDeletionFailure('cleanup', 'none', error);
+      await clearApiSession().catch(cleanupFailed);
+      await forgetAllSources(memberId).catch(cleanupFailed);
+      await clearCache(memberId).catch(cleanupFailed);
+      await clearPendingText(memberId).catch(cleanupFailed);
+      await clearNearby(memberId).catch(cleanupFailed);
+      await entraLogOut().catch(cleanupFailed);
       const latest = await loadMemberStore();
-      await persist({ ...withoutMember(latest, memberKey), current: null });
+      // The member may be cached under both an email address and a phone number.
+      const members = Object.fromEntries(Object.entries(latest.members).filter(([, cached]) => cached.member_id !== memberId));
+      await persist({ ...latest, members, current: null }).catch(cleanupFailed);
       registrationKey.current = null;
       phoneRef.current = null;
       setNotice(DELETION_NOTICE);

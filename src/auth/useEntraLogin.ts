@@ -138,8 +138,15 @@ export function completeEmailProof(pending: PendingEmail, code: string): Promise
     .then(result => nativeAuthClient.signInAfterSignUp(result.continuation_token, pending.email));
 }
 
+function proofEmail(idToken: string): string {
+  if (!idToken) throw new NativeAuthError('missing_id_token', 'Sign-in returned no identity token.');
+  const email = emailFromIdToken(idToken)?.trim().toLowerCase();
+  if (!email) throw new NativeAuthError('missing_verified_email', 'Sign-in returned no verified email.');
+  return email;
+}
+
 export function checkedContactEmailToken(email: string, idToken: string): string {
-  if (emailFromIdToken(idToken)?.trim().toLowerCase() !== email.trim().toLowerCase())
+  if (proofEmail(idToken) !== email.trim().toLowerCase())
     throw new NativeAuthError('contact_email_mismatch', 'The verified email does not match the email entered.');
   return idToken;
 }
@@ -175,6 +182,21 @@ const PROVIDER_DOMAIN_HINT: Record<EntraProvider, string> = {
   google: 'Google',
   apple: 'apple',
 };
+
+// Reauthenticate through the same Apple route as sign-in. The address can be
+// an Apple relay alias. Never replace the session or reuse its stored ID token.
+export async function verifyAppleForDeletion(expectedEmail?: string | null) {
+  const { idToken } = await authorize({
+    ...authConfig,
+    additionalParameters: { domain_hint: PROVIDER_DOMAIN_HINT.apple, prompt: 'login', max_age: '0' },
+  });
+  const value = proofEmail(idToken);
+  if (expectedEmail && value !== expectedEmail.trim().toLowerCase())
+    throw new NativeAuthError('contact_email_mismatch', 'Use the Apple account registered with Ol-ga.');
+  // A phone session has no Entra email. Core always checks the signed proof
+  // against the active identity of the authenticated member.
+  return { provider: 'EMAIL' as const, value, verification_token: idToken };
+}
 
 // A refresh Microsoft refused (revoked or expired grant, consent or sign-in
 // needed) ends the session. One that couldn't reach Microsoft (no internet)

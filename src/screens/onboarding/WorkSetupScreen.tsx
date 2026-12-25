@@ -1,6 +1,6 @@
 import { Check } from 'lucide-react-native';
 import { ComponentRef, useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, Easing, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Animated, Easing, Keyboard, KeyboardAvoidingView, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { coreApi } from '../../api/core';
 import { nlpApi } from '../../api/nlp';
@@ -159,10 +159,20 @@ export function WorkSetupScreen() {
   const q = QUESTIONS[index];
   const stage = phase === 'ask' ? q.stage : 5;
 
+  // The previous signup input can still own the keyboard when work setup opens.
   useEffect(() => {
-    const t = setTimeout(() => scroller.current?.scrollToEnd({ animated: true }), 60);
-    return () => clearTimeout(t);
-  }, [thread, phase, typing, picked]);
+    Keyboard.dismiss();
+  }, []);
+
+  function revealLatest() {
+    scroller.current?.scrollToEnd({ animated: false });
+  }
+
+  useEffect(() => {
+    if (phase === 'ask') return;
+    const frame = requestAnimationFrame(revealLatest);
+    return () => cancelAnimationFrame(frame);
+  }, [phase]);
 
   function say(...items: Item[]) {
     setThread((list) => [...list, ...items]);
@@ -303,7 +313,7 @@ export function WorkSetupScreen() {
   const draftValid = cleanIntentText(activeDraft) !== null;
 
   return (
-    <KeyboardAvoidingView style={styles.page} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+    <KeyboardAvoidingView style={styles.page} behavior="padding" enabled={!chipsFor}>
       <View style={[styles.header, { paddingTop: top + 8 }]}>
         <View style={styles.topline}>
           <View style={styles.mark}>
@@ -325,7 +335,15 @@ export function WorkSetupScreen() {
         </View>
       </View>
 
-      <ScrollView ref={scroller} style={styles.flex} contentContainerStyle={styles.thread} keyboardShouldPersistTaps="handled">
+      <ScrollView
+        ref={scroller}
+        style={styles.flex}
+        contentContainerStyle={styles.thread}
+        keyboardShouldPersistTaps="handled"
+        removeClippedSubviews={false}
+        onLayout={phase === 'ask' ? revealLatest : undefined}
+        onContentSizeChange={phase === 'ask' ? revealLatest : undefined}
+      >
         {thread.map((item) => (
           <Bubble key={item.id} item={item} styles={styles} />
         ))}
@@ -521,7 +539,7 @@ const makeStyles = (colors: ThemeColors) =>
     segment: { flex: 1, height: 3, borderRadius: 2, backgroundColor: colors.progressTrack },
     segmentOn: { backgroundColor: colors.accent },
 
-    thread: { flexGrow: 1, justifyContent: 'flex-end', paddingHorizontal: 16, paddingTop: 16, paddingBottom: 12, gap: 8 },
+    thread: { paddingHorizontal: 16, paddingTop: 16, paddingBottom: 12, gap: 8 },
     bubble: { maxWidth: '86%', paddingHorizontal: 13, paddingVertical: 9, borderRadius: 16 },
     theirs: { alignSelf: 'flex-start', backgroundColor: colors.surface2, borderTopLeftRadius: 4 },
     mine: { alignSelf: 'flex-end', backgroundColor: colors.ink, borderTopRightRadius: 4 },

@@ -13,6 +13,7 @@ import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { Screen } from '../../components/Screen';
 import { useAuth } from '../../context/AuthContext';
 import { HomeStackParamList } from '../../navigation/types';
+import { reportDeletionFailure } from '../../errors/deletionReports';
 import { useDataExport } from '../../profile/useDataExport';
 import { radius, ThemeColors } from '../../theme/colors';
 import { useTheme } from '../../theme/ThemeContext';
@@ -33,7 +34,7 @@ const DELETED = [
 export function DeleteAccountScreen({ navigation }: Props) {
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
-  const { deleteAccount, memberId } = useAuth();
+  const { deleteAccount, memberId, email } = useAuth();
   const { exporting, chooseFormat } = useDataExport(memberId);
   const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -71,7 +72,10 @@ export function DeleteAccountScreen({ navigation }: Props) {
     setDeleting(true);
     setError(null);
     try { setProfile(await coreApi.getMyProfile()); }
-    catch { setError('Could not load your account. Check your connection and try again.'); }
+    catch (e) {
+      reportDeletionFailure('profile', 'none', e);
+      setError('Could not load your account. Check your connection and try again.');
+    }
     finally { setDeleting(false); }
   }
 
@@ -124,7 +128,7 @@ export function DeleteAccountScreen({ navigation }: Props) {
         onDismiss={() => setAsking(false)}
       />
       {profile && <ContactVerificationSheet provider={profile.email_verified ? 'EMAIL' : 'PHONE'} profile={profile}
-        onConfirmed={send} onClose={() => { if (!busy.current) setProfile(null); }} />}
+        deletionEmail={email} onConfirmed={send} onClose={() => { if (!busy.current) setProfile(null); }} />}
     </Screen>
   );
 }

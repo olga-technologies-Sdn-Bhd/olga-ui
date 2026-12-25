@@ -3,10 +3,12 @@ import { Text, View } from 'react-native';
 import { ApiError, newIdempotencyKey } from '../../api/client';
 import { coreApi } from '../../api/core';
 import type { ContactProvider, MemberContactProof, Profile } from '../../api/types';
-import { PendingEmail, checkedContactEmailToken, completeEmailProof, startEmailProof, verifyContactEmailInBrowser } from '../../auth/useEntraLogin';
+import { PendingEmail, checkedContactEmailToken, completeEmailProof, isUserCancelledLogin, startEmailProof, verifyAppleForDeletion, verifyContactEmailInBrowser } from '../../auth/useEntraLogin';
 import { isExpiredSession, isInvalidCode, isUserAlreadyExists, NativeAuthError } from '../../auth/nativeAuthClient';
 import { normalizeEmail } from '../../auth/memberSession';
 import { normalizePhone, PHONE_CODE_LENGTH, PHONE_RESEND_COOLDOWN_S, phoneProblem, withPhoneRetries } from '../../auth/phone';
+import { DeletionMethod, reportDeletionFailure } from '../../errors/deletionReports';
+import { SocialSignInButton } from '../../components/SocialSignInButton';
 import { BottomSheet } from '../../components/BottomSheet';
 import { Button } from '../../components/Button';
 import { ChatComposer } from '../../components/ChatComposer';
@@ -18,6 +20,7 @@ type Props = {
   profile: Profile;
   onClose: () => void;
   onSaved?: (profile: Profile, provider: ContactProvider, value: string) => Promise<void>;
+  deletionEmail?: string | null;
   onConfirmed?: (proof: MemberContactProof) => Promise<void>;
 };
 type Challenge = { provider: ContactProvider; value: string; codeLength: number; email?: PendingEmail };
@@ -28,33 +31,42 @@ const contactName = (provider: ContactProvider) => provider === 'EMAIL' ? 'email
 function verificationMessage(error: unknown): string {
   if (error instanceof ApiError) {
     switch (error.code) {
+      case 'SESSION_CHANGED': return 'Your session changed. Sign in again before deleting your account.';
+      case 'ENTRA_IDENTITY_REQUIRED': return 'Sign in again to verify your identity, or use a registered mobile number.';
+      case 'ENTRA_IDENTITY_BINDING_FAILED':
       case 'CONTACT_ACCOUNT_MISMATCH': return 'The registered contact you verified does not belong to this account. Please start over.';
       case 'MEMBER_IDENTITY_ALREADY_REGISTERED':
       case 'MEMBER_IDENTITY_ALREADY_LINKED':
       case 'RESOURCE_CONFLICT': return 'This email or mobile number is already linked to another account. Use a different contact.';
       case 'RESOURCE_VERSION_CONFLICT': return 'Your account details changed. Close this sheet and open it again to refresh your profile.';
-      case 'CONTACT_VERIFICATION_REQUIRED':
+      case 'CONTACT_VERIFICATION_REQUIRED': return 'Your contact verification expired or could not be confirmed. Please verify again.';
       case 'EMAIL_VERIFICATION_REQUIRED': return 'Your email verification expired or could not be confirmed. Please start over.';
       default: return phoneProblem(error).message;
     }
   }
   if (isInvalidCode(error)) return 'That code did not work. Check it or request a new one.';
   if (isExpiredSession(error)) return 'That code expired. Request a new one.';
-  if (error instanceof NativeAuthError && error.code === 'contact_email_mismatch') return 'The verified email address does not match the address you entered.';
+  if (error instanceof NativeAuthError) {
+    if (error.code === 'contact_email_mismatch') return 'Use the same account and email address you registered with Ol-ga.';
+    if (error.code === 'missing_verified_email' || error.code === 'missing_id_token')
+      return 'Sign-in did not return a verified email. Try again or use a registered mobile number.';
+  }
   return 'Verification could not be completed. Please try again.';
 }
 
-export function ContactVerificationSheet({ provider, profile, onClose, onSaved, onConfirmed }: Props) {
+export function ContactVerificationSheet({ provider, profile, onClose, onSaved, onConfirmed, deletionEmail }: Props) {
   const { colors } = useTheme();
   const sources: ContactProvider[] = [];
   if (profile.email_verified === true || onConfirmed && profile.email_hint) sources.push('EMAIL');
   if (profile.phone_verified === true || onConfirmed && profile.phone_hint) sources.push('PHONE');
-  const [source, setSource] = useState<ContactProvider>(sources.find(value => value !== provider) ?? sources[0] ?? provider);
+  const preferred = onConfirmed ? provider : provider === 'EMAIL' ? 'PHONE' : 'EMAIL';
+  const [source, setSource] = useState<ContactProvider>(sources.includes(preferred) ? preferred : sources[0] ?? provider);
   const [step, setStep] = useState<Step>('current');
   const [challenge, setChallenge] = useState<Challenge | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const busyRef = useRef(false);
+  const method = useRef<DeletionMethod>('email');
   const currentProof = useRef<MemberContactProof | null>(null);
   const targetProof = useRef<MemberContactProof | null>(null);
   const requestKey = useRef(newIdempotencyKey());
@@ -105,6 +117,7 @@ export function ContactVerificationSheet({ provider, profile, onClose, onSaved, 
   }
 
   async function start(value: string, kind: ContactProvider) {
+    method.current = kind === 'PHONE' ? 'phone' : 'email';
     if (kind === 'PHONE') {
       const phone = normalizePhone(value);
       if (!phone) throw new OtpFeedback('Enter a mobile number including its country code.');
@@ -137,8 +150,26 @@ export function ContactVerificationSheet({ provider, profile, onClose, onSaved, 
     try {
       await action();
     } catch (err) {
-      const message = err instanceof OtpFeedback ? err.message : verificationMessage(err);
-      setError(message);
+      const verifying = onConfirmed && !currentProof.current;
+      if (verifying && method.current !== 'phone' && isUserCancelledLogin(err)) {
+        setError('Sign-in cancelled. No deletion was requested.');
+        return;
+      }
+      if (onConfirmed && !(err instanceof OtpFeedback))
+        reportDeletionFailure(verifying ? 'verification' : 'submit', method.current, err);
+      const message = err instanceof OtpFeedback ? err.message
+        : verifying && method.current === 'apple' && !(err instanceof NativeAuthError)
+          ? 'Apple sign-in could not finish. Try again or verify another registered contact.'
+          : verificationMessage(err);
+      if (onConfirmed && currentProof.current && err instanceof ApiError) {
+        if (['SESSION_CHANGED', 'CONTACT_VERIFICATION_REQUIRED', 'EMAIL_VERIFICATION_REQUIRED', 'CONTACT_ACCOUNT_MISMATCH',
+          'ENTRA_IDENTITY_REQUIRED', 'ENTRA_IDENTITY_BINDING_FAILED'].includes(err.code)) {
+          reset();
+        }
+        setError(err.correlationId ? `${message} Reference: ${err.correlationId}` : message);
+      } else {
+        setError(message);
+      }
       if (otpFeedback) throw new OtpFeedback(message);
     } finally {
       busyRef.current = false;
@@ -190,7 +221,16 @@ export function ContactVerificationSheet({ provider, profile, onClose, onSaved, 
           {step === 'current' && sources.length > 1 && sources.map(kind => (
             <Button key={kind} track={`verify_existing_${kind.toLowerCase()}`} small label={`Verify registered ${contactName(kind)}`} variant={source === kind ? 'primary' : 'secondary'} disabled={busy} onPress={() => setSource(kind)} />
           ))}
-          <ChatComposer key={`${step}-${target}`} placeholder={target === 'EMAIL' ? 'you@example.com' : '+60 12 345 6789'} inputLabel={contactName(target)} keyboardType={target === 'EMAIL' ? 'email-address' : 'phone-pad'} submitLabel="Verify" onSubmit={value => run(() => start(value, target))} />
+          {onConfirmed && target === 'EMAIL' && (
+            <>
+              <Text style={{ color: colors.text }}>If you signed up with Apple, use the same Apple account here.</Text>
+              <SocialSignInButton provider="apple" disabled={busy} onPress={() => run(async () => {
+                method.current = 'apple';
+                await acceptProof(await verifyAppleForDeletion(deletionEmail));
+              })} />
+            </>
+          )}
+          <ChatComposer disabled={busy} key={`${step}-${target}`} placeholder={target === 'EMAIL' ? 'you@example.com' : '+60 12 345 6789'} inputLabel={contactName(target)} keyboardType={target === 'EMAIL' ? 'email-address' : 'phone-pad'} submitLabel="Verify" onSubmit={value => run(() => start(value, target))} />
         </View>
       )}
       {error && <Text style={{ color: colors.danger }} accessibilityLiveRegion="polite">{error}</Text>}
