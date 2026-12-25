@@ -60,9 +60,9 @@ export function DeleteAccountScreen({ navigation }: Props) {
       busy.current = false;
       setDeleting(false);
       setError(
-        e instanceof ApiError && e.status > 0
-          ? "We couldn't confirm your deletion request. Try again."
-          : 'No connection. Check your internet and try again.'
+        e instanceof ApiError && e.code === 'DELETION_STORAGE_UNAVAILABLE'
+          ? 'This device could not save the deletion receipt. Please try again.'
+          : "We couldn't confirm your deletion request. Try again."
       );
       throw e;
     }

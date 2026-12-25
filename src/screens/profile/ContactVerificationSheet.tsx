@@ -162,7 +162,9 @@ export function ContactVerificationSheet({ provider, profile, onClose, onSaved, 
         message = 'Apple sign-in could not finish. Try again or verify another registered contact.';
       }
       if (onConfirmed && currentProof.current && err instanceof ApiError) {
-        if (err.code === 'INVALID_RESPONSE' || err.code === 'PRIVACY_REQUEST_ALREADY_OPEN' || err.status === 0) {
+        if (err.code === 'DELETION_STORAGE_UNAVAILABLE') {
+          message = 'Your device could not save a private receipt. No request was sent. Unlock the device and try again.';
+        } else if (err.code === 'INVALID_RESPONSE' || err.code === 'PRIVACY_REQUEST_ALREADY_OPEN' || err.status === 0) {
           message = 'We could not confirm whether deletion started. Retry deletion to send the same request again.';
         }
         if (['SESSION_CHANGED', 'CONTACT_VERIFICATION_REQUIRED', 'EMAIL_VERIFICATION_REQUIRED', 'CONTACT_ACCOUNT_MISMATCH',

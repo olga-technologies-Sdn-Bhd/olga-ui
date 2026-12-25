@@ -64,6 +64,26 @@ describe.each(['ios', 'android'])('Apple deletion on %s', os => {
     }
   });
 
+  it('checks only the receipt after session loss without repeating the deletion POST', async () => {
+    const { coreApi } = require('../src/api/core');
+    const { setAccessTokenProvider } = require('../src/api/client');
+    setAccessTokenProvider(() => 'old-session');
+    const original = global.fetch;
+    const request = jest.fn().mockResolvedValue({ ok: true, status: 204 });
+    global.fetch = request;
+    try {
+      expect(await coreApi.checkDeletionReceipt('original-key', 'receipt-secret')).toBe(true);
+      expect(request).toHaveBeenCalledTimes(1);
+      const [url, options] = request.mock.calls[0];
+      expect(url).toMatch(/\/v1\/auth\/deletion-receipt$/);
+      expect(options.method).toBe('GET');
+      expect(options.headers).toMatchObject({ Authorization: 'DeletionReceipt receipt-secret', 'Idempotency-Key': 'original-key' });
+      expect(options.body).toBeUndefined();
+    } finally {
+      global.fetch = original;
+    }
+  });
+
   it('requires an accepted deletion receipt before reporting success', async () => {
     const { coreApi } = require('../src/api/core');
     const original = global.fetch;

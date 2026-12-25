@@ -1,3 +1,5 @@
+import { AppState } from 'react-native';
+import { beginDeletionReceipt, clearDeletionReceipt, deletionConfirmed, pendingReceipt, restoreDeletionReceipt } from '../auth/deletionReceipt';
 import { apiSessionRevision, invalidateApiSessionRequests, clearApiSession, getApiSessionToken, getApiSessionMemberId, hasApiSession, onApiSessionRejected, rejectApiSession, restoreApiSession } from '../auth/apiSession';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { ApiError, newIdempotencyKey, setAccessTokenProvider, setMemberIdProvider, setSessionRejectedHandler, withRetries } from '../api/client';
@@ -121,6 +123,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const restoreChecked = useRef(false);
   const endingSession = useRef(false);
   const [restoreLookup, setRestoreLookup] = useState(true);
+  const [receiptRetry, setReceiptRetry] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const clearNotice = useCallback(() => setNotice(null), []);
 
@@ -160,13 +163,75 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     [entraLogOut, persist, applyMember]
   );
 
+  // A direct 202 and a recovered receipt use exactly the same cleanup.
+  const finishDeletion = useCallback(async (memberId: string) => {
+    memberRef.current = null;
+    const cleanupFailed = (error: unknown) => reportDeletionFailure('cleanup', 'none', error);
+    await clearApiSession().catch(cleanupFailed);
+    await forgetAllSources(memberId).catch(cleanupFailed);
+    await clearCache(memberId).catch(cleanupFailed);
+    await clearPendingText(memberId).catch(cleanupFailed);
+    await clearNearby(memberId).catch(cleanupFailed);
+    await entraLogOut().catch(cleanupFailed);
+    const latest = await loadMemberStore();
+    // The member may be cached under both an email address and a phone number.
+    const members = Object.fromEntries(Object.entries(latest.members).filter(([, cached]) => cached.member_id !== memberId));
+    await persist({ ...latest, members, current: null }).catch(cleanupFailed);
+    registrationKey.current = null;
+    phoneRef.current = null;
+    setNotice(DELETION_NOTICE);
+    applyMember(null);
+    await clearDeletionReceipt(memberId).catch(cleanupFailed);
+  }, [applyMember, entraLogOut, persist]);
+
+  const recoverDeletion = useCallback(async (memberId: string) => {
+    const revision = apiSessionRevision();
+    if (!await deletionConfirmed(memberId) || revision !== apiSessionRevision() ||
+        memberRef.current?.member_id !== memberId) return false;
+    await finishDeletion(memberId);
+    return true;
+  }, [finishDeletion]);
+
+  // A network drop can recover while the app stays open. Only poll for a
+  // short time and never repeat a destructive action in the background.
+  useEffect(() => {
+    if (!receiptRetry || receiptRetry !== member?.member_id) return;
+    const receipt = pendingReceipt(receiptRetry);
+    if (!receipt) return;
+    const delays = [3000, 10000, 30000];
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout>;
+    const check = async (index: number) => {
+      if (pendingReceipt(receiptRetry) !== receipt || memberRef.current?.member_id !== receiptRetry) return;
+      if (AppState.currentState === 'active' && await recoverDeletion(receiptRetry)) return;
+      if (cancelled) return;
+      if (index + 1 < delays.length) timer = setTimeout(() => { void check(index + 1); }, delays[index + 1]);
+      else setReceiptRetry(null);
+    };
+    timer = setTimeout(() => { void check(0); }, delays[0]);
+    return () => { cancelled = true; clearTimeout(timer); };
+  }, [receiptRetry, member?.member_id, recoverDeletion]);
+
   // Cache identity and API credential are independent of the Entra login proof.
   useEffect(() => {
     setMemberIdProvider(() => memberRef.current?.member_id ?? null);
     setAccessTokenProvider(getApiSessionToken);
-    setSessionRejectedHandler(rejectApiSession);
+    setSessionRejectedHandler(async token => {
+      if (token !== getApiSessionToken()) return;
+      const id = memberRef.current?.member_id;
+      if (id && pendingReceipt(id) && await recoverDeletion(id)) return;
+      await rejectApiSession(token);
+    });
     setEmailProofProvider(getEmailProof);
-  }, [getEmailProof]);
+  }, [getEmailProof, recoverDeletion]);
+
+  useEffect(() => {
+    const listener = AppState.addEventListener('change', state => {
+      const id = memberRef.current?.member_id;
+      if (state === 'active' && id && pendingReceipt(id)) void recoverDeletion(id);
+    });
+    return () => listener.remove();
+  }, [recoverDeletion]);
 
   // This phone, for Ol-ga's device list and push notifications. Asks for
   // notification permission once; registers the phone either way. Best effort.
@@ -186,18 +251,39 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [signedInMemberId]);
 
   useEffect(() => {
-    Promise.all([loadMemberStore(), restoreApiSession()]).then(([loaded]) => {
-      setStore(loaded);
-
-    });
+    Promise.all([loadMemberStore(), restoreApiSession(), restoreDeletionReceipt()]).then(([loaded]) => setStore(loaded));
   }, []);
 
   const currentKey = store?.current;
-  const storesLoaded = !entra.isRestoring && store !== null;
+  const [receiptChecked, setReceiptChecked] = useState(false);
+  const storesLoaded = !entra.isRestoring && store !== null && receiptChecked;
   // Also covers the member lookup below, so the name question never flashes.
   const isRestoring = !storesLoaded || restoreLookup;
   // The verified email of this session comes from the Entra ID token.
   const email = accessToken && entra.email ? normalizeEmail(entra.email) : null;
+
+  // Reconcile before normal lookup, which may no longer find the erased account.
+  useEffect(() => {
+    if (!store || entra.isRestoring || receiptChecked || restoreChecked.current) return;
+    const key = email ?? store.current;
+    const id = key ? store.members[key]?.member_id : undefined;
+    if (!id || !pendingReceipt(id) || (getApiSessionMemberId() && getApiSessionMemberId() !== id)) {
+      setReceiptChecked(true);
+      return;
+    }
+    let cancelled = false;
+    const revision = apiSessionRevision();
+    void deletionConfirmed(id).then(async accepted => {
+      if (cancelled) return;
+      if (accepted && revision === apiSessionRevision()) {
+        restoreChecked.current = true;
+        await finishDeletion(id);
+        setRestoreLookup(false);
+      }
+      setReceiptChecked(true);
+    });
+    return () => { cancelled = true; };
+  }, [store, entra.isRestoring, receiptChecked, email, finishDeletion]);
 
   // App start with a restored session + cached member: go in immediately,
   // then confirm the member with the backend in the background. The session is
@@ -531,7 +617,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     onApiSessionRejected(() => {
-      void logOut().finally(() => setNotice('Your session ended. Please sign in again.'));
+      const id = memberRef.current?.member_id;
+      const uncertain = id && pendingReceipt(id);
+      void logOut().finally(() => setNotice(uncertain
+        ? 'Your session ended. We could not confirm deletion. Sign in again to check your account.'
+        : 'Your session ended. Please sign in again.'));
     });
     return () => onApiSessionRejected(null);
   }, [logOut]);
@@ -564,9 +654,26 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const memberKey = email ?? currentKey;
       if (!memberId || !memberKey || memberRef.current?.member_id !== memberId || getApiSessionMemberId() !== memberId)
         throw new ApiError(401, 'SESSION_CHANGED', 'Sign in again before deleting your account.');
+      if (pendingReceipt(memberId) && await recoverDeletion(memberId)) return;
+      const revision = apiSessionRevision();
+      setReceiptRetry(null);
+      const receipt = await beginDeletionReceipt(memberId, idempotencyKey).catch(() => {
+        throw new ApiError(0, 'DELETION_STORAGE_UNAVAILABLE', 'Could not save the private receipt.');
+      });
+      if (revision !== apiSessionRevision() || memberRef.current?.member_id !== memberId || getApiSessionMemberId() !== memberId)
+        throw new ApiError(401, 'SESSION_CHANGED', 'Sign in again before deleting your account.');
       try {
-        await coreApi.requestAccountDeletion(proof, { idempotencyKey });
+        await coreApi.requestAccountDeletion(proof, {
+          idempotencyKey, headers: { 'X-Deletion-Receipt': receipt.secret },
+        });
       } catch (error) {
+        if (error instanceof ApiError && error.status >= 400 && error.status < 500 &&
+            ![401, 408, 429].includes(error.status)) {
+          await clearDeletionReceipt(memberId).catch(() => undefined);
+        } else if (memberRef.current?.member_id === memberId) {
+          if (await recoverDeletion(memberId)) return;
+          setReceiptRetry(memberId);
+        }
         // A missing member requires sign-up again, but does not confirm deletion.
         if (error instanceof ApiError && error.status === 404 && error.code === 'MEMBER_NOT_REGISTERED' &&
             memberRef.current?.member_id === memberId) {
@@ -579,26 +686,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         }
         throw error;
       }
-      // Core has accepted deletion. A Keychain failure must never trigger another POST.
-      if (memberRef.current?.member_id !== memberId) return;
-      memberRef.current = null;
-      const cleanupFailed = (error: unknown) => reportDeletionFailure('cleanup', 'none', error);
-      await clearApiSession().catch(cleanupFailed);
-      await forgetAllSources(memberId).catch(cleanupFailed);
-      await clearCache(memberId).catch(cleanupFailed);
-      await clearPendingText(memberId).catch(cleanupFailed);
-      await clearNearby(memberId).catch(cleanupFailed);
-      await entraLogOut().catch(cleanupFailed);
-      const latest = await loadMemberStore();
-      // The member may be cached under both an email address and a phone number.
-      const members = Object.fromEntries(Object.entries(latest.members).filter(([, cached]) => cached.member_id !== memberId));
-      await persist({ ...latest, members, current: null }).catch(cleanupFailed);
-      registrationKey.current = null;
-      phoneRef.current = null;
-      setNotice(DELETION_NOTICE);
-      applyMember(null);
+      if (memberRef.current?.member_id === memberId) await finishDeletion(memberId);
     },
-    [member?.member_id, email, currentKey, entraLogOut, applyMember, persist]
+    [member?.member_id, email, currentKey, applyMember, persist, finishDeletion, recoverDeletion]
   );
 
   const value = useMemo<AuthState>(

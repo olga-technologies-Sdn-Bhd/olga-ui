@@ -648,6 +648,16 @@ export const coreApi = {
   removeDevice: (deviceId: string, options?: RequestOptions) =>
     client.del<void>(`/v1/me/devices/${encodeURIComponent(deviceId)}`, options),
 
+  // The member bearer stops working on deactivation. This separate capability
+  // can only confirm acceptance of the matching request, never access the account.
+  checkDeletionReceipt: async (key: string, secret: string) => {
+    const response = await client.send<void>('GET', '/v1/auth/deletion-receipt', undefined, {
+      headers: { Authorization: `DeletionReceipt ${secret}`, 'Idempotency-Key': key },
+      timeoutMs: 5000,
+    });
+    return response.status === 204;
+  },
+
   // Files a request to delete this member's account (202). Pass the same
   // idempotencyKey when retrying the same request.
   requestAccountDeletion: async (proof: PrivacyRequestCreate['proof'], options: RequestOptions) => {
