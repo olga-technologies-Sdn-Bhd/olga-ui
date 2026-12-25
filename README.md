@@ -17,20 +17,19 @@ This repo is the iOS and Android app, built with **React Native CLI** (not Expo)
 1. [Where things stand](#where-things-stand)
 2. [Architecture](#architecture)
 3. [Environments](#environments-read-this-first)
-4. [Push notifications](#push-notifications)
-5. [Run the app](#run-the-app)
-6. [Before you push](#before-you-push)
-7. [Release: Firebase App Distribution (Android dev)](#release-firebase-app-distribution-android-dev)
-8. [Release: TestFlight (iOS)](#release-testflight-ios)
-9. [Release: production](#release-production)
-10. [What's next](#whats-next)
-11. [Troubleshooting](#troubleshooting)
+4. [Run the app](#run-the-app)
+5. [Before you push](#before-you-push)
+6. [Release: Firebase App Distribution (Android dev)](#release-firebase-app-distribution-android-dev)
+7. [Release: TestFlight (iOS)](#release-testflight-ios)
+8. [Release: production](#release-production)
+9. [What's next](#whats-next)
+10. [Troubleshooting](#troubleshooting)
 
 ---
 
 ## Where things stand
 
-As of 18 Dec 2026. `develop` is build **24** (iPhone **23**) (`versionCode` / `CURRENT_PROJECT_VERSION`).
+As of 18 Dec 2026. `develop` is build **19** (`versionCode` / `CURRENT_PROJECT_VERSION`).
 
 **Built and running on dev servers**
 
@@ -40,10 +39,9 @@ As of 18 Dec 2026. `develop` is build **24** (iPhone **23**) (`versionCode` / `C
 | Home | Social Capital card, Updates from `GET /v1/me/updates` (Commits waiting, new connections, events), Ol-ga places, This week |
 | Network | SCI ring and list, person page with private notes and next step, contact import (phone, Google), invitations by link and QR |
 | Go Live | Live at an event or Anywhere, matches with fit %, filters, Commits left, Extend and End live session, nearby (Bluetooth) |
-| Events | Events list, event page with description and a link to its venue, Who's going, register, check-in by QR, Places from `GET /v1/venues` with venue type, cuisine, area, description, address and photos, hosting (create, invite, manage guests) |
+| Events | Events list, event page with description, Who's going, register, check-in by QR, Places from `GET /v1/venues` with venue photos, hosting (create, invite, manage guests) |
 | Chat | Messages and Commit requests, realtime (SignalR), read ticks, attachments and voice, offline outbox |
-| Account | Profile, who can see me, blocked people, download my data, delete account, theme, notification settings |
-| Push notifications | Chat, Commits, event reminders and changes, Go Live matches, time to meet, did you meet; tap opens the right screen; in-app banner while the app is open; unread dot on the bell |
+| Account | Profile, who can see me, blocked people, download my data, delete account, theme |
 
 **Still on the phone or a preview (no backend yet)**
 
@@ -52,12 +50,32 @@ As of 18 Dec 2026. `develop` is build **24** (iPhone **23**) (`versionCode` / `C
 - Updates have no read state ("N new" is counted on the phone).
 - If a server has no `/v1/venues` or `/v1/me/updates` yet, the app falls back to sample places and the on-phone Updates list.
 
-Current release verification and known product boundaries are maintained in [Release verification](docs/RELEASE_VERIFICATION.md).
+The full screen-by-screen status, with screenshots and the backend work list, is in the team doc "Ol-ga app end to end: screens, data and backend work".
 
 ---
 
 ## Architecture
 
+```
+            ┌──────────────────────── App.tsx ────────────────────────┐
+            │ Providers: Auth → Prefs → Events → Live → Nearby →       │
+            │   Offline chat → Chat realtime (+ Theme, ErrorBoundary) │
+            │ Navigation: RootNavigator → AuthStack | MainTabs        │
+            └─────────────────────────────────────────────────────────┘
+   MainTabs (GlassTabBar): Home · Network · Go Live · Events · Chat, each its own stack
+                                   │
+                 screens/* ── components/* (shared UI, theme/*)
+                                   │
+          context/* (app state)  +  sci/, events/, chat/, nearby/ (feature logic)
+                                   │
+        api/client.ts (fetch, retries, ETag, idempotency keys, errors)
+           ├── api/core.ts      → Olga.Core   (X-Member-Id on dev, Bearer token on prod)
+           ├── api/nlp.ts       → olga-nlp-api
+           └── api/offlineCache.ts (last good answers, encrypted keychain)
+                                   │
+        auth/* → Entra External ID (native auth on dev, browser + PKCE on prod)
+        chat/* → SignalR realtime, per-device keys, outboxes
+        bluetooth/* + nearby/* → BLE discovery and nearby Commits
 ```
             ┌──────────────────────── App.tsx ────────────────────────┐
             │ Providers: Auth → Prefs → Events → Live → Nearby →       │
@@ -122,6 +140,48 @@ Which backend a build uses is set by the `OLGA_ENV` variable when the app is bun
 
 How it works:
 
+**Folders in `src/`**
+
+| Folder | What's in it |
+| --- | --- |
+| `api/` | One client per backend, request/response types (`types.ts`), offline cache, venue photos, warm-up for sleeping dev containers |
+| `auth/` | Entra config per environment, native email-code client, browser sign-in (PKCE), the stored member session (keychain) |
+| `config/` | `env.ts` and `environments/dev.ts`, `prod.ts`, `local.ts`: URLs and public IDs only, no secrets |
+| `context/` | App-wide state as React contexts: Auth, Prefs (per-member settings in the keychain), Events, Live (Go Live session), Nearby, Invitations, chat realtime and offline |
+| `navigation/` | Root and tab navigators, one stack per tab, deep links (invites, events), `returnToTab.ts` (back returns to the tab you came from) |
+| `screens/` | One folder per area: `auth`, `onboarding`, `home`, `sci` (Network), `golive`, `events`, `places`, `chat`, `commits`, `profile` |
+| `components/` | Shared UI: `Screen` (safe areas, tab-bar padding, pull to refresh), buttons, sheets, avatars, chat bubbles, Go Live disc and radar |
+| `sci/` | Social Capital Index logic: intents, contacts and Google import, invitations, layers, scores |
+| `events/` | Hosting, guest invitations, seats, change and cancel notices, check-in codes |
+| `chat/` | Message store, text and attachment outboxes, receipts, voice notes, Bluetooth chat encryption (X25519 + XChaCha20-Poly1305) |
+| `bluetooth/`, `nearby/` | BLE discovery (same service on Android and iOS), nearby cards and scoring |
+| `analytics/`, `errors/` | Firebase Analytics taps, Crashlytics, error boundary |
+| `theme/` | Colours (light/dark), typography |
+
+**Rules the code follows**
+
+- No mock data where a real API exists. When the backend ships an API, the app switches to it straight away; a sample stays only as a fallback for servers that don't have it yet.
+- Screens use `<Screen>` from `components/Screen.tsx`. It adds the bottom space for the tab bar; don't override `paddingBottom` in a tab screen's `contentStyle`, or the last items hide under the tab bar.
+- Setters from `usePrefs()` are stable between renders; keep it that way, or effects that list them in their dependencies re-run after every save.
+- Secrets never go in the repo. Tokens live only in the Keychain / Keystore.
+- Every change must work on iPhone and Android. Flag any `pod install` or `Info.plist` change in the PR.
+
+**Stack:** React Native 0.87, React 19, TypeScript 6, React Navigation 7, Hermes, SignalR, react-native-keychain, Firebase (Analytics, Crashlytics), Jest.
+
+---
+
+## Environments (read this first)
+
+Which backend a build uses is set by the `OLGA_ENV` variable when the app is bundled. You never edit code to switch.
+
+| `OLGA_ENV` | Backend and sign-in | Who uses it |
+| --- | --- | --- |
+| `dev` (default) | Shared Azure dev APIs and the dev Entra tenant. Redirect `olga-dev://auth` | **Everyone, for all development and testing** |
+| `prod` | Production APIs and the "OLGA Connect Production" Entra tenant. Redirect `olga://auth` | iOS Release builds (always), Android release via `OLGA_ENV=prod`, and production checks |
+| `local` | Olga.Core and olga-nlp-api on your own machine, dev Entra tenant | Backend developers only |
+
+How it works:
+
 - Each environment's values live in one file: `src/config/environments/dev.ts`, `prod.ts`, `local.ts`. They hold public identifiers only. Never add a secret, key or token.
 - Metro swaps `src/config/environments/selected.ts` for the chosen file (`metro.config.js`), so a bundle holds one environment's values. A production bundle has no dev URL or dev sign-in value in it.
 - The app fails on start if a URL or sign-in value is missing. Nothing falls back to another environment.
@@ -137,27 +197,7 @@ How it works:
 | Android app ID | `com.olga.connect.dev` ("Ol-ga Dev") | `com.olga.connect` ("Ol-ga") |
 | Run on a device | `npm run ios:dev`, `npm run android:dev` | `npm run ios:prod`, `npm run android:prod` |
 
-Member routes require the opaque bearer session issued by Core after verified sign-in. Core and NLP validate the same session database. Missing, expired, or revoked sessions return 401; `X-Member-Id` is ignored. Admin routes use separate workforce Entra tokens, scopes, roles, and database access checks.
-
----
-
-## Push notifications
-
-**How it flows:** the app registers the phone with Core (`PUT /v1/me/devices/{id}`, FCM token on Android, APNs token on iPhone). Core's Worker sends through Azure Notification Hubs to Firebase or Apple. Each push carries `type` plus ids (`conversation_id`, `event_id`, `request_id`) that `src/push/openPush.ts` turns into a screen.
-
-| Where | What |
-| --- | --- |
-| `src/push/push.ts` | Permission, token, token refresh, taps (background and cold start), foreground messages |
-| `src/push/askPush.ts` | Explain-first prompt, once per install, before the system prompt |
-| `src/push/openPush.ts` | Which screen each push type opens |
-| `src/components/PushBanner.tsx` | Banner for a push that arrives while the app is open; skipped when that screen is already showing |
-| `src/screens/profile/NotificationsScreen.tsx` | Account › Notifications: Messages, Commits and meetings, Go Live matches, Events (`/v1/me/notification-preferences`) |
-| `MainApplication.kt` | Android categories: `messages`, `commits`, `golive`, `events`, `general` |
-| `ios/OlgaMobile/OlgaMobile.entitlements`, `Info.plist` | `aps-environment`, `remote-notification` background mode |
-
-**Server side (not in this repo):** Core sends; the Notification Hub holds the Firebase (FCM v1) service-account key and the Apple APNs key (.p8, Team `Y3X4KPFWM9`). Each kind of push also needs an ACTIVE PUSH policy in `notification.notification_policy`. Those keys are secrets: never commit them or post them in chat.
-
-**Test a push without the server:** send one straight to the phone's FCM token with the Firebase Cloud Messaging v1 API (project `olga-dev`), with data such as `{"type":"chat_message","conversation_id":"…"}`. A force-stopped Android app gets no pushes until it is opened again; that's Android, not a bug.
+On dev, Core accepts the `X-Member-Id` header without a token (APIs stay open until auth is switched on). Production always needs the Entra token.
 
 ---
 
@@ -446,11 +486,11 @@ The production URLs are in `src/config/environments/prod.ts`.
 **App (this repo)**
 
 - Save contact notes, next steps and "Not yet" to the server once Core has an API for them.
-- Keep onboarding/profile field coverage aligned with the server contract as new fields are introduced.
-- Paid bookings and table reservations; event registration, member hosting, meeting plans, and meeting outcomes already have app flows.
+- Send the setup answers (company, industry, looking for) to the profile.
+- Reserve a seat and pay, Ol-go (member hosting extras), Meeting planned and Meeting verified screens.
 - Real Ask Ol-ga replies once the agent API exists.
 - Read state for Updates once the feed stores it.
-- Production Google contact import requires its own OAuth configuration and provider approval; Google sign-in is a separate Entra flow.
+- Production builds: Google sign-in client IDs for prod, then App Store and Play listings.
 
 **Needs the backend first**
 
@@ -462,7 +502,7 @@ The production URLs are in `src/config/environments/prod.ts`.
 | Ask Ol-ga agent (chat model on Azure) | NLP / Infra |
 | Google verification for the contacts scope, so any Google account can import (today only test users listed in the `olga-dev` Google Cloud project can) | Google Cloud project owner |
 
-Use [Release verification](docs/RELEASE_VERIFICATION.md) for current acceptance checks; historical local-branch review handoffs have been removed.
+The live work list, with owners and status, is in the team doc "Ol-ga app end to end".
 
 ---
 
@@ -473,12 +513,4 @@ Use [Release verification](docs/RELEASE_VERIFICATION.md) for current acceptance 
 - **"Access blocked: Ol-ga has not completed the Google verification process":** the Google account isn't a test user. Add it in Google Cloud → `olga-dev` → APIs & Services → OAuth consent screen → Audience → Test users.
 - **App feels frozen after opening a screen:** check CPU with `adb shell top -p $(adb shell pidof com.olga.connect.dev)`. Constant high CPU usually means an effect re-running in a loop; `adb logcat | grep RNKeychainManager` shows if it is saving settings over and over.
 - **iOS build fails after pulling:** `cd ios && bundle exec pod install`, then build again.
-- **No push arrives:** check the phone's settings allow notifications for Ol-ga Dev (Android 12 and older can have them switched off by hand). Then check the Core Worker log: `Push notifications are on: hub …` at start, and one line per send with the hub's outcome or its reason for refusing.
-- **iOS push export fails or the app has no `aps-environment`:** Push Notifications must be ticked for the App ID (`com.olga.dev.connect`) in the Apple developer portal, and Xcode must be signed in (Settings › Accounts).
 - More: React Native's [Troubleshooting](https://reactnative.dev/docs/troubleshooting) page.
-
-## Network and matching recovery
-
-The Network tab contains **Social Capital Index (SCI)**, its explanation, contacts, and relationship circles. SCI is the metric, not the navigation label.
-
-Anywhere stop-sharing requires NLP’s `POST /v1/intents/stop-sharing` endpoint. The app waits for confirmation before clearing sharing state. Already-sent sharing writes settle before the stop; cancelled searches do not restore matches. Event and Anywhere stop controls remain available while matching. A complete search has a two-minute budget, event automatic retries share that budget, and manual retry remains available after failure.
