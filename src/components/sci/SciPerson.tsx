@@ -79,7 +79,7 @@ export function SciPeopleList({ people, muted, compact, onPress }: { people: Sci
 
 // What the band means, in a sentence (bands are the server's).
 const BAND_MEANING: Record<string, string> = {
-  NETWORK: 'A match score of 30% or higher. This person counts toward your SCI once you’re connected.',
+  NETWORK: 'A match score of 30% or higher. This person counts toward your SCI™ once you’re connected.',
   WAITLIST: 'A match score of 10–29%. The score can change when either person updates what they offer or need.',
   REPOSITORY: 'A match score below 10%, or no score yet.',
 };

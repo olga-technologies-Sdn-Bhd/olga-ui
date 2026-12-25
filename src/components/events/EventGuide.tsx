@@ -99,7 +99,7 @@ export function EventGuideSheet({ visible, onClose }: { visible: boolean; onClos
             </View>
           );
         })}
-        <Text style={styles.after}>The morning after, confirm who you met. Meetings you both confirm grow your Social Capital Index.</Text>
+        <Text style={styles.after}>The morning after, confirm who you met. Meetings you both confirm grow your Social Capital Index™.</Text>
         <Button track="event_guide_done" label="Got it" onPress={onClose} />
       </View>
     </BottomSheet>

@@ -192,7 +192,7 @@ function MemberSciScreen({ navigation, route }: Props) {
         <>
           {/* What the number is: tap for how it works. */}
           <Pressable track="sci_explain" onPress={() => setExplain(true)} hitSlop={8} accessibilityRole="button" style={styles.sciLabel}>
-            <Text style={styles.sciLabelText}>Social Capital Index (SCI)</Text>
+            <Text style={styles.sciLabelText}>Social Capital Index (SCI™)</Text>
             <Info size={14} color={colors.muted} strokeWidth={2.2} />
           </Pressable>
           <Text style={styles.sub}>Connections with a match of 30% or higher. Tap the info icon to learn more.</Text>
@@ -275,7 +275,7 @@ function MemberSciScreen({ navigation, route }: Props) {
         </>
       )}
 
-      <BottomSheet visible={explain} onClose={() => setExplain(false)} title="Your Social Capital Index" subtitle="How many people in your network can really help with your goals.">
+      <BottomSheet visible={explain} onClose={() => setExplain(false)} title="Your Social Capital Index™" subtitle="How many people in your network can really help with your goals.">
         <View style={styles.explain}>
           <Text style={styles.explainText}>
             <Text style={styles.explainStrong}>The number</Text> counts people you’re connected with on Ol-ga who fit your goals 30% or more.

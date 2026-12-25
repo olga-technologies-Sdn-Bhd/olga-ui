@@ -206,10 +206,10 @@ export function PersonPage({
               <Text style={styles.name}>{c.label}</Text>
               {!!role && <Text style={styles.role}>{role}</Text>}
             </View>
-            {score !== null && <Text style={[styles.score, c.is_estimated && { color: colors.muted }]}>{score}% SCI match</Text>}
+            {score !== null && <Text style={[styles.score, c.is_estimated && { color: colors.muted }]}>{score}% SCI™ match</Text>}
           </View>
           {typeof discoveryScore === 'number' && Number.isFinite(discoveryScore) && (
-            <Text style={styles.role}>Discovery relevance {Math.round(Math.max(0, Math.min(1, discoveryScore)) * 100)}%. SCI uses a separate match score.</Text>
+            <Text style={styles.role}>Discovery relevance {Math.round(Math.max(0, Math.min(1, discoveryScore)) * 100)}%. SCI™ uses a separate match score.</Text>
           )}
           {!!tag && (
             <View style={styles.tags}>
@@ -218,7 +218,7 @@ export function PersonPage({
               </View>
               {c.counts_in_sci && (
                 <View style={[styles.tag, styles.tagPositive]}>
-                  <Text style={[styles.tagText, { color: colors.positive }]}>Counts in your SCI</Text>
+                  <Text style={[styles.tagText, { color: colors.positive }]}>Counts in your SCI™</Text>
                 </View>
               )}
             </View>

@@ -287,7 +287,7 @@ export function useUpdates(meetings: Meeting[], feed: MemberUpdate[] | null = nu
   const waitlistChanges = waitlistNotices.map((n): Update => ({
     key: `waitlist-${n.notification_id}`,
     kind: 'network',
-    meta: ['SCI · Waitlist', ago(n.created_at, now)].filter(Boolean).join(' · '),
+    meta: ['SCI™ · Waitlist', ago(n.created_at, now)].filter(Boolean).join(' · '),
     title: `${n.contact_label || 'A contact'} ${n.purpose_code === 'SCI_WAITLIST_ENTERED' ? 'moved into' : 'moved out of'} your Waitlist`,
     body: 'Their fit score has changed.',
     icon: <SlidersHorizontal size={15} color={colors.accent} />,

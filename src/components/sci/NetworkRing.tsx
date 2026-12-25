@@ -54,7 +54,7 @@ export function NetworkRing({ count, goal, people, meInitials }: { count: number
       <View style={styles.middle}>
         <Avatar own initials={meInitials} size="lg" />
         <Text style={styles.count}>{count === null ? '–' : count.toLocaleString('en-US')}</Text>
-        <Text style={styles.of}>SCI · of {target.toLocaleString('en-US')}</Text>
+        <Text style={styles.of}>SCI™ · of {target.toLocaleString('en-US')}</Text>
       </View>
       {around.map((p, i) => {
         const angle = (-90 + 36 + (i * 360) / AROUND) * (Math.PI / 180);

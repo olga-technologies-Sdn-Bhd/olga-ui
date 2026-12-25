@@ -134,7 +134,7 @@ export function ConnectContactsScreen({ navigation, route }: Props) {
             </View>
             <View>
               <Text style={styles.olgaName}>Ol-ga</Text>
-              <Text style={styles.olgaSub}>Building your SCI</Text>
+              <Text style={styles.olgaSub}>Building your SCI™</Text>
             </View>
           </View>
         }
@@ -207,7 +207,7 @@ export function ConnectContactsScreen({ navigation, route }: Props) {
           </>
         )}
 
-        <Button track="continue" label="Build my SCI" disabled={all.length === 0 || !!busy} onPress={() => navigation.navigate('PeopleYouMayKnow', { ventureId })} />
+        <Button track="continue" label="Build my SCI™" disabled={all.length === 0 || !!busy} onPress={() => navigation.navigate('PeopleYouMayKnow', { ventureId })} />
       </View>
 
       {/* Placeholder wording: to be confirmed by Ol-ga before release. */}

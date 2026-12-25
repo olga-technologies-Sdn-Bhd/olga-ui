@@ -338,7 +338,7 @@ export function HomeScreen({ navigation }: Props) {
             <View style={styles.capitalRow}>
               <NetworkMark size={35} color={colors.onInk} />
               <View style={styles.flex} collapsable={false}>
-                <Text style={styles.capitalTitle}>Social Capital Index</Text>
+                <Text style={styles.capitalTitle}>Social Capital Index™</Text>
                 <View style={styles.countRow}>
                   <Text style={styles.count}>{shownCount === null ? '–' : formatCount(shownCount)}</Text>
                   {!!goalTarget && <Text style={styles.countLabel}>of {formatCount(goalTarget)}</Text>}

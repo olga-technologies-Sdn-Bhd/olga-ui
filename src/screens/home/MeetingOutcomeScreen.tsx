@@ -106,13 +106,13 @@ export function MeetingOutcomeScreen({ navigation, route }: Props) {
             {decision === 'DENY' ? 'Your response is saved.' : done.verified
               ? 'Your meeting is confirmed by both members.'
               : done.counted
-              ? `It counts in your SCI once ${first} confirms too.`
-              : commitId ? 'Your response is saved. This meeting has not been mutually confirmed.' : `Ol-ga will remember this. It counts in your SCI once ${first} is in your network.`}
+              ? `It counts in your SCI™ once ${first} confirms too.`
+              : commitId ? 'Your response is saved. This meeting has not been mutually confirmed.' : `Ol-ga will remember this. It counts in your SCI™ once ${first} is in your network.`}
           </Text>
         </Animated.View>
         {sci && done.verified && (
           <Animated.View style={[styles.sciCard, { opacity: pop }]}>
-            <Text style={styles.sciLabel}>Social Capital Index</Text>
+            <Text style={styles.sciLabel}>Social Capital Index™</Text>
             <Text style={styles.sciCount}>{sci.sci_count} of your 150</Text>
             <Text style={styles.sciSub}>Future matches now learn from this meeting.</Text>
           </Animated.View>
@@ -168,7 +168,7 @@ export function MeetingOutcomeScreen({ navigation, route }: Props) {
       {error && <Text style={styles.error} accessibilityLiveRegion="polite">{error}</Text>}
       <Button
         track="meeting_outcome_save"
-        label="Save to my SCI"
+        label="Save to my SCI™"
         onPress={save}
         loading={saving}
         disabled={!commitId && !rating}

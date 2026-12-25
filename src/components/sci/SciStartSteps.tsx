@@ -36,7 +36,7 @@ export function SciStartSteps({ hasBusiness, hasPeople, scored, onBusiness, onIn
     },
     {
       title: 'See how well they fit',
-      body: 'SCI counts people you’re connected with who match what you’re looking for at 30% or higher.',
+      body: 'SCI™ counts people you’re connected with who match what you’re looking for at 30% or higher.',
       done: scored,
     },
   ];

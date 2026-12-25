@@ -31,7 +31,7 @@ const FIT_LEVELS = [50, 70, 90];
 const COMMIT_FROM: { value: CommitFrom; label: string }[] = [
   { value: 'fits', label: 'Anyone who fits' },
   { value: 'above70', label: '70%+' },
-  { value: 'sci', label: 'Only my SCI' },
+  { value: 'sci', label: 'Only my SCI™' },
 ];
 
 // Who can see me (prototype): private by default. The Go Live fit level is

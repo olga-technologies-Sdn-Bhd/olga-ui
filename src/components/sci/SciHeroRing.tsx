@@ -76,7 +76,7 @@ export function SciHeroRing({ count, monthChange, potential, goal, recalculating
     <View style={styles.card}>
       <View style={styles.top}>
         <Text style={styles.title} accessibilityRole="header">
-          Social Capital Index (SCI)
+          Social Capital Index (SCI™)
         </Text>
         <Pressable track="sci_business"
           onPress={onBusiness}
