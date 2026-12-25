@@ -558,8 +558,8 @@ export type ConnectionRequestResponse = {
 
 // POST /v1/me/privacy-requests. A DELETE request takes the member out of
 // Ol-ga at once (Core ends Live Mode and hides them from matches, events and
-// Commits); the data is erased within 30 days. A second open one is 409
-// PRIVACY_REQUEST_ALREADY_OPEN.
+// Commits); the data is erased within 30 days. Core returns the existing
+// request in PROCESSING when a member confirms a pending deletion again.
 export type PrivacyRequestType = 'DELETE';
 export type PrivacyRequestCreate = { request_type: PrivacyRequestType; confirmed: true; proof: MemberContactProof };
 export type PrivacyRequestResponse = {
