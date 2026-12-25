@@ -88,7 +88,8 @@
     "ios": {
       "modulesProvider": {
         "OlgaBle": "RCTOlgaBle",
-        "OlgaDeferredCheckIn": "RCTOlgaDeferredCheckIn"
+        "OlgaDeferredCheckIn": "RCTOlgaDeferredCheckIn",
+        "OlgaSignIn": "RCTOlgaSignIn"
       }
     }
   }

@@ -14,6 +14,7 @@
 		13B07FBF1A68108700A75B9A /* Images.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 13B07FB51A68108700A75B9A /* Images.xcassets */; };
 		25485D12F4494B61B47CFF22 /* Inter-Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = D2D15DE27C8447A0B90A924C /* Inter-Regular.ttf */; };
 		761780ED2CA45674006654EE /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 761780EC2CA45674006654EE /* AppDelegate.swift */; };
+		0B1E00000000000000000007 /* RCTOlgaSignIn.mm in Sources */ = {isa = PBXBuildFile; fileRef = 0B1E00000000000000000006 /* RCTOlgaSignIn.mm */; };
 		7ED9E4E627C84011881F27F0 /* Inter-SemiBold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 970D0EEFAE964DDB8A37DA06 /* Inter-SemiBold.ttf */; };
 		81AB9BB82411601600AC10FF /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 81AB9BB72411601600AC10FF /* LaunchScreen.storyboard */; };
 		B5695371BF363002A1D4082B /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 13B07FB81A68108700A75B9A /* PrivacyInfo.xcprivacy */; };
@@ -32,6 +33,7 @@
 		5709B34CF0A7D63546082F79 /* Pods-OlgaMobile.release.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-OlgaMobile.release.xcconfig"; path = "Target Support Files/Pods-OlgaMobile/Pods-OlgaMobile.release.xcconfig"; sourceTree = "<group>"; };
 		5DCACB8F33CDC322A6C60F78 /* libPods-OlgaMobile.a */ = {isa = PBXFileReference; explicitFileType = archive.ar; includeInIndex = 0; path = "libPods-OlgaMobile.a"; sourceTree = BUILT_PRODUCTS_DIR; };
 		761780EC2CA45674006654EE /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = AppDelegate.swift; path = OlgaMobile/AppDelegate.swift; sourceTree = "<group>"; };
+		0B1E00000000000000000006 /* RCTOlgaSignIn.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; name = RCTOlgaSignIn.mm; path = OlgaMobile/RCTOlgaSignIn.mm; sourceTree = "<group>"; };
 		76B33572D00FA95F37F8475C /* olga_reminder.caf */ = {isa = PBXFileReference; includeInIndex = 1; name = olga_reminder.caf; path = OlgaMobile/olga_reminder.caf; sourceTree = "<group>"; };
 		81AB9BB72411601600AC10FF /* LaunchScreen.storyboard */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = file.storyboard; name = LaunchScreen.storyboard; path = OlgaMobile/LaunchScreen.storyboard; sourceTree = "<group>"; };
 		970D0EEFAE964DDB8A37DA06 /* Inter-SemiBold.ttf */ = {isa = PBXFileReference; explicitFileType = undefined; fileEncoding = 9; includeInIndex = 0; lastKnownFileType = unknown; name = "Inter-SemiBold.ttf"; path = "../src/assets/fonts/Inter-SemiBold.ttf"; sourceTree = "<group>"; };
@@ -58,6 +60,7 @@
 			children = (
 				13B07FB51A68108700A75B9A /* Images.xcassets */,
 				761780EC2CA45674006654EE /* AppDelegate.swift */,
+				0B1E00000000000000000006 /* RCTOlgaSignIn.mm */,
 				0B1E00000000000000000001 /* RCTOlgaBle.h */,
 				0B1E00000000000000000002 /* RCTOlgaBle.mm */,
 				0B1E00000000000000000004 /* RCTOlgaDeferredCheckIn.mm */,
@@ -313,6 +316,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				761780ED2CA45674006654EE /* AppDelegate.swift in Sources */,
+				0B1E00000000000000000007 /* RCTOlgaSignIn.mm in Sources */,
 				0B1E00000000000000000003 /* RCTOlgaBle.mm in Sources */,
 				0B1E00000000000000000005 /* RCTOlgaDeferredCheckIn.mm in Sources */,
 			);
@@ -345,6 +349,7 @@
 				OLGA_AUTH_SCHEME = "olga-dev";
 				OLGA_BUNDLE_ENV = dev;
 				OLGA_BUNDLE_ID = com.olga.dev.connect;
+				OLGA_GOOGLE_CLIENT = "296740301864-3nigqg2epvu6k4a7o6hou24tjefalpln";
 				OLGA_LINK_HOST = "ca-olga-core-api-dev.agreeableocean-8bb4ca77.malaysiawest.azurecontainerapps.io";
 				OLGA_LINK_SCHEME = "olgaapp-dev";
 				OLGA_NAME_SUFFIX = " Dev";
@@ -468,6 +473,7 @@
 				MARKETING_VERSION = 1.0;
 				OLGA_AUTH_SCHEME = "olga-dev";
 				OLGA_BUNDLE_ID = com.olga.dev.connect;
+				OLGA_GOOGLE_CLIENT = "296740301864-3nigqg2epvu6k4a7o6hou24tjefalpln";
 				OLGA_LINK_HOST = "ca-olga-core-api-dev.agreeableocean-8bb4ca77.malaysiawest.azurecontainerapps.io";
 				OLGA_LINK_SCHEME = "olgaapp-dev";
 				OLGA_NAME_SUFFIX = " Dev";
@@ -517,6 +523,7 @@
 				OLGA_AUTH_SCHEME = olga;
 				OLGA_BUNDLE_ENV = prod;
 				OLGA_BUNDLE_ID = com.olga.connect;
+				OLGA_GOOGLE_CLIENT = "900198494407-2ukpch1pt9d0svk45vdobnjni46lq766";
 				OLGA_LINK_HOST = "ca-olga-core-api-prod.blueground-4e984cd4.malaysiawest.azurecontainerapps.io";
 				OLGA_LINK_SCHEME = olgaapp;
 				OLGA_NAME_SUFFIX = "";

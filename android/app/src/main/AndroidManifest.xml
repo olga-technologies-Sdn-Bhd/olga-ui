@@ -78,6 +78,7 @@
             <action android:name="android.intent.action.VIEW" />
             <category android:name="android.intent.category.DEFAULT" />
             <category android:name="android.intent.category.BROWSABLE" />
+            <data android:scheme="${linkScheme}" android:host="apple" />
             <data android:scheme="${linkScheme}" android:host="event" />
         </intent-filter>
         <!-- Invitation links: olgaapp://invitations/<token>. -->

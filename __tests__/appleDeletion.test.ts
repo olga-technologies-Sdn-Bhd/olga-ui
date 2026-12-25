@@ -5,42 +5,65 @@ jest.mock('../src/errors/crashReports', () => ({ reportError: jest.fn() }));
 jest.mock('../src/analytics/analytics', () => ({ trackEvent: jest.fn(), trackApi: jest.fn() }));
 
 const alias = 'alias@privaterelay.appleid.com';
-function token(claims: object) {
-  const payload = require('buffer').Buffer.from(JSON.stringify(claims)).toString('base64url');
-  return `header.${payload}.signature`;
-}
-
-describe.each(['ios', 'android'])('Apple deletion on %s', os => {
-  let auth: typeof import('../src/auth/useEntraLogin');
-  let authorize: jest.Mock;
+describe.each(['ios', 'android'])('Social account deletion on %s', os => {
+  let auth: typeof import('../src/auth/interactive');
+  let native: jest.Mock;
+  let resolve: jest.Mock;
+  let openURL: jest.Mock;
+  let callback: (event: { url: string }) => void;
+  const ticket = 'a'.repeat(64);
 
   beforeEach(() => {
     jest.resetModules();
-    jest.doMock('react-native', () => ({ Platform: { OS: os } }));
-    authorize = require('react-native-app-auth').authorize;
-    auth = require('../src/auth/useEntraLogin');
+    native = jest.fn().mockResolvedValue(JSON.stringify({ token: 'fresh-id-token', code: 'short-lived-code' }));
+    openURL = jest.fn(async () => callback({ url: 'olgaapp://apple/complete' }));
+    jest.doMock('react-native', () => ({
+      Platform: { OS: os },
+      AppState: { addEventListener: () => ({ remove: jest.fn() }) },
+      Linking: { openURL, addEventListener: (_: string, fn: typeof callback) => {
+        callback = fn;
+        return { remove: jest.fn() };
+      } },
+    }));
+    jest.doMock('../src/bluetooth/specs/NativeOlgaSignIn', () => ({ authenticate: native }));
+    const { coreApi } = require('../src/api/core');
+    coreApi.challenge = jest.fn().mockResolvedValue({ ticket, nonce: 'nonce', state: 'state', apple_enabled: true, google_audience: 'google-web-client' });
+    resolve = coreApi.resolveIdentity = jest.fn().mockResolvedValue({
+      status: 'EXISTING_MEMBER', expires_at: new Date(Date.now() + 60000).toISOString(),
+    });
+    auth = require('../src/auth/interactive');
   });
 
-  it('requests fresh Apple proof with the production callback and keeps the session untouched', async () => {
-    const idToken = token({ email: alias });
-    authorize.mockResolvedValue({ idToken });
-    await expect(auth.verifyAppleForDeletion(alias.toUpperCase())).resolves.toEqual({
-      provider: 'EMAIL', value: alias, verification_token: idToken,
+  it('verifies Google with the Core challenge and never sends a raw provider token in the deletion request', async () => {
+    native.mockResolvedValueOnce(JSON.stringify({ token: 'google-id-token' }));
+    const proof = await auth.socialOwnershipProof('GOOGLE');
+    expect(proof).toEqual({ provider: 'GOOGLE', value: 'GOOGLE', verification_token: ticket });
+    expect(native).toHaveBeenCalledWith('GOOGLE', 'nonce', 'google-web-client');
+    expect(resolve.mock.calls[0][0]).toMatchObject({ ticket, provider: 'GOOGLE', verification_token: 'google-id-token' });
+    expect(openURL).not.toHaveBeenCalled();
+    expect(require('react-native-app-auth').authorize).not.toHaveBeenCalled();
+  });
+
+  it('requests a fresh Apple proof and keeps credentials off the app return link', async () => {
+    await expect(auth.socialOwnershipProof('APPLE')).resolves.toEqual({
+      provider: 'APPLE', value: 'APPLE', verification_token: ticket,
     });
-    expect(authorize).toHaveBeenCalledWith(expect.objectContaining({
-      redirectUrl: os === 'ios' ? 'olga://auth/' : 'olga://auth',
-      usePKCE: true,
-      additionalParameters: { domain_hint: 'apple', prompt: 'login', max_age: '0' },
-    }));
+    if (os === 'ios') {
+      expect(native).toHaveBeenCalledWith('APPLE', 'nonce', '');
+      expect(resolve.mock.calls[0][0]).toMatchObject({ provider: 'APPLE', verification_token: 'fresh-id-token', authorization_code: 'short-lived-code' });
+    } else {
+      expect(openURL.mock.calls[0][0]).toMatch(/^https:\/\/appleid\.apple\.com\/auth\/authorize\?/);
+      expect(openURL.mock.calls[0][0]).not.toContain(ticket);
+      expect(resolve.mock.calls[0][0]).toMatchObject({ provider: 'APPLE_WEB', ticket });
+    }
+    expect(require('react-native-app-auth').authorize).not.toHaveBeenCalled();
     expect(require('react-native-keychain').setGenericPassword).not.toHaveBeenCalled();
   });
 
   it('keeps the member bearer separate from the Apple proof when posting deletion', async () => {
     const { coreApi } = require('../src/api/core');
     const { setAccessTokenProvider } = require('../src/api/client');
-    const idToken = token({ emails: [alias] });
-    authorize.mockResolvedValue({ idToken });
-    const proof = await auth.verifyAppleForDeletion(null);
+    const proof = await auth.socialOwnershipProof('APPLE');
     setAccessTokenProvider(() => 'member-session');
     const original = global.fetch;
     const request = jest.fn().mockResolvedValue({
@@ -57,7 +80,7 @@ describe.each(['ios', 'android'])('Apple deletion on %s', os => {
       expect(options.headers).toMatchObject({ Authorization: 'Bearer member-session', 'Idempotency-Key': 'one-request' });
       expect(JSON.parse(options.body)).toEqual({
         request_type: 'DELETE', confirmed: true,
-        proof: { provider: 'EMAIL', value: alias, verification_token: idToken },
+        proof: { provider: 'APPLE', value: 'APPLE', verification_token: ticket },
       });
     } finally {
       global.fetch = original;
@@ -107,18 +130,16 @@ describe.each(['ios', 'android'])('Apple deletion on %s', os => {
     }
   });
 
-  it('rejects missing, unverified and unrelated identities', async () => {
-    for (const idToken of ['', 'malformed', token({ email: alias, email_verified: false }), token({ email: 'other@example.org' })]) {
-      authorize.mockResolvedValue({ idToken });
-      await expect(auth.verifyAppleForDeletion(alias)).rejects.toThrow();
-    }
+  it('rejects an unregistered Apple identity', async () => {
+    resolve.mockResolvedValueOnce({ status: 'NEW_MEMBER', expires_at: new Date().toISOString() });
+    await expect(auth.socialOwnershipProof('APPLE')).rejects.toMatchObject({ code: 'CONTACT_ACCOUNT_MISMATCH' });
   });
 
   it('does not fall back to cached credentials on cancellation', async () => {
-    const cancelled = new Error('User cancelled');
-    authorize.mockRejectedValue(cancelled);
-    await expect(auth.verifyAppleForDeletion(alias)).rejects.toBe(cancelled);
-    expect(auth.isUserCancelledLogin(cancelled)).toBe(true);
+    native.mockRejectedValueOnce({ code: 'SIGN_IN_CANCELLED' });
+    openURL.mockImplementationOnce(async () => callback({ url: 'olgaapp://apple/cancel' }));
+    await expect(auth.socialOwnershipProof('APPLE')).rejects.toMatchObject({ code: 'SIGN_IN_CANCELLED' });
+    expect(resolve).not.toHaveBeenCalled();
   });
 
   it('reports the native category without transmitting the callback or raw error', () => {

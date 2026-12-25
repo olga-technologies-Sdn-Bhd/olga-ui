@@ -23,6 +23,7 @@ if linkage != nil
 end
 
 target 'OlgaMobile' do
+  pod 'GoogleSignIn', '10.1.0', :modular_headers => true
   config = use_native_modules!
 
   # AppDelegate.swift imports react_native_app_auth, which needs a module map.

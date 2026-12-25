@@ -3,7 +3,7 @@ import { trackEvent } from '../analytics/analytics';
 import { ApiError } from '../api/client';
 import { reportError } from './crashReports';
 
-export type DeletionMethod = 'apple' | 'email' | 'phone';
+export type DeletionMethod = 'google' | 'apple' | 'email' | 'phone';
 type Stage = 'profile' | 'verification' | 'submit' | 'cleanup';
 
 // Native error messages can include the callback URL. Only emit known
@@ -15,6 +15,8 @@ const knownCodes = new Set([
   'service_configuration_fetch_error', 'browser_not_found', 'network_error',
   'invalid_grant', 'invalid_request', 'access_denied', 'SESSION_CHANGED',
   'CONTACT_VERIFICATION_REQUIRED', 'CONTACT_ACCOUNT_MISMATCH', 'EMAIL_VERIFICATION_REQUIRED',
+  'PROVIDER_NOT_CONFIGURED', 'PROVIDER_VERIFICATION_FAILED', 'APPLE_REVOCATION_UNAVAILABLE',
+  'VERIFICATION_EXPIRED', 'SIGN_IN_FAILED', 'SIGN_IN_BUSY', 'APPLE_VERIFICATION_REQUIRED',
   'DELETION_RECEIPT_INVALID', 'DELETION_STORAGE_UNAVAILABLE',
   'ENTRA_IDENTITY_REQUIRED', 'ENTRA_IDENTITY_BINDING_FAILED', 'MEMBER_NOT_REGISTERED',
   'PHONE_VERIFICATION_CODE_INVALID', 'PHONE_VERIFICATION_RATE_LIMITED',

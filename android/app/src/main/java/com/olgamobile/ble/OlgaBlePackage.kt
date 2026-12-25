@@ -10,6 +10,7 @@ import com.facebook.react.module.model.ReactModuleInfoProvider
 class OlgaBlePackage : BaseReactPackage() {
   override fun getModule(name: String, reactContext: ReactApplicationContext): NativeModule? =
     when (name) {
+      OlgaSignInModule.NAME -> OlgaSignInModule(reactContext)
       OlgaBleModule.NAME -> OlgaBleModule(reactContext)
       OlgaDeferredCheckInModule.NAME -> OlgaDeferredCheckInModule(reactContext)
       else -> null
@@ -17,6 +18,7 @@ class OlgaBlePackage : BaseReactPackage() {
 
   override fun getReactModuleInfoProvider() = ReactModuleInfoProvider {
     mapOf(
+      OlgaSignInModule.NAME to ReactModuleInfo(OlgaSignInModule.NAME, OlgaSignInModule::class.java.name, false, false, false, true),
       OlgaDeferredCheckInModule.NAME to ReactModuleInfo(
         OlgaDeferredCheckInModule.NAME,
         OlgaDeferredCheckInModule::class.java.name,

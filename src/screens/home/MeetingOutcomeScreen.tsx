@@ -35,7 +35,7 @@ export function MeetingOutcomeScreen({ navigation, route }: Props) {
   const first = name.split(' ')[0] || name;
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
-  const { saveMeeting } = usePrefs();
+  const { saveMeeting, saveMeetingNote } = usePrefs();
   const [rating, setRating] = useState<MeetingRating | null>(null);
   const [note, setNote] = useState('');
   const [saving, setSaving] = useState(false);
@@ -61,7 +61,11 @@ export function MeetingOutcomeScreen({ navigation, route }: Props) {
         const result = decision === 'CONFIRM' && rating ? ({ strong: 'STRONG_FIT', useful: 'USEFUL', not_fit: 'NOT_A_FIT' } as const)[rating] : undefined;
         const saved = await coreApi.respondToMeeting(commitId, decision, result, { idempotencyKey: outcomeId });
         const verified = saved.status === 'VERIFIED';
-        if (decision === 'CONFIRM') saveMeeting(memberId, { ...(rating ? { rating } : {}), note: note.trim() || undefined, outcomeId: saved.outcome_id ?? undefined, verified });
+        if (decision === 'CONFIRM') {
+          saveMeeting(memberId, { ...(rating ? { rating } : {}), note: note.trim() || undefined, outcomeId: saved.outcome_id ?? undefined, verified }, saved.interaction_id);
+        } else if (note.trim()) {
+          saveMeetingNote(saved.interaction_id, note.trim());
+        }
         setDone({ verified, counted: saved.status === 'PENDING' || verified });
         return;
       }
@@ -123,10 +127,27 @@ export function MeetingOutcomeScreen({ navigation, route }: Props) {
     );
   }
 
+  const noteField = (
+    <>
+      <Text style={styles.noteLabel}>Private note, only you see this</Text>
+      <TextInput
+        value={note}
+        onChangeText={setNote}
+        maxLength={NOTE_MAX}
+        multiline
+        placeholder={`What would you like to remember about ${first}?`}
+        placeholderTextColor={colors.muted}
+        style={styles.note}
+        accessibilityLabel="Private note, only you see this"
+      />
+    </>
+  );
+
   if (decision === 'DENY') return (
     <Screen>
       <BackHeader onBack={() => navigation.goBack()} title="Meeting response" chevron />
       <Text style={styles.title}>You didn't meet {first}?</Text>
+      {noteField}
       {error && <Text style={styles.error}>{error}</Text>}
       <Button track="meeting_outcome_save" label="Confirm no meeting" onPress={save} loading={saving} />
     </Screen>
@@ -154,17 +175,7 @@ export function MeetingOutcomeScreen({ navigation, route }: Props) {
           );
         })}
       </View>
-      <Text style={styles.noteLabel}>Private note, only you see this</Text>
-      <TextInput
-        value={note}
-        onChangeText={setNote}
-        maxLength={NOTE_MAX}
-        multiline
-        placeholder={`What did you and ${first} agree?`}
-        placeholderTextColor={colors.muted}
-        style={styles.note}
-        accessibilityLabel="Private note, only you see this"
-      />
+      {noteField}
       {error && <Text style={styles.error} accessibilityLiveRegion="polite">{error}</Text>}
       <Button
         track="meeting_outcome_save"

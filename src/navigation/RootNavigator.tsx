@@ -21,7 +21,7 @@ export function RootNavigator() {
     return () => clearTimeout(timer);
   }, []);
 
-  // Also avoids flashing the sign-up screen while a stored Entra session is
+  // Also avoids flashing the sign-up screen while a stored member session is
   // still being read from the Keychain on app start.
   const ready = !isRestoring && beatDone;
 

@@ -1,6 +1,7 @@
 import { Platform } from 'react-native';
 import * as Keychain from 'react-native-keychain';
 import { newIdempotencyKey } from '../api/client';
+import { apiSessionRevision } from '../auth/apiSession';
 import { coreApi } from '../api/core';
 import { APP_VERSION, keychainService } from '../config/env';
 import type { PushRegistration } from '../push/push';
@@ -23,7 +24,10 @@ async function deviceId(): Promise<string> {
 // On sign-in, and again when the push token changes. Without a token (push not
 // allowed, or not set up in this build) the phone is still registered.
 export async function registerDevice(push?: PushRegistration | null) {
-  await coreApi.registerDevice(await deviceId(), {
+  const revision = apiSessionRevision();
+  const id = await deviceId();
+  if (apiSessionRevision() !== revision) return;
+  await coreApi.registerDevice(id, {
     platform: Platform.OS === 'ios' ? 'IOS' : 'ANDROID',
     app_version: APP_VERSION,
     ...(push ?? {}),

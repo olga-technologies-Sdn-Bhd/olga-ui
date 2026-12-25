@@ -4,7 +4,7 @@ import { Trash2 } from 'lucide-react-native';
 import { StyleSheet, Text, View } from 'react-native';
 import { ApiError, newIdempotencyKey } from '../../api/client';
 import { coreApi } from '../../api/core';
-import type { MemberContactProof, Profile } from '../../api/types';
+import type { DeletionProof, Profile } from '../../api/types';
 import { ContactVerificationSheet } from './ContactVerificationSheet';
 import { BackHeader } from '../../components/BackHeader';
 import { Button } from '../../components/Button';
@@ -34,7 +34,7 @@ const DELETED = [
 export function DeleteAccountScreen({ navigation }: Props) {
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
-  const { deleteAccount, memberId, email } = useAuth();
+  const { deleteAccount, memberId } = useAuth();
   const { exporting, chooseFormat } = useDataExport(memberId);
   const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -43,9 +43,9 @@ export function DeleteAccountScreen({ navigation }: Props) {
   const busy = useRef(false);
   const [asking, setAsking] = useState(false);
   const [profile, setProfile] = useState<Profile | null>(null);
-  const lastProof = useRef<MemberContactProof | null>(null);
+  const lastProof = useRef<DeletionProof | null>(null);
 
-  async function send(proof: MemberContactProof) {
+  async function send(proof: DeletionProof) {
     if (busy.current) return;
     busy.current = true;
     setDeleting(true);
@@ -98,7 +98,7 @@ export function DeleteAccountScreen({ navigation }: Props) {
       </Card>
 
       <View style={styles.note}>
-        <Text style={styles.body}>After you verify a registered contact, your account is deactivated and deletion starts automatically. You'll be signed out on this phone.</Text>
+        <Text style={styles.body}>After you verify your identity, your account is deactivated and deletion starts automatically. You'll be signed out on this phone.</Text>
         <Text style={[styles.body, styles.strong]}>This can't be undone.</Text>
       </View>
 
@@ -128,7 +128,7 @@ export function DeleteAccountScreen({ navigation }: Props) {
         onDismiss={() => setAsking(false)}
       />
       {profile && <ContactVerificationSheet provider={profile.email_verified ? 'EMAIL' : 'PHONE'} profile={profile}
-        deletionEmail={email} onConfirmed={send} onClose={() => { if (!busy.current) setProfile(null); }} />}
+        onConfirmed={send} onClose={() => { if (!busy.current) setProfile(null); }} />}
     </Screen>
   );
 }

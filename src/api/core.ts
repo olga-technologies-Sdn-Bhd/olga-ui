@@ -205,6 +205,12 @@ const inbox = commitFeed<IncomingCommit>('incoming');
 const sent = commitFeed<OutgoingCommit>('outgoing');
 
 export const coreApi = {
+  challenge: () => client.post<{ ticket: string; nonce: string; state: string; google_audience?: string; apple_enabled?: boolean }>('/v1/auth/challenge', {}),
+  resolveIdentity: (proof: { ticket: string; provider: string; value?: string; verification_token?: string; authorization_code?: string }, options?: RequestOptions) =>
+    client.post<{ status: 'NEW_MEMBER' | 'EXISTING_MEMBER'; display_name?: string; expires_at: string }>('/v1/auth/resolve', proof, options),
+  finishLogin: (ticket: string, displayName: string | undefined, options: RequestOptions) =>
+    sessionResponse(client.send<MemberLookupBody>('POST', displayName === undefined ? '/v1/auth/sign-in' : '/v1/auth/sign-up',
+      { ticket, display_name: displayName, accepted_terms: displayName !== undefined }, options)),
   revokeSession: () => client.del<void>('/v1/auth/session'),
   // After identity verification, Core returns the application session.
   registerMember: async (body: RegisterMemberRequest, options?: RequestOptions) =>

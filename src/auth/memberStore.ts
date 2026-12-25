@@ -20,7 +20,7 @@ export async function loadMemberStore(): Promise<MemberStore> {
     // unrelated member under the email entered during sign-in. Re-resolve
     // those legacy entries using the verified identity before trusting them.
     for (const [key, member] of Object.entries(store.members)) {
-      if (isPhoneKey(key) ? member.phone_verified !== true : member.email_verified !== true) {
+      if (member.social ? key !== `social:${member.member_id}` : isPhoneKey(key) ? member.phone_verified !== true : member.email_verified !== true) {
         delete store.members[key];
         if (store.current === key) store.current = null;
         continue;

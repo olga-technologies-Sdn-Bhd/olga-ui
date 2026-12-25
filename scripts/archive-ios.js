@@ -20,6 +20,7 @@ const ENVIRONMENTS = {
     profile: 'Olga-Dev-AppStore',
     settings: [
       'OLGA_BUNDLE_ENV=dev',
+      'OLGA_GOOGLE_CLIENT=296740301864-3nigqg2epvu6k4a7o6hou24tjefalpln',
       'OLGA_BUNDLE_ID=com.olga.dev.connect',
       'OLGA_AUTH_SCHEME=olga-dev',
       'OLGA_LINK_SCHEME=olgaapp-dev',
@@ -33,6 +34,7 @@ const ENVIRONMENTS = {
     profile: 'Olga-Prod',
     settings: [
       'OLGA_BUNDLE_ENV=prod',
+      'OLGA_GOOGLE_CLIENT=900198494407-2ukpch1pt9d0svk45vdobnjni46lq766',
       'OLGA_BUNDLE_ID=com.olga.connect',
       'OLGA_AUTH_SCHEME=olga',
       'OLGA_LINK_SCHEME=olgaapp',
