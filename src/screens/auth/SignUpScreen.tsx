@@ -12,7 +12,7 @@ import { Button } from '../../components/Button';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { OlgaMark } from '../../components/OlgaMark';
 import { OtpEntry, OtpFeedback } from '../../components/OtpEntry';
-import { Screen } from '../../components/Screen';
+import { Screen, useTopInset } from '../../components/Screen';
 import { SocialSignInButton } from '../../components/SocialSignInButton';
 import { PRIVACY_URL, TERMS_URL } from '../../config/env';
 import { useAuth } from '../../context/AuthContext';
@@ -27,7 +27,8 @@ const methods = Platform.OS === 'ios' ? (['apple', 'google'] as const) : (['goog
 
 function message(error: unknown) {
   if (error instanceof OtpFeedback) return error.message;
-  if (isUserAlreadyExists(error)) return 'Use the sign-in method you used when you joined.';
+  // Entra has this email, but not as an email-code sign-in: it joined through Google or Apple.
+  if (isUserAlreadyExists(error)) return 'This email joined Ol-ga with Google or Apple. Go back and choose Continue with Google or Continue with Apple.';
   if (isInvalidCode(error)) return 'That code didn’t match. Try again.';
   if (isExpiredSession(error)) return 'That code expired. Request another code.';
   if (error instanceof ApiError) {
@@ -46,6 +47,7 @@ function message(error: unknown) {
 export function SignUpScreen() {
   const { completeLogin, notice, clearNotice } = useAuth();
   const { colors } = useTheme();
+  const topInset = useTopInset();
   const [step, setStep] = useState<Step>('welcome');
   const [intent, setIntent] = useState<Intent>('signup');
   const [phone, setPhone] = useState(false);
@@ -176,8 +178,10 @@ export function SignUpScreen() {
   const hint = [styles.hint, { color: colors.muted }];
   const editName = step === 'name';
   return (
+    <View style={styles.root}>
     <Screen contentStyle={styles.page}>
-      {step !== 'welcome' && <Button track="auth_back" label="Back" variant="ghost" disabled={busy} onPress={back} style={styles.back} />}
+      {/* Room for Back, which floats above the page (below) so the keyboard scrolling the page never slides it under the clock. */}
+      {step !== 'welcome' && <View style={styles.backSpace} />}
       <View style={styles.intro}>
         <View style={[styles.mark, { backgroundColor: colors.text }]}><OlgaMark size={36} color={colors.onInk} /></View>
         <Text style={[styles.brand, { color: colors.text }]}>Ol-ga</Text>
@@ -239,12 +243,21 @@ export function SignUpScreen() {
         onPrimary={() => { setDecision(undefined); setIntent(accountExists ? 'signin' : 'signup'); setStep(accountExists ? 'verified' : 'name'); }}
         secondaryLabel="Use another account" onSecondary={() => reset()} onDismiss={() => reset()} />
     </Screen>
+    {step !== 'welcome' && (
+      <View style={[styles.backFloat, { top: 12 + topInset, backgroundColor: colors.bg }]} pointerEvents="box-none">
+        <Button track="auth_back" label="Back" variant="ghost" disabled={busy} onPress={back} style={styles.back} />
+      </View>
+    )}
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   page: { flexGrow: 1, gap: 12, paddingHorizontal: 24, paddingBottom: 32 },
   back: { alignSelf: 'flex-start' },
+  root: { flex: 1 },
+  backFloat: { position: 'absolute', left: 24 },
+  backSpace: { height: 44 },
   intro: { flexGrow: 1, justifyContent: 'center', alignItems: 'center', gap: 14, paddingVertical: 28 },
   mark: { width: 66, height: 66, borderRadius: 21, alignItems: 'center', justifyContent: 'center' },
   brand: { fontFamily: fonts.headingExtraBold, fontSize: 20 },

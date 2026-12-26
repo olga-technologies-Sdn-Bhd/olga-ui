@@ -249,6 +249,15 @@ export function WorkSetupScreen() {
     return () => cancelAnimationFrame(frame);
   }, [phase]);
 
+  // A typed answer closes the keyboard while the next question's chips lay out;
+  // scroll again once both have settled, or the chips stay below the fold.
+  useEffect(() => {
+    if (phase !== 'ask') return;
+    const timer = setTimeout(revealLatest, 350);
+    const hide = Keyboard.addListener('keyboardDidHide', () => setTimeout(revealLatest, 50));
+    return () => { clearTimeout(timer); hide.remove(); };
+  }, [phase, thread.length]);
+
   function say(...items: Item[]) {
     setThread((list) => [...list, ...items]);
   }
@@ -474,8 +483,9 @@ export function WorkSetupScreen() {
                 <Text style={styles.chipText}>{q.typeChip}</Text>
               </Pressable>
             )}
-            {q.multi && picked.length > 0 && (
-              <Pressable track="work_setup_markets_done" onPress={() => answer(listOf(picked), picked)} accessibilityRole="button" style={({ pressed }) => [styles.chip, styles.chipDone, pressed && styles.pressed]}>
+            {/* Always there (dimmed until a pick), so the first pick never shifts the chips under the finger. */}
+            {q.multi && (
+              <Pressable track="work_setup_markets_done" disabled={!picked.length} onPress={() => answer(listOf(picked), picked)} accessibilityRole="button" accessibilityState={{ disabled: !picked.length }} style={({ pressed }) => [styles.chip, styles.chipDone, !picked.length && styles.chipDoneOff, pressed && styles.pressed]}>
                 <Check size={14} color={colors.onInk} strokeWidth={2.6} />
                 <Text style={styles.chipTextOn}>Done</Text>
               </Pressable>
@@ -640,6 +650,7 @@ const makeStyles = (colors: ThemeColors) =>
     chip: { flexDirection: 'row', alignItems: 'center', gap: 5, height: 34, paddingHorizontal: 13, borderRadius: 17, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.outline, backgroundColor: colors.bg },
     chipOn: { backgroundColor: colors.ink, borderColor: colors.ink },
     chipDone: { backgroundColor: colors.ink, borderColor: colors.ink },
+    chipDoneOff: { opacity: 0.35 },
     chipText: { fontSize: 13, color: colors.text },
     chipTextOn: { fontFamily: fonts.bodyBold, fontSize: 13, fontWeight: semibold, color: colors.onInk },
     pressed: { opacity: 0.7 },
