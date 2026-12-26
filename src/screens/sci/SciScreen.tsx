@@ -49,13 +49,15 @@ export function SciScreen(props: Props) {
   return <MemberSciScreen key={memberId ?? 'signed-out'} {...props} />;
 }
 
+const ROWS_PER_PAGE = 50;
+
 function MemberSciScreen({ navigation, route }: Props) {
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const { name, memberId } = useAuth();
   const [focusKey, setFocusKey] = useState(0);
   const { business } = useBusiness(focusKey);
-  const { inviteState, invite: quickInvite } = useQuickInvite(business?.venture_id ?? route.params?.ventureId);
+  const { inviteState, invite: quickInvite, canShareAgain, shareAgain } = useQuickInvite(business?.venture_id ?? route.params?.ventureId);
   const ventureId = business?.venture_id ?? route.params?.ventureId ?? '';
   const { summary, displayedSummary, acceptSummary: setSummary } = useSciSummaryState(memberId);
   const [items, setItems] = useState<SciContact[]>([]);
@@ -63,6 +65,9 @@ function MemberSciScreen({ navigation, route }: Props) {
   const [looked, setLooked] = useState(false);
   const [person, setPerson] = useState<SciContact | null>(null);
   const [filter, setFilter] = useState<Filter>('ALL');
+  // Members can import thousands of contacts: draw the list a page at a time
+  // so the screen stays quick to open and scroll.
+  const [visible, setVisible] = useState(ROWS_PER_PAGE);
   const [explain, setExplain] = useState(false);
   const isTabRoot = navigation.getState().routes[0]?.key === route.key;
   const loadSequence = useRef(0);
@@ -213,7 +218,7 @@ function MemberSciScreen({ navigation, route }: Props) {
 
       <Pressable track="sci_waitlist" onPress={() => navigation.navigate('SciPeople', { band: 'WAITLIST', ventureId: ventureId || undefined })} style={styles.linkRow} accessibilityRole="button">
         <View style={styles.rowText}>
-          <Text style={styles.name}>Waitlist</Text>
+          <Text style={styles.name}>Highly matched</Text>
           <Text style={styles.sub}>{displayedSummary ? `${formatCount(displayedSummary.waitlist_count)} contacts` : 'View contacts'}</Text>
         </View>
         <ChevronRight size={18} color={colors.muted} />
@@ -242,7 +247,7 @@ function MemberSciScreen({ navigation, route }: Props) {
                   <Pressable
                     track="sci_filter"
                     key={chip.key}
-                    onPress={() => setFilter(chip.key)}
+                    onPress={() => { setFilter(chip.key); setVisible(ROWS_PER_PAGE); }}
                     accessibilityRole="tab"
                     accessibilityState={{ selected: on }}
                     style={[styles.chip, on && styles.chipOn]}
@@ -259,9 +264,19 @@ function MemberSciScreen({ navigation, route }: Props) {
             {shown.length === 0 ? (
               <Text style={styles.none}>No one in this circle yet. Meetings you both confirm help contacts move into closer circles.</Text>
             ) : (
-              shown.map((c) => <PersonRow key={c.link_id} c={c} role={roles[c.link_id]} onPress={() => navigation.navigate('SciPerson', { contact: c, role: roles[c.link_id], ventureId: business?.venture_id ?? route.params?.ventureId })} styles={styles} colors={colors} />)
+              shown.slice(0, visible).map((c) => <PersonRow key={c.link_id} c={c} role={roles[c.link_id]} invite={inviteState[c.link_id]} onInvite={() => (canShareAgain(c.link_id) ? shareAgain(c.link_id) : quickInvite(c.link_id))} onPress={() => navigation.navigate('SciPerson', { contact: c, role: roles[c.link_id], ventureId: business?.venture_id ?? route.params?.ventureId })} styles={styles} colors={colors} />)
             )}
           </View>
+          {shown.length > visible && (
+            <Button
+              track="sci_show_more"
+              label={`Show more (${formatCount(shown.length - visible)} left)`}
+              variant="secondary"
+              small
+              onPress={() => setVisible(v => v + ROWS_PER_PAGE)}
+              style={styles.more}
+            />
+          )}
 
           {features.sciBusiness && (
             <Pressable track="sci_business" onPress={openBusiness} style={styles.linkRow} accessibilityRole="button">
@@ -301,7 +316,7 @@ function MemberSciScreen({ navigation, route }: Props) {
 
 type Styles = ReturnType<typeof makeStyles>;
 
-function PersonRow({ c, role, onPress, styles, colors }: { c: SciContact; role?: string; onPress: () => void; styles: Styles; colors: ThemeColors }) {
+function PersonRow({ c, role, invite, onInvite, onPress, styles, colors }: { c: SciContact; role?: string; invite?: 'sending' | 'sent'; onInvite: () => void; onPress: () => void; styles: Styles; colors: ThemeColors }) {
   const layer = layerOf(c);
   const tag = sciContactTag(c);
   const score = displayScore(c.score);
@@ -324,6 +339,19 @@ function PersonRow({ c, role, onPress, styles, colors }: { c: SciContact; role?:
         {!!c.last_interaction && <Text style={styles.sub} numberOfLines={1}>{interactionLabel(c.last_interaction)}</Text>}
       </View>
       {score !== null && <Text style={[styles.score, c.is_estimated && styles.scoreEstimated]}>{score}%</Text>}
+      {/* Imported contacts not on Ol-ga yet can be invited from the list.
+          Once sent, the button shares the same link again. */}
+      {c.lifecycle_state === 'ESTIMATED' && (
+        <Button
+          track="sci_row_invite"
+          label={invite === 'sent' ? 'Invited' : invite === 'sending' ? 'Inviting…' : 'Invite'}
+          variant={invite === 'sent' ? 'ghost' : 'secondary'}
+          small
+          disabled={invite === 'sending'}
+          onPress={onInvite}
+          accessibilityLabel={invite === 'sent' ? `Share ${c.label}'s invitation again` : `Invite ${c.label} to Ol-ga`}
+        />
+      )}
     </Pressable>
   );
 }
@@ -355,6 +383,7 @@ const makeStyles = (colors: ThemeColors) =>
     pressed: { opacity: 0.6 },
     avatarRing: { width: 50, height: 50, borderRadius: 25, borderWidth: 2.5, alignItems: 'center', justifyContent: 'center' },
     rowText: { flex: 1, gap: 1 },
+    more: { marginTop: 12 },
     name: { fontFamily: fonts.bodyBold, fontSize: 15, fontWeight: semibold, color: colors.text },
     role: { fontSize: 13.5, lineHeight: 18, color: colors.muted },
     tag: { fontFamily: fonts.bodyBold, fontSize: 12, fontWeight: semibold, color: colors.muted, marginTop: 1 },

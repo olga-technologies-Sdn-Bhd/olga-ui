@@ -54,7 +54,7 @@ describe('score', () => {
 
   it('words the server band and never works one out', () => {
     expect(bandLabel('REPOSITORY')).toBe('Repository');
-    expect(bandLabel('WAITLIST')).toBe('Waitlist');
+    expect(bandLabel('WAITLIST')).toBe('Highly matched');
     expect(bandLabel('NETWORK')).toBe('High match');
     expect(bandLabel('SOMETHING_NEW')).toBeNull();
   });

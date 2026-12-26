@@ -37,7 +37,7 @@ export function sciContactTag(c: SciContact): string | null {
 
 // The quiet tag under a name when the person sits in no circle yet.
 export function statusTag(c: SciContact): string | null {
-  if (c.band === 'WAITLIST') return 'Waitlist';
+  if (c.band === 'WAITLIST') return 'Highly matched';
   if (c.is_estimated || c.lifecycle_state === 'ESTIMATED') return 'Estimated';
   if (c.lifecycle_state === 'INVITED') return 'Invited';
   if (c.lifecycle_state === 'REQUEST_PENDING') return 'Pending';
