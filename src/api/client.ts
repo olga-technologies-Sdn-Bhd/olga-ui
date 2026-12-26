@@ -250,47 +250,13 @@ type ClientConfig = {
   sendAccessToken?: boolean;
 };
 
-// Reads in flight or just answered, by URL and headers (see makeApiClient).
-const recentReads = new Map<string, Promise<ApiResponse<unknown>>>();
-const REUSE_READ_MS = 1500;
-
 export function makeApiClient(baseUrl: string, config: ClientConfig = {}) {
   const withAuth = (options?: RequestOptions): RequestOptions | undefined => {
     const token = config.sendAccessToken ? accessTokenProvider() : null;
     return token ? { ...options, headers: { Authorization: `Bearer ${token}`, ...options?.headers } } : options;
   };
-  // Signed out (or the session was just revoked): a member-only read can only
-  // come back 401, so answer that here instead of sending it to Core.
-  const authed = <T>(method: Method, path: string, body: unknown, options?: RequestOptions): Promise<ApiResponse<T>> => {
-    const final = withAuth(options);
-    if (method === 'GET' && config.sendAccessToken && !final?.headers?.Authorization && /^\/v1\/me(\/|\?|$)/.test(path)) {
-      return Promise.reject(new ApiError(401, 'MEMBER_AUTHENTICATION_REQUIRED', 'Please sign in again.'));
-    }
-    if (method !== 'GET') {
-      // A write may change what a read returns: never answer from an older read.
-      // Registering this phone for push and the realtime handshake (both sent at
-      // every launch) change none.
-      if (!/^\/v1\/(me\/devices|realtime)\//.test(path)) recentReads.clear();
-      return sendTracked<T>(baseUrl, method, path, body, final);
-    }
-    if (final?.signal) return sendTracked<T>(baseUrl, method, path, body, final);
-    // Several screens ask for the same read at once, or one right after another,
-    // at launch (the profile three times): send it once and reuse the answer for
-    // a moment, giving each caller its own copy so one caller's changes never
-    // reach another.
-    const key = `${baseUrl}${path} ${JSON.stringify(final?.headers ?? {})}`;
-    let shared = recentReads.get(key) as Promise<ApiResponse<T>> | undefined;
-    if (!shared) {
-      const sent = sendTracked<T>(baseUrl, method, path, body, final);
-      shared = sent;
-      recentReads.set(key, sent);
-      const forget = () => { if (recentReads.get(key) === sent) recentReads.delete(key); };
-      sent.then(() => setTimeout(forget, REUSE_READ_MS), forget);
-    }
-    return shared.then((r) => ({ ...r, data: r.data === undefined ? r.data : JSON.parse(JSON.stringify(r.data)) as T }));
-  };
   const data = <T>(method: Method, path: string, body: unknown, options?: RequestOptions) =>
-    authed<T>(method, path, body, options).then((r) => r.data);
+    sendTracked<T>(baseUrl, method, path, body, withAuth(options)).then((r) => r.data);
 
   return {
     get: <T>(path: string, options?: RequestOptions) => data<T>('GET', path, undefined, options),
@@ -300,6 +266,6 @@ export function makeApiClient(baseUrl: string, config: ClientConfig = {}) {
     del: <T>(path: string, options?: RequestOptions) => data<T>('DELETE', path, undefined, options),
     // Same as the above but also returns status + response headers (e.g. ETag).
     send: <T>(method: Method, path: string, body?: unknown, options?: RequestOptions) =>
-      authed<T>(method, path, body, options),
+      sendTracked<T>(baseUrl, method, path, body, withAuth(options)),
   };
 }

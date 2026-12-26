@@ -25,7 +25,7 @@ type Band = { key: BandKey; title: string; range: string; tone: 'network' | 'wai
 // connect; the bar shows both, so the lighter part reads as room to grow.
 const BANDS: Band[] = [
   { key: 'NETWORK', title: 'High match', range: '30%+ match', tone: 'network', parts: ['SCI', 'POTENTIAL'] },
-  { key: 'WAITLIST', title: 'Highly matched', range: '10–29% match', tone: 'waitlist', parts: ['WAITLIST'] },
+  { key: 'WAITLIST', title: 'Waitlist', range: '10–29% match', tone: 'waitlist', parts: ['WAITLIST'] },
   { key: 'REPOSITORY', title: 'Repository', range: 'Below 10% or unscored', tone: 'repository', parts: ['REPOSITORY'] },
 ];
 
