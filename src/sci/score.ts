@@ -20,7 +20,7 @@ export function interactionLabel(item: RelationshipInteraction): string {
 }
 
 // The server's band: REPOSITORY (under 10), WAITLIST (10-29), NETWORK (30+).
-const BAND_LABEL: Record<string, string> = { REPOSITORY: 'Repository', WAITLIST: 'Highly matched', NETWORK: 'High match' };
+const BAND_LABEL: Record<string, string> = { REPOSITORY: 'Repository', WAITLIST: 'Waitlist', NETWORK: 'High match' };
 export const bandLabel = (band: string): string | null => BAND_LABEL[band] ?? null;
 
 const LIFECYCLE_LABEL: Record<string, string> = {

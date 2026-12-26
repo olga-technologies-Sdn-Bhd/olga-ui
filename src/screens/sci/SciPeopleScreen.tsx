@@ -29,7 +29,7 @@ type Sort = 'fit' | 'name';
 const FILTERS: { key: BandKey | null; label: string }[] = [
   { key: null, label: 'All' },
   { key: 'NETWORK', label: 'High match' },
-  { key: 'WAITLIST', label: 'Highly matched' },
+  { key: 'WAITLIST', label: 'Waitlist' },
   { key: 'REPOSITORY', label: 'Repository' },
 ];
 
@@ -172,7 +172,7 @@ export function SciPeopleScreen({ navigation, route }: Props) {
 
   return (
     <Screen onRefresh={load}>
-      <BackHeader onBack={() => navigation.goBack()} title={band === 'WAITLIST' ? 'Highly matched' : 'People'} />
+      <BackHeader onBack={() => navigation.goBack()} title={band === 'WAITLIST' ? 'Waitlist' : 'People'} />
 
       <TextInput
         value={query}
