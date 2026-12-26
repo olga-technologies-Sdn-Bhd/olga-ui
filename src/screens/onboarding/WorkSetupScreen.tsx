@@ -42,6 +42,8 @@ type Question = {
   // A chip that asks to type the answer instead.
   typeChip?: string;
   placeholder: string;
+  // The field's label, when the placeholder is an example rather than a name.
+  label?: string;
   stage: 1 | 2;
 };
 
@@ -82,6 +84,7 @@ const QUESTIONS: Question[] = [
     key: 'customers',
     ask: () => 'Who are your customers?',
     placeholder: 'e.g. Universities, TVET colleges and government agencies',
+    label: 'Your customers',
     stage: 2,
   },
   {
@@ -103,8 +106,12 @@ const listOf = (items: string[]) =>
 // before it is used).
 function draftIntent(a: Answers): { text: string; tags: string[] } {
   const markets = a.marketList?.length ? a.marketList : a.based ? [a.based] : [];
-  const where = markets.length ? ` in ${listOf(markets)}` : '';
   const customers = (a.customers ?? '').trim().replace(/\.$/, '');
+  // "SME retailers in Malaysia" + markets Malaysia, Vietnam → "… in Malaysia and
+  // Vietnam", never "… in Malaysia in Malaysia and Vietnam".
+  const named = (m: string) => new RegExp(`\\b${m.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(customers);
+  const unnamed = markets.filter((m) => !named(m));
+  const where = !unnamed.length ? '' : unnamed.length < markets.length ? ` and ${listOf(unnamed)}` : ` in ${listOf(markets)}`;
   const tags = customers
     .split(/,|\band\b|&/i)
     .map((t) => t.trim())
@@ -241,6 +248,15 @@ export function WorkSetupScreen() {
     const frame = requestAnimationFrame(revealLatest);
     return () => cancelAnimationFrame(frame);
   }, [phase]);
+
+  // A typed answer closes the keyboard while the next question's chips lay out;
+  // scroll again once both have settled, or the chips stay below the fold.
+  useEffect(() => {
+    if (phase !== 'ask') return;
+    const timer = setTimeout(revealLatest, 350);
+    const hide = Keyboard.addListener('keyboardDidHide', () => setTimeout(revealLatest, 50));
+    return () => { clearTimeout(timer); hide.remove(); };
+  }, [phase, thread.length]);
 
   function say(...items: Item[]) {
     setThread((list) => [...list, ...items]);
@@ -467,8 +483,9 @@ export function WorkSetupScreen() {
                 <Text style={styles.chipText}>{q.typeChip}</Text>
               </Pressable>
             )}
-            {q.multi && picked.length > 0 && (
-              <Pressable track="work_setup_markets_done" onPress={() => answer(listOf(picked), picked)} accessibilityRole="button" style={({ pressed }) => [styles.chip, styles.chipDone, pressed && styles.pressed]}>
+            {/* Always there (dimmed until a pick), so the first pick never shifts the chips under the finger. */}
+            {q.multi && (
+              <Pressable track="work_setup_markets_done" disabled={!picked.length} onPress={() => answer(listOf(picked), picked)} accessibilityRole="button" accessibilityState={{ disabled: !picked.length }} style={({ pressed }) => [styles.chip, styles.chipDone, !picked.length && styles.chipDoneOff, pressed && styles.pressed]}>
                 <Check size={14} color={colors.onInk} strokeWidth={2.6} />
                 <Text style={styles.chipTextOn}>Done</Text>
               </Pressable>
@@ -564,7 +581,7 @@ export function WorkSetupScreen() {
       {/* Typing: free answers, or "Other" for a chip question. */}
       {phase === 'ask' && (!q.chips || typing) && (
         <View style={[styles.composer, { paddingBottom: Math.max(bottom, 10) }]}>
-          <ChatComposer key={`${q.key}-${typing}`} value={input} onChangeText={setInput} placeholder={q.placeholder} inputLabel={q.placeholder} submitLabel="Send" onSubmit={(v) => answer(v)} />
+          <ChatComposer key={`${q.key}-${typing}`} value={input} onChangeText={setInput} placeholder={q.placeholder} inputLabel={q.label ?? q.placeholder} submitLabel="Send" onSubmit={(v) => answer(v)} />
           {typing && (
             <Text style={styles.back} onPress={() => { setInput(''); setTyping(false); }} suppressHighlighting accessibilityRole="button">
               Pick from the list instead
@@ -633,6 +650,7 @@ const makeStyles = (colors: ThemeColors) =>
     chip: { flexDirection: 'row', alignItems: 'center', gap: 5, height: 34, paddingHorizontal: 13, borderRadius: 17, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.outline, backgroundColor: colors.bg },
     chipOn: { backgroundColor: colors.ink, borderColor: colors.ink },
     chipDone: { backgroundColor: colors.ink, borderColor: colors.ink },
+    chipDoneOff: { opacity: 0.35 },
     chipText: { fontSize: 13, color: colors.text },
     chipTextOn: { fontFamily: fonts.bodyBold, fontSize: 13, fontWeight: semibold, color: colors.onInk },
     pressed: { opacity: 0.7 },

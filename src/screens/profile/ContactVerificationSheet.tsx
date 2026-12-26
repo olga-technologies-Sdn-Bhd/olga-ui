@@ -29,6 +29,11 @@ type Challenge = { provider: ContactProvider; value: string; codeLength: number;
 type Step = 'current' | 'contact' | 'save';
 
 const contactName = (provider: ContactProvider) => provider === 'EMAIL' ? 'email address' : 'mobile number';
+const contactLabel = (provider: ContactProvider) => provider === 'EMAIL' ? 'Email address' : 'Mobile number';
+
+// An email that Entra has neither as an email-code sign-in nor free for sign-up
+// was registered through Google or Apple sign-in: verify it the same way.
+const linkedProvider = (email: string): 'GOOGLE' | 'APPLE' => (/@privaterelay\.appleid\.com$/i.test(email) ? 'APPLE' : 'GOOGLE');
 
 function verificationMessage(error: unknown): string {
   if (error instanceof ApiError) {
@@ -59,7 +64,9 @@ function verificationMessage(error: unknown): string {
 }
 
 export function ContactVerificationSheet({ provider, profile, onClose, onSaved, onConfirmed }: Props) {
-  const { social, email: savedEmail, mobile } = useAuth();
+  const { social: signedInSocial, email: savedEmail, mobile } = useAuth();
+  const [linkedSocial, setLinkedSocial] = useState<'GOOGLE' | 'APPLE' | null>(null);
+  const social = signedInSocial ?? linkedSocial;
   const { colors } = useTheme();
   const sources: ContactProvider[] = [];
   if (profile.email_verified === true || onConfirmed && profile.email_hint) sources.push('EMAIL');
@@ -133,7 +140,15 @@ export function ContactVerificationSheet({ provider, profile, onClose, onSaved, 
     }
     const email = normalizeEmail(value);
     if (!email.includes('@')) throw new OtpFeedback('Enter a valid email address.');
-    const result = await startEmailProof(email);
+    let result: Awaited<ReturnType<typeof startEmailProof>>;
+    try {
+      result = await startEmailProof(email);
+    } catch (err) {
+      if (step !== 'current' || !isUserAlreadyExists(err)) throw err;
+      const linked = linkedProvider(email);
+      setLinkedSocial(linked);
+      throw new OtpFeedback(`This email signs in with ${linked === 'APPLE' ? 'Apple' : 'Google'}. Continue with ${linked === 'APPLE' ? 'Apple' : 'Google'} to verify it.`);
+    }
     if (result.mode !== 'otp') throw new OtpFeedback('In-app verification is unavailable. Try another registered method.');
     setChallenge({ provider: kind, value: email, codeLength: result.codeLength, email: result.pending });
   }
@@ -154,6 +169,12 @@ export function ContactVerificationSheet({ provider, profile, onClose, onSaved, 
       if (social && err instanceof ApiError && err.code === 'CONTACT_ACCOUNT_MISMATCH')
         message = 'Choose the account you used to join Ol-ga.';
       if (isUserAlreadyExists(err)) message = 'Use the same method you used when you joined.';
+      // Core sends this both for another member's account and for this member's own
+      // email joined through a different sign-in, so name neither.
+      if (social && step === 'current' && err instanceof ApiError && err.code === 'MEMBER_IDENTITY_ALREADY_LINKED') {
+        const name = social === 'APPLE' ? 'Apple' : 'Google';
+        message = `Ol-ga couldn't match this ${name} account to yours. Choose the ${name} account you joined with, or contact the Ol-ga team.`;
+      }
       if (err instanceof ApiError && err.code === 'APPLE_REVOCATION_UNAVAILABLE')
         message = 'Apple could not confirm disconnection. Please verify again.';
       if (err instanceof ApiError && ['VERIFICATION_EXPIRED', 'PROVIDER_VERIFICATION_FAILED', 'APPLE_REVOCATION_UNAVAILABLE',
@@ -234,12 +255,12 @@ export function ContactVerificationSheet({ provider, profile, onClose, onSaved, 
       ) : (
         <View style={{ gap: 10 }}>
           {step === 'current' && sources.length > 1 && sources.map(kind => (
-            <Button key={kind} track={`verify_existing_${kind.toLowerCase()}`} small label={`Verify registered ${contactName(kind)}`} variant={source === kind ? 'primary' : 'secondary'} disabled={busy} onPress={() => setSource(kind)} />
+            <Button key={kind} track={`verify_existing_${kind.toLowerCase()}`} small label={`Verify registered ${contactName(kind)}`} variant={source === kind ? 'primary' : 'secondary'} disabled={busy} onPress={() => { setSource(kind); setError(null); }} />
           ))}
           {onConfirmed && saved ? (
             <Button track="verify_saved_contact" label={'Send code to ' + (target === 'EMAIL' ? profile.email_hint ?? 'my email' : profile.phone_hint ?? 'my phone')}
               disabled={busy} onPress={() => run(() => start(saved, target))} />
-          ) : <ChatComposer disabled={busy} key={`${step}-${target}`} placeholder={target === 'EMAIL' ? 'you@example.com' : '+60 12 345 6789'} inputLabel={contactName(target)} keyboardType={target === 'EMAIL' ? 'email-address' : 'phone-pad'} submitLabel="Verify" onSubmit={value => run(() => start(value, target))} />}
+          ) : <ChatComposer disabled={busy} key={`${step}-${target}`} placeholder={target === 'EMAIL' ? 'you@example.com' : '+60 12 345 6789'} inputLabel={contactLabel(target)} keyboardType={target === 'EMAIL' ? 'email-address' : 'phone-pad'} submitLabel="Verify" onSubmit={value => run(() => start(value, target))} />}
         </View>
       )}
       {error && <Text style={{ color: colors.danger }} accessibilityLiveRegion="polite">{error}</Text>}
