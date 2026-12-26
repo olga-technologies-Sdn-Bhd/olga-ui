@@ -11,6 +11,9 @@ export const SENIORITY_LABELS: Record<MatchFilters['seniority'], string> = {
   manager: 'Manager and above',
   director: 'Director and above',
   'c-level': 'C-suite',
+  founder: 'Founder',
+  vp: 'VP / Head',
+  individual: 'Individual contributor',
 };
 
 type Props = {

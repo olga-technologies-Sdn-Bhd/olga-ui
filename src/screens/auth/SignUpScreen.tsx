@@ -4,6 +4,7 @@ import { UserRound } from 'lucide-react-native';
 import { ApiError, newIdempotencyKey } from '../../api/client';
 import { coreApi } from '../../api/core';
 import { warmUpApis } from '../../api/warmup';
+import { deviceDialCode, tidyPhoneInput, withDialCode } from '../../auth/dialCode';
 import { clearSocial, destination, resolveCode, socialLogin, Verified, wasCancelled } from '../../auth/interactive';
 import { isExpiredSession, isInvalidCode, isUserAlreadyExists } from '../../auth/nativeAuthClient';
 import { maskPhone, normalizePhone, PHONE_CODE_LENGTH, PHONE_RESEND_COOLDOWN_S, phoneProblem, withPhoneRetries } from '../../auth/phone';
@@ -61,6 +62,8 @@ export function SignUpScreen() {
   const pending = useRef<PendingEmail | null>(null);
   const signup = intent === 'signup';
   const accountExists = decision === 'already';
+  // The member's own country code, filled into the mobile box.
+  const [dial] = useState(deviceDialCode);
 
   function reset(next: Step = 'methods') {
     pending.current = null;
@@ -119,7 +122,7 @@ export function SignUpScreen() {
   }
 
   async function send() {
-    const value = phone ? normalizePhone(contact) : contact.trim().toLowerCase();
+    const value = phone ? normalizePhone(withDialCode(contact, dial)) : contact.trim().toLowerCase();
     if (!value || (!phone && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)))
       throw new OtpFeedback(phone ? 'Include the country code, for example +60 12 345 6789.' : 'Enter a valid email address.');
     if (phone) {
@@ -180,6 +183,8 @@ export function SignUpScreen() {
     : step === 'verified' ? 'Welcome back' : signup ? 'Create your account' : 'Sign in';
   const field = [styles.input, { borderColor: colors.outline, color: colors.text, backgroundColor: colors.surface2 }];
   const hint = [styles.hint, { color: colors.muted }];
+  // A box holding only the filled-in code is still empty.
+  const empty = !(creating ? name : contact).trim() || (!creating && phone && contact.trim() === dial);
   return (
     <Screen contentStyle={styles.page}>
       {step !== 'welcome' && <Button track="auth_back" label="Back" variant="ghost" disabled={busy} onPress={back} style={styles.back} />}
@@ -204,7 +209,7 @@ export function SignUpScreen() {
         {[Platform.OS === 'android', Platform.OS !== 'android'].map(isPhone =>
           <Button key={String(isPhone)} track={isPhone ? 'auth_phone' : 'auth_email'} variant="secondary" disabled={busy}
             label={isPhone ? 'Continue with mobile' : 'Continue with email'}
-            onPress={() => { setPhone(isPhone); setContact(''); setError(''); setStep('contact'); }} />)}
+            onPress={() => { setPhone(isPhone); setContact(isPhone && dial ? dial + ' ' : ''); setError(''); setStep('contact'); }} />)}
         <Button track="auth_switch" variant="ghost" disabled={busy} label={signup ? 'Already a member? Sign in' : 'New to Ol-ga? Create account'}
           onPress={() => choose(signup ? 'signin' : 'signup')} />
       </>}
@@ -218,11 +223,11 @@ export function SignUpScreen() {
           accessibilityLabel={creating ? 'Full name' : title} placeholder={creating ? 'Full name' : phone ? '+60 12 345 6789' : 'you@example.com'}
           keyboardType={creating ? 'default' : phone ? 'phone-pad' : 'email-address'}
           autoComplete={creating ? 'name' : phone ? 'tel' : 'email'} maxLength={creating ? 150 : 254}
-          onChangeText={creating ? setName : setContact} returnKeyType="done"
+          onChangeText={creating ? setName : phone ? text => setContact(tidyPhoneInput(text, dial)) : setContact} returnKeyType="done"
           onSubmitEditing={() => { if (!creating) void run(send); }} />
       )}
       {(creating || step === 'contact') && (
-        <Button track={creating ? 'auth_create' : 'auth_send_code'} loading={busy} disabled={busy || !(creating ? name : contact).trim()}
+        <Button track={creating ? 'auth_create' : 'auth_send_code'} loading={busy} disabled={busy || empty}
           label={creating ? 'Create my account' : 'Send code'} onPress={() => run(creating ? () => completeLogin(verified!, name.trim()) : send)} />
       )}
       {step === 'code' && <OtpEntry codeLength={length} busyLabel="Verifying…" onSubmit={verify}

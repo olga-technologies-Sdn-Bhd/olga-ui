@@ -24,6 +24,14 @@ const SENIORITIES: { key: Seniority; label: string }[] = [
   { key: 'director', label: 'Director+' },
   { key: 'c-level', label: 'C-suite' },
 ];
+// Shown under "Other". A starting set until the full lists arrive.
+const MORE_LOOKING_FOR = ['Suppliers', 'Advisors', 'Mentors', 'Technology partners'];
+const MORE_INDUSTRIES = ['Fintech', 'SaaS', 'Healthcare', 'Retail', 'Manufacturing', 'Consulting'];
+const MORE_SENIORITIES: { key: Seniority; label: string }[] = [
+  { key: 'founder', label: 'Founder' },
+  { key: 'vp', label: 'VP / Head' },
+  { key: 'individual', label: 'Individual contributor' },
+];
 
 // The minimum score applies to the event matches returned to this member.
 export function FiltersScreen({ navigation, route }: Props) {
@@ -38,6 +46,12 @@ export function FiltersScreen({ navigation, route }: Props) {
   const [lookingFor, setLookingFor] = useState<string[]>(filters.lookingFor);
   const [industries, setIndustries] = useState<string[]>(filters.industries);
   const [seniority, setSeniority] = useState<Seniority>(filters.seniority);
+  // Which groups have "Other" open; one holding a saved extra starts open.
+  const [open, setOpen] = useState(() => ({
+    lookingFor: filters.lookingFor.some((t) => MORE_LOOKING_FOR.includes(t)),
+    industries: filters.industries.some((t) => MORE_INDUSTRIES.includes(t)),
+    seniority: MORE_SENIORITIES.some((x) => x.key === filters.seniority),
+  }));
 
   useEffect(() => {
     if (draftGoal) setIntent(draftGoal);
@@ -95,23 +109,26 @@ export function FiltersScreen({ navigation, route }: Props) {
         <Text style={styles.heading}>Event matches</Text>
         <Text style={styles.label}>Looking for</Text>
         <View style={styles.tagRow}>
-          {LOOKING_FOR.map((tag) => (
+          {[...LOOKING_FOR, ...MORE_LOOKING_FOR.filter((t) => open.lookingFor || lookingFor.includes(t))].map((tag) => (
             <Chip key={tag} label={tag} on={lookingFor.includes(tag)} onPress={() => toggle(lookingFor, setLookingFor, tag)} track="filter_looking_for" styles={styles} />
           ))}
+          <OtherChip open={open.lookingFor} onPress={() => setOpen((o) => ({ ...o, lookingFor: !o.lookingFor }))} track="filter_looking_for_other" styles={styles} />
         </View>
 
         <Text style={styles.label}>Industry</Text>
         <View style={styles.tagRow}>
-          {INDUSTRIES.map((tag) => (
+          {[...INDUSTRIES, ...MORE_INDUSTRIES.filter((t) => open.industries || industries.includes(t))].map((tag) => (
             <Chip key={tag} label={tag} on={industries.includes(tag)} onPress={() => toggle(industries, setIndustries, tag)} track="filter_industry" styles={styles} />
           ))}
+          <OtherChip open={open.industries} onPress={() => setOpen((o) => ({ ...o, industries: !o.industries }))} track="filter_industry_other" styles={styles} />
         </View>
 
         <Text style={styles.label}>Seniority</Text>
         <View style={styles.tagRow}>
-          {SENIORITIES.map((x) => (
+          {[...SENIORITIES, ...MORE_SENIORITIES.filter((x) => open.seniority || seniority === x.key)].map((x) => (
             <Chip key={x.key} label={x.label} on={seniority === x.key} onPress={() => setSeniority(x.key)} track="filter_seniority" styles={styles} />
           ))}
+          <OtherChip open={open.seniority} onPress={() => setOpen((o) => ({ ...o, seniority: !o.seniority }))} track="filter_seniority_other" styles={styles} />
         </View>
       </View>
 
@@ -152,6 +169,23 @@ function Chip({ label, on, onPress, track, styles }: { label: string; on: boolea
       style={({ pressed }) => [styles.chip, on && styles.chipOn, pressed && styles.pressed]}
     >
       <Text style={[styles.chipText, on && styles.chipTextOn]}>{label}</Text>
+    </Pressable>
+  );
+}
+
+// Opens and closes the extra choices of its group.
+function OtherChip({ open, onPress, track, styles }: { open: boolean; onPress: () => void; track: string; styles: ReturnType<typeof makeStyles> }) {
+  return (
+    <Pressable
+      track={track}
+      onPress={onPress}
+      hitSlop={4}
+      accessibilityRole="button"
+      accessibilityLabel="Other"
+      accessibilityState={{ expanded: open }}
+      style={({ pressed }) => [styles.chip, pressed && styles.pressed]}
+    >
+      <Text style={styles.chipText}>{open ? 'Other −' : 'Other +'}</Text>
     </Pressable>
   );
 }
