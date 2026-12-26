@@ -11,6 +11,7 @@ type Props = {
   placeholder: string;
   inputLabel?: string;
   submitLabel?: string;
+  clearOnSubmit?: boolean;
   onSubmit: (value: string) => void;
   keyboardType?: 'default' | 'phone-pad' | 'email-address';
   // Controlled text (e.g. quick replies fill it); uncontrolled when omitted.
@@ -35,6 +36,7 @@ export function ChatComposer({
   placeholder,
   inputLabel,
   submitLabel,
+  clearOnSubmit = true,
   onSubmit,
   keyboardType = 'default',
   value: controlledValue,
@@ -115,7 +117,7 @@ export function ChatComposer({
   function handleSend() {
     if (disabled || !value.trim()) return;
     onSubmit(value.trim());
-    setValue('');
+    if (clearOnSubmit) setValue('');
   }
 
   return (

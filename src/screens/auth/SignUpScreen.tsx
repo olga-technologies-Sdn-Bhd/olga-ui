@@ -51,6 +51,7 @@ export function SignUpScreen() {
   const [phone, setPhone] = useState(false);
   const [contact, setContact] = useState('');
   const [name, setName] = useState('');
+  const [editingName, setEditingName] = useState(false);
   const [length, setLength] = useState(8);
   const [verified, setVerified] = useState<Verified>();
   const [decision, setDecision] = useState<Decision>();
@@ -108,6 +109,7 @@ export function SignUpScreen() {
     pending.current = null;
     setVerified(result);
     setName(result.name?.trim().slice(0, 150) ?? '');
+    setEditingName(false);
     const target = destination(intent, result.existing);
     if (target === 'finish') {
       setStep('verified');
@@ -169,12 +171,15 @@ export function SignUpScreen() {
     reset();
   }
 
+  const creating = step === 'name';
+  const hasName = !!verified?.name?.trim();
+  const reviewName = creating && hasName && !editingName;
   const title = step === 'welcome' ? 'Build your 150.' : step === 'contact' ? (phone ? 'Your mobile number' : 'Your email')
-    : step === 'code' ? 'Enter your code' : step === 'name' ? 'What should we call you?'
+    : step === 'code' ? 'Enter your code' : creating && !hasName ? 'What should we call you?'
+    : creating && editingName ? 'Edit your name'
     : step === 'verified' ? 'Welcome back' : signup ? 'Create your account' : 'Sign in';
   const field = [styles.input, { borderColor: colors.outline, color: colors.text, backgroundColor: colors.surface2 }];
   const hint = [styles.hint, { color: colors.muted }];
-  const editName = step === 'name';
   return (
     <Screen contentStyle={styles.page}>
       {step !== 'welcome' && <Button track="auth_back" label="Back" variant="ghost" disabled={busy} onPress={back} style={styles.back} />}
@@ -203,17 +208,23 @@ export function SignUpScreen() {
         <Button track="auth_switch" variant="ghost" disabled={busy} label={signup ? 'Already a member? Sign in' : 'New to Ol-ga? Create account'}
           onPress={() => choose(signup ? 'signin' : 'signup')} />
       </>}
-      {(editName || step === 'contact') && <>
-        <TextInput key={step} style={field} value={editName ? name : contact} editable={!busy} autoFocus
-          placeholderTextColor={colors.muted} autoCorrect={false} autoCapitalize={editName ? 'words' : 'none'}
-          accessibilityLabel={title} placeholder={editName ? 'Full name' : phone ? '+60 12 345 6789' : 'you@example.com'}
-          keyboardType={editName ? 'default' : phone ? 'phone-pad' : 'email-address'}
-          autoComplete={editName ? 'name' : phone ? 'tel' : 'email'} maxLength={editName ? 150 : 254}
-          onChangeText={editName ? setName : setContact} returnKeyType="done"
-          onSubmitEditing={() => { if (!editName) void run(send); }} />
-        <Button track={editName ? 'auth_create' : 'auth_send_code'} loading={busy} disabled={busy || !(editName ? name : contact).trim()}
-          label={editName ? 'Create my account' : 'Send code'} onPress={() => run(editName ? () => completeLogin(verified!, name.trim()) : send)} />
-      </>}
+      {reviewName && <View style={styles.nameRow}>
+        <Text style={[styles.name, { color: colors.text }]}>{name}</Text>
+        <Button track="auth_edit_name" label="Edit name" variant="ghost" small disabled={busy} onPress={() => setEditingName(true)} />
+      </View>}
+      {((creating && !reviewName) || step === 'contact') && (
+        <TextInput key={step} style={field} value={creating ? name : contact} editable={!busy} autoFocus
+          placeholderTextColor={colors.muted} autoCorrect={false} autoCapitalize={creating ? 'words' : 'none'}
+          accessibilityLabel={creating ? 'Full name' : title} placeholder={creating ? 'Full name' : phone ? '+60 12 345 6789' : 'you@example.com'}
+          keyboardType={creating ? 'default' : phone ? 'phone-pad' : 'email-address'}
+          autoComplete={creating ? 'name' : phone ? 'tel' : 'email'} maxLength={creating ? 150 : 254}
+          onChangeText={creating ? setName : setContact} returnKeyType="done"
+          onSubmitEditing={() => { if (!creating) void run(send); }} />
+      )}
+      {(creating || step === 'contact') && (
+        <Button track={creating ? 'auth_create' : 'auth_send_code'} loading={busy} disabled={busy || !(creating ? name : contact).trim()}
+          label={creating ? 'Create my account' : 'Send code'} onPress={() => run(creating ? () => completeLogin(verified!, name.trim()) : send)} />
+      )}
       {step === 'code' && <OtpEntry codeLength={length} busyLabel="Verifying…" onSubmit={verify}
         onResend={resend}
         onChangeEmail={back} changeLabel={phone ? 'Change number' : 'Change email'} resendCooldownS={phone ? PHONE_RESEND_COOLDOWN_S : undefined} />}
@@ -226,10 +237,10 @@ export function SignUpScreen() {
           onPress={() => run(() => completeLogin(verified))} />
         <Button track="auth_another" label="Use another account" variant="ghost" disabled={busy} onPress={() => reset()} />
       </>}
-      {(step === 'welcome' || editName) && <Text style={hint}>
-        {editName && 'By creating an account you agree to the '}
+      {(step === 'welcome' || creating) && <Text style={hint}>
+        {creating && 'By creating an account you agree to the '}
         <Text accessibilityRole="link" style={styles.link} onPress={() => openLink(TERMS_URL)}>Terms of use</Text>
-        {editName ? ' and acknowledge the ' : '   ·   '}
+        {creating ? ' and acknowledge the ' : '   ·   '}
         <Text accessibilityRole="link" style={styles.link} onPress={() => openLink(PRIVACY_URL)}>Privacy notice</Text>
       </Text>}
       <ConfirmDialog visible={!!decision} tone="info" icon={UserRound}
@@ -250,6 +261,8 @@ const styles = StyleSheet.create({
   brand: { fontFamily: fonts.headingExtraBold, fontSize: 20 },
   title: { fontFamily: fonts.headingExtraBold, fontSize: 32, textAlign: 'center' },
   hint: { fontSize: 15, lineHeight: 22, textAlign: 'center' },
+  nameRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  name: { flex: 1, fontFamily: fonts.bodyBold, fontSize: 18 },
   input: { borderWidth: 1, borderRadius: 16, padding: 16, fontSize: 17 },
   link: { textDecorationLine: 'underline' },
 });

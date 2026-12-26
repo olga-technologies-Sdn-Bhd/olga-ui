@@ -4,7 +4,7 @@ import { ApiError, newIdempotencyKey } from '../../api/client';
 import { coreApi } from '../../api/core';
 import type { ContactProvider, MemberContactProof, Profile } from '../../api/types';
 import { PendingEmail, checkedContactEmailToken, completeEmailProof, startEmailProof } from '../../auth/useEntraLogin';
-import { isExpiredSession, isInvalidCode, isUserAlreadyExists, NativeAuthError } from '../../auth/nativeAuthClient';
+import { isExpiredSession, isInvalidCode, isNativeAuthUnavailable, isRegistrationRequired, isUserAlreadyExists, isUserNotFound, NativeAuthError } from '../../auth/nativeAuthClient';
 import { normalizeEmail } from '../../auth/memberSession';
 import { normalizePhone, PHONE_CODE_LENGTH, PHONE_RESEND_COOLDOWN_S, phoneProblem, withPhoneRetries } from '../../auth/phone';
 import { DeletionMethod, reportDeletionFailure } from '../../errors/deletionReports';
@@ -28,6 +28,7 @@ type Props = {
 type Challenge = { provider: ContactProvider; value: string; codeLength: number; email?: PendingEmail };
 type Step = 'current' | 'contact' | 'save';
 
+const emailUnavailable = 'Email codes are unavailable. Try another registered method or sign in again.';
 const contactName = (provider: ContactProvider) => provider === 'EMAIL' ? 'email address' : 'mobile number';
 
 function verificationMessage(error: unknown): string {
@@ -51,9 +52,12 @@ function verificationMessage(error: unknown): string {
   if (isInvalidCode(error)) return 'That code did not work. Check it or request a new one.';
   if (isExpiredSession(error)) return 'That code expired. Request a new one.';
   if (error instanceof NativeAuthError) {
-    if (error.code === 'contact_email_mismatch') return 'Use the same account and email address you registered with Ol-ga.';
+    if (error.code === 'network_error') return 'Could not reach email verification. Check your connection and try again.';
+    if (isNativeAuthUnavailable(error) || isRegistrationRequired(error)) return emailUnavailable;
+    if (isUserNotFound(error) || error.code === 'contact_email_mismatch') return 'Use the same account and email address you registered with Ol-ga.';
     if (error.code === 'missing_verified_email' || error.code === 'missing_id_token')
       return 'Sign-in did not return a verified email. Try again or use a registered mobile number.';
+    return 'Could not verify your email. Check the address and request a new code.';
   }
   return 'Verification could not be completed. Please try again.';
 }
@@ -67,6 +71,7 @@ export function ContactVerificationSheet({ provider, profile, onClose, onSaved, 
   const preferred = onConfirmed ? (savedEmail ? 'EMAIL' : mobile ? 'PHONE' : provider) : provider === 'EMAIL' ? 'PHONE' : 'EMAIL';
   const [source, setSource] = useState<ContactProvider>(sources.includes(preferred) ? preferred : sources[0] ?? provider);
   const [step, setStep] = useState<Step>('current');
+  const [enterContact, setEnterContact] = useState(false);
   const [challenge, setChallenge] = useState<Challenge | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -87,6 +92,13 @@ export function ContactVerificationSheet({ provider, profile, onClose, onSaved, 
     setChallenge(null);
     setError(null);
     setStep('current');
+  }
+
+  function changeContact() {
+    if (busyRef.current) return;
+    setChallenge(null);
+    setError(null);
+    setEnterContact(true);
   }
 
   async function save() {
@@ -133,8 +145,8 @@ export function ContactVerificationSheet({ provider, profile, onClose, onSaved, 
     }
     const email = normalizeEmail(value);
     if (!email.includes('@')) throw new OtpFeedback('Enter a valid email address.');
-    const result = await startEmailProof(email);
-    if (result.mode !== 'otp') throw new OtpFeedback('In-app verification is unavailable. Try another registered method.');
+    const result = await startEmailProof(email, { existingOnly: !!onConfirmed });
+    if (result.mode !== 'otp') throw new OtpFeedback(emailUnavailable);
     setChallenge({ provider: kind, value: email, codeLength: result.codeLength, email: result.pending });
   }
 
@@ -226,7 +238,7 @@ export function ContactVerificationSheet({ provider, profile, onClose, onSaved, 
           codeLength={challenge.codeLength}
           onSubmit={submitCode}
           onResend={() => run(() => start(challenge.value, challenge.provider), true)}
-          onChangeEmail={() => { if (!busyRef.current) { setChallenge(null); setError(null); } }}
+          onChangeEmail={changeContact}
           resendCooldownS={challenge.provider === 'PHONE' ? PHONE_RESEND_COOLDOWN_S : undefined}
           changeLabel="Use a different contact"
           busyLabel="Checking your code…"
@@ -234,12 +246,20 @@ export function ContactVerificationSheet({ provider, profile, onClose, onSaved, 
       ) : (
         <View style={{ gap: 10 }}>
           {step === 'current' && sources.length > 1 && sources.map(kind => (
-            <Button key={kind} track={`verify_existing_${kind.toLowerCase()}`} small label={`Verify registered ${contactName(kind)}`} variant={source === kind ? 'primary' : 'secondary'} disabled={busy} onPress={() => setSource(kind)} />
+            <Button key={kind} track={`verify_existing_${kind.toLowerCase()}`} small label={`Verify registered ${contactName(kind)}`} variant={source === kind ? 'primary' : 'secondary'} disabled={busy} onPress={() => {
+              setSource(kind);
+              setEnterContact(false);
+              setError(null);
+            }} />
           ))}
-          {onConfirmed && saved ? (
-            <Button track="verify_saved_contact" label={'Send code to ' + (target === 'EMAIL' ? profile.email_hint ?? 'my email' : profile.phone_hint ?? 'my phone')}
-              disabled={busy} onPress={() => run(() => start(saved, target))} />
-          ) : <ChatComposer disabled={busy} key={`${step}-${target}`} placeholder={target === 'EMAIL' ? 'you@example.com' : '+60 12 345 6789'} inputLabel={contactName(target)} keyboardType={target === 'EMAIL' ? 'email-address' : 'phone-pad'} submitLabel="Verify" onSubmit={value => run(() => start(value, target))} />}
+          {onConfirmed && saved && !enterContact ? (
+            <>
+              <Button track="verify_saved_contact" label={'Send code to ' + (target === 'EMAIL' ? profile.email_hint ?? 'my email' : profile.phone_hint ?? 'my phone')}
+                disabled={busy} onPress={() => run(() => start(saved, target))} />
+              {error && <Button track="enter_registered_contact" label={`Enter registered ${contactName(target)}`} variant="ghost"
+                disabled={busy} onPress={changeContact} />}
+            </>
+          ) : <ChatComposer clearOnSubmit={false} disabled={busy} key={`${step}-${target}`} placeholder={target === 'EMAIL' ? 'you@example.com' : '+60 12 345 6789'} inputLabel={contactName(target)} keyboardType={target === 'EMAIL' ? 'email-address' : 'phone-pad'} submitLabel="Verify" onSubmit={value => run(() => start(value, target))} />}
         </View>
       )}
       {error && <Text style={{ color: colors.danger }} accessibilityLiveRegion="polite">{error}</Text>}

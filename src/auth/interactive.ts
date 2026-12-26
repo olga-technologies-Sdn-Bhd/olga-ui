@@ -66,7 +66,7 @@ async function resolve(c: Challenge, provider: Method, value?: string, token?: s
     ticket: c.ticket, provider: provider === 'APPLE' && Platform.OS === 'android' ? 'APPLE_WEB' : provider,
     value, verification_token: token, authorization_code: code,
   }, { timeoutMs, idempotencyKey: key }));
-  return { ticket: c.ticket, provider, value, name: result.display_name || name,
+  return { ticket: c.ticket, provider, value, name: result.display_name?.trim() || name,
     existing: result.status === 'EXISTING_MEMBER', expires: Date.parse(result.expires_at), key: newIdempotencyKey() };
 }
 
