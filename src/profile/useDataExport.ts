@@ -6,10 +6,17 @@ import { showDialog } from '../components/DialogHost';
 import { downloadMyData } from './exportMyData';
 import type { ExportFormat } from './exportMyData';
 
-export function useDataExport(memberId: string | null | undefined) {
+export type ExportNotice = { status: 'saved' | 'empty' | 'failed'; title: string; message: string };
+
+export function useDataExport(memberId: string | null | undefined, onResult?: (notice: ExportNotice) => void) {
   const [exporting, setExporting] = useState(false);
   const busy = useRef(false);
   usePreventRemove(exporting && Boolean(memberId), () => {});
+
+  function notify(status: ExportNotice['status'], title: string, message: string) {
+    if (onResult) onResult({ status, title, message });
+    else showDialog(title, message);
+  }
 
   async function download(format: ExportFormat) {
     if (!memberId || busy.current || getMemberId() !== memberId) return;
@@ -21,12 +28,12 @@ export function useDataExport(memberId: string | null | undefined) {
       if (result.status === 'saved') {
         const location = Platform.OS === 'android' ? 'Your file is in your Downloads folder.' : 'Your data file was saved or shared.';
         const details = result.missingContactDetails ? ` Phone numbers or email addresses were unavailable for ${result.missingContactDetails} imported contacts.` : '';
-        showDialog('Export ready', location + details);
+        notify('saved', 'Export ready', location + details);
       } else if (result.status === 'empty') {
-        showDialog('No contacts to download', 'Your account has no imported contacts or active connections available for export.');
+        notify('empty', 'No contacts to download', 'Your account has no imported contacts or active connections available for export.');
       }
     } catch {
-      if (getMemberId() === memberId) showDialog("Couldn't download your data", 'Check your connection and try again.');
+      if (getMemberId() === memberId) notify('failed', "Couldn't download your data", 'Check your connection and try again.');
     } finally {
       busy.current = false;
       setExporting(false);

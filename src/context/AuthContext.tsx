@@ -7,6 +7,7 @@ import { clearCache } from '../api/offlineCache';
 import { clearConnectedContacts } from '../sci/connectedContacts';
 import { forgetAllSources } from '../sci/contactSources';
 import { coreApi } from '../api/core';
+import { showDialog } from '../components/DialogHost';
 import type { ContactProvider, DeletionProof, Profile } from '../api/types';
 import { clearNearby } from '../nearby/store';
 import { registerDevice, removeDevice } from '../chat/device';
@@ -57,7 +58,7 @@ type AuthState = {
   clearNotice: () => void;
 };
 
-export const DELETION_NOTICE = 'Your account is deactivated and your data is being deleted automatically.';
+export const DELETION_NOTICE = "Your account has been deactivated, and your data is being deleted. You've been signed out.";
 
 const AuthContext = createContext<AuthState | undefined>(undefined);
 
@@ -123,8 +124,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     // The member may be cached under both an email address and a phone number.
     const members = Object.fromEntries(Object.entries(latest.members).filter(([, cached]) => cached.member_id !== memberId));
     await persist({ ...latest, members, current: null }).catch(cleanupFailed);
-    setNotice(DELETION_NOTICE);
+    setNotice(null);
     applyMember(null);
+    showDialog('Account deletion requested', DELETION_NOTICE);
     await clearDeletionReceipt(memberId).catch(cleanupFailed);
   }, [applyMember, persist]);
 

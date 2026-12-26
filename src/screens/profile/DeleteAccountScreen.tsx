@@ -9,12 +9,12 @@ import { ContactVerificationSheet } from './ContactVerificationSheet';
 import { BackHeader } from '../../components/BackHeader';
 import { Button } from '../../components/Button';
 import { Card } from '../../components/Card';
-import { ConfirmDialog } from '../../components/ConfirmDialog';
+import { Dialog, type DialogAction } from '../../components/Dialog';
 import { Screen } from '../../components/Screen';
 import { useAuth } from '../../context/AuthContext';
 import { HomeStackParamList } from '../../navigation/types';
 import { reportDeletionFailure } from '../../errors/deletionReports';
-import { useDataExport } from '../../profile/useDataExport';
+import { useDataExport, type ExportNotice } from '../../profile/useDataExport';
 import { radius, ThemeColors } from '../../theme/colors';
 import { useTheme } from '../../theme/ThemeContext';
 import { fonts, semibold, typeSize } from '../../theme/typography';
@@ -35,13 +35,13 @@ export function DeleteAccountScreen({ navigation }: Props) {
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const { deleteAccount, memberId } = useAuth();
-  const { exporting, chooseFormat } = useDataExport(memberId);
+  const [prompt, setPrompt] = useState<'confirm' | ExportNotice | null>(null);
+  const { exporting, chooseFormat } = useDataExport(memberId, setPrompt);
   const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // One request: a retry or a double tap reuses the same key.
   const requestKey = useRef(newIdempotencyKey());
   const busy = useRef(false);
-  const [asking, setAsking] = useState(false);
   const [profile, setProfile] = useState<Profile | null>(null);
   const lastProof = useRef<DeletionProof | null>(null);
 
@@ -80,8 +80,23 @@ export function DeleteAccountScreen({ navigation }: Props) {
   }
 
   function confirm() {
-    if (!busy.current && !exporting) setAsking(true);
+    if (!busy.current && !exporting && memberId) setPrompt('confirm');
   }
+
+  const result = prompt === 'confirm' ? null : prompt;
+  const dismiss = () => setPrompt(null);
+  const actions: DialogAction[] = [];
+  if (result?.status !== 'saved') {
+    actions.push({
+      label: result?.status === 'failed' ? 'Retry download' : result?.status === 'empty' ? 'Choose another format' : 'Download my data',
+      kind: 'primary',
+      onPress: () => { dismiss(); chooseFormat(); },
+    });
+  }
+  actions.push(
+    { label: 'Continue to verification', kind: 'destructive', onPress: () => { dismiss(); void verify(); } },
+    { label: 'Cancel', kind: 'secondary', onPress: dismiss },
+  );
 
   return (
     <Screen>
@@ -102,30 +117,21 @@ export function DeleteAccountScreen({ navigation }: Props) {
         <Text style={[styles.body, styles.strong]}>This can't be undone.</Text>
       </View>
 
-      <Card>
-        <Text style={styles.label}>Save your information</Text>
-        <Text style={styles.body}>You can download your professional information, contacts and chat history before deleting your account.</Text>
-        <Button track="export_before_delete" label={exporting ? 'Preparing your data…' : 'Download my data'} variant="secondary" loading={exporting} disabled={deleting || asking || !!profile || !memberId} onPress={chooseFormat} />
-      </Card>
-
+      {exporting && <Text style={styles.body} accessibilityLiveRegion="polite">Preparing your data…</Text>}
       {error && <Text style={styles.error}>{error}</Text>}
-      <Button track="delete_account_confirm" label={error ? 'Try again' : 'Delete account'} variant="danger" loading={deleting} disabled={exporting} onPress={confirm} />
+      <Button track="delete_account_confirm" label={error ? 'Try again' : 'Delete account'} variant="danger" loading={deleting} disabled={exporting || !memberId} onPress={confirm} />
       <Button track="keep_my_account" label="Keep my account" variant="secondary" disabled={deleting || exporting} onPress={() => navigation.goBack()} />
 
-      {/* The safe choice is the ink button; deleting is the quiet one below it. */}
-      <ConfirmDialog
-        visible={asking}
+      <Dialog
+        visible={prompt !== null}
         icon={Trash2}
-        title="Delete your account?"
-        message="You'll leave Ol-ga and lose your connections and messages. This can't be undone."
-        primaryLabel="Keep my account"
-        onPrimary={() => setAsking(false)}
-        secondaryLabel="Delete account"
-        onSecondary={() => {
-          setAsking(false);
-          void verify();
-        }}
-        onDismiss={() => setAsking(false)}
+        tone={result?.status === 'saved' ? 'info' : 'warning'}
+        title={result?.title ?? 'Delete your account?'}
+        message={result
+          ? `${result.message} Would you like to continue with account deletion?`
+          : "Downloading your data is optional. After you verify your identity, deletion starts and can't be undone."}
+        actions={actions}
+        onDismiss={dismiss}
       />
       {profile && <ContactVerificationSheet provider={profile.email_verified ? 'EMAIL' : 'PHONE'} profile={profile}
         onConfirmed={send} onClose={() => { if (!busy.current) setProfile(null); }} />}
