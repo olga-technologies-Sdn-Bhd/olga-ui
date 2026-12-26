@@ -42,6 +42,8 @@ type Question = {
   // A chip that asks to type the answer instead.
   typeChip?: string;
   placeholder: string;
+  // The field's label, when the placeholder is an example rather than a name.
+  label?: string;
   stage: 1 | 2;
 };
 
@@ -82,6 +84,7 @@ const QUESTIONS: Question[] = [
     key: 'customers',
     ask: () => 'Who are your customers?',
     placeholder: 'e.g. Universities, TVET colleges and government agencies',
+    label: 'Your customers',
     stage: 2,
   },
   {
@@ -103,8 +106,12 @@ const listOf = (items: string[]) =>
 // before it is used).
 function draftIntent(a: Answers): { text: string; tags: string[] } {
   const markets = a.marketList?.length ? a.marketList : a.based ? [a.based] : [];
-  const where = markets.length ? ` in ${listOf(markets)}` : '';
   const customers = (a.customers ?? '').trim().replace(/\.$/, '');
+  // "SME retailers in Malaysia" + markets Malaysia, Vietnam → "… in Malaysia and
+  // Vietnam", never "… in Malaysia in Malaysia and Vietnam".
+  const named = (m: string) => new RegExp(`\\b${m.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(customers);
+  const unnamed = markets.filter((m) => !named(m));
+  const where = !unnamed.length ? '' : unnamed.length < markets.length ? ` and ${listOf(unnamed)}` : ` in ${listOf(markets)}`;
   const tags = customers
     .split(/,|\band\b|&/i)
     .map((t) => t.trim())
@@ -564,7 +571,7 @@ export function WorkSetupScreen() {
       {/* Typing: free answers, or "Other" for a chip question. */}
       {phase === 'ask' && (!q.chips || typing) && (
         <View style={[styles.composer, { paddingBottom: Math.max(bottom, 10) }]}>
-          <ChatComposer key={`${q.key}-${typing}`} value={input} onChangeText={setInput} placeholder={q.placeholder} inputLabel={q.placeholder} submitLabel="Send" onSubmit={(v) => answer(v)} />
+          <ChatComposer key={`${q.key}-${typing}`} value={input} onChangeText={setInput} placeholder={q.placeholder} inputLabel={q.label ?? q.placeholder} submitLabel="Send" onSubmit={(v) => answer(v)} />
           {typing && (
             <Text style={styles.back} onPress={() => { setInput(''); setTyping(false); }} suppressHighlighting accessibilityRole="button">
               Pick from the list instead
