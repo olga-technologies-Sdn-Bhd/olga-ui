@@ -8,6 +8,7 @@ import { clearSocial, destination, resolveCode, socialLogin, Verified, wasCancel
 import { isExpiredSession, isInvalidCode, isUserAlreadyExists } from '../../auth/nativeAuthClient';
 import { maskPhone, normalizePhone, PHONE_CODE_LENGTH, PHONE_RESEND_COOLDOWN_S, phoneProblem, withPhoneRetries } from '../../auth/phone';
 import { checkedContactEmailToken, completeEmailProof, PendingEmail, startEmailProof } from '../../auth/useEntraLogin';
+import { BackHeader } from '../../components/BackHeader';
 import { Button } from '../../components/Button';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { OlgaMark } from '../../components/OlgaMark';
@@ -41,6 +42,9 @@ function message(error: unknown) {
     if (error.code === 'VERIFICATION_EXPIRED') return 'Verification expired. Please verify again.';
     if (error.code.startsWith('PHONE_') || error.status === 429) return phoneProblem(error).message;
   }
+  // Google refused the sign-in on the phone (not a cancel by the member).
+  if ((error as { code?: string } | null)?.code === 'SIGN_IN_FAILED')
+    return 'Google sign-in didn’t complete. Try again, or choose another way to continue.';
   return 'Couldn’t complete that step. Check your connection and try again.';
 }
 
@@ -245,7 +249,8 @@ export function SignUpScreen() {
     </Screen>
     {step !== 'welcome' && (
       <View style={[styles.backFloat, { top: 12 + topInset, backgroundColor: colors.bg }]} pointerEvents="box-none">
-        <Button track="auth_back" label="Back" variant="ghost" disabled={busy} onPress={back} style={styles.back} />
+        {/* The same back arrow as every other screen. Ignored while a request runs. */}
+        <BackHeader onBack={() => { if (!busy) back(); }} />
       </View>
     )}
     </View>
@@ -254,9 +259,8 @@ export function SignUpScreen() {
 
 const styles = StyleSheet.create({
   page: { flexGrow: 1, gap: 12, paddingHorizontal: 24, paddingBottom: 32 },
-  back: { alignSelf: 'flex-start' },
   root: { flex: 1 },
-  backFloat: { position: 'absolute', left: 24 },
+  backFloat: { position: 'absolute', left: 24, right: 24 },
   backSpace: { height: 44 },
   intro: { flexGrow: 1, justifyContent: 'center', alignItems: 'center', gap: 14, paddingVertical: 28 },
   mark: { width: 66, height: 66, borderRadius: 21, alignItems: 'center', justifyContent: 'center' },
