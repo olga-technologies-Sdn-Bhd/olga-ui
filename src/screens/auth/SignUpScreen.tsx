@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { BackHandler, Keyboard, Platform, StyleSheet, Text, TextInput, View } from 'react-native';
-import { UserRound } from 'lucide-react-native';
+import { ChevronLeft, UserRound } from 'lucide-react-native';
 import { ApiError, newIdempotencyKey } from '../../api/client';
 import { coreApi } from '../../api/core';
 import { warmUpApis } from '../../api/warmup';
@@ -13,13 +13,14 @@ import { Button } from '../../components/Button';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { OlgaMark } from '../../components/OlgaMark';
 import { OtpEntry, OtpFeedback } from '../../components/OtpEntry';
+import { Pressable } from '../../components/Pressable';
 import { Screen } from '../../components/Screen';
 import { SocialSignInButton } from '../../components/SocialSignInButton';
 import { PRIVACY_URL, TERMS_URL } from '../../config/env';
 import { useAuth } from '../../context/AuthContext';
 import { openLink } from '../../errors/openLink';
 import { useTheme } from '../../theme/ThemeContext';
-import { fonts } from '../../theme/typography';
+import { fonts, touchTarget } from '../../theme/typography';
 
 type Intent = 'signup' | 'signin';
 type Step = 'welcome' | 'methods' | 'contact' | 'code' | 'name' | 'verified';
@@ -209,7 +210,12 @@ export function SignUpScreen() {
   const empty = !(creating ? name : contact).trim() || (!creating && phone && contact.trim() === dial);
   return (
     <Screen contentStyle={styles.page}>
-      {step !== 'welcome' && <Button track="auth_back" label="Back" variant="ghost" disabled={busy} onPress={back} style={styles.back} />}
+      {step !== 'welcome' && (
+        <Pressable track="auth_back" accessibilityRole="button" accessibilityLabel="Back" disabled={busy} onPress={back}
+          style={({ pressed }) => [styles.back, (pressed || busy) && styles.backDim]}>
+          <ChevronLeft size={28} color={colors.text} strokeWidth={2} />
+        </Pressable>
+      )}
       <View style={styles.intro}>
         <View style={[styles.mark, { backgroundColor: colors.text }]}><OlgaMark size={36} color={colors.onInk} /></View>
         <Text style={[styles.brand, { color: colors.text }]}>Ol-ga</Text>
@@ -283,7 +289,8 @@ export function SignUpScreen() {
 
 const styles = StyleSheet.create({
   page: { flexGrow: 1, gap: 12, paddingHorizontal: 24, paddingBottom: 32 },
-  back: { alignSelf: 'flex-start' },
+  back: { alignSelf: 'flex-start', width: touchTarget, height: touchTarget, marginLeft: -12, alignItems: 'center', justifyContent: 'center' },
+  backDim: { opacity: 0.5 },
   intro: { flexGrow: 1, justifyContent: 'center', alignItems: 'center', gap: 14, paddingVertical: 28 },
   mark: { width: 66, height: 66, borderRadius: 21, alignItems: 'center', justifyContent: 'center' },
   brand: { fontFamily: fonts.headingExtraBold, fontSize: 20 },
