@@ -6,7 +6,6 @@ import {
   phoneProblem,
   proofFrom,
   proofIsFresh,
-  withPhoneRetries,
 } from '../src/auth/phone';
 
 describe('normalizePhone', () => {
@@ -90,48 +89,24 @@ describe('phoneProblem', () => {
     expect(problem.message).toBe('Too many tries. Please wait a little and try again.');
   });
 
-  it.each([
-    ['offline', err(0, NETWORK_ERROR)],
-    ['503', err(503, 'PHONE_VERIFICATION_UNAVAILABLE')],
-  ])('%s -> connection message, nothing lost', (_label, error) => {
+  it.each<[number, string, string]>([
+    [422, 'PHONE_VERIFICATION_BLOCKED', "can't send a code to this number right now"],
+    [422, 'PHONE_VERIFICATION_RECIPIENT_NOT_ALLOWED', 'Check the number'],
+    [422, 'PHONE_VERIFICATION_REJECTED', 'Check the number'],
+    [409, 'PHONE_VERIFICATION_IN_PROGRESS', 'still being processed'],
+    [503, 'PHONE_VERIFICATION_CONFIGURATION_ERROR', 'temporarily unavailable'],
+    [503, 'PHONE_VERIFICATION_UNAVAILABLE', 'temporarily unavailable'],
+  ])('explains %s %s without displaying provider details', (status, code, message) => {
+    expect(phoneProblem(err(status, code)).message).toContain(message);
+  });
+
+  it('shows a connection message when offline', () => {
+    const error = err(0, NETWORK_ERROR);
     expect(phoneProblem(error)).toEqual({ message: "Couldn't reach Ol-ga. Check your connection and try again.", restart: false });
   });
 
   it('never repeats the server message', () => {
     const odd = new ApiError(400, 'SOMETHING_ELSE', 'secret detail +60123456789');
     expect(phoneProblem(odd).message).not.toContain('60123456789');
-  });
-});
-
-describe('withPhoneRetries', () => {
-  const inProgress = new ApiError(409, 'PHONE_VERIFICATION_IN_PROGRESS', 'busy');
-
-  it('retries 409 IN_PROGRESS with the same call', async () => {
-    const call = jest.fn().mockRejectedValueOnce(inProgress).mockResolvedValueOnce('ok');
-    await expect(withPhoneRetries(call, 0)).resolves.toBe('ok');
-    expect(call).toHaveBeenCalledTimes(2);
-  });
-
-  it('gives up after a couple of tries', async () => {
-    const call = jest.fn().mockRejectedValue(inProgress);
-    await expect(withPhoneRetries(call, 0)).rejects.toBe(inProgress);
-    expect(call).toHaveBeenCalledTimes(3);
-  });
-
-  it.each([
-    ['wrong code', new ApiError(400, 'PHONE_VERIFICATION_CODE_INVALID', 'x')],
-    ['key reused', new ApiError(409, 'IDEMPOTENCY_KEY_REUSED', 'x')],
-    ['rate limited', new ApiError(429, 'PHONE_VERIFICATION_RATE_LIMITED', 'x')],
-    ['not registered', new ApiError(404, 'MEMBER_NOT_REGISTERED', 'x')],
-  ])('never retries a permanent error (%s)', async (_label, error) => {
-    const call = jest.fn().mockRejectedValue(error);
-    await expect(withPhoneRetries(call, 0)).rejects.toBe(error);
-    expect(call).toHaveBeenCalledTimes(1);
-  });
-
-  it('retries a lost connection with the same call', async () => {
-    const call = jest.fn().mockRejectedValueOnce(new ApiError(0, NETWORK_ERROR, 'x')).mockResolvedValueOnce('ok');
-    await expect(withPhoneRetries(call, 0)).resolves.toBe('ok');
-    expect(call).toHaveBeenCalledTimes(2);
   });
 });

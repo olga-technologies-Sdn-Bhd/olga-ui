@@ -43,7 +43,10 @@ function emailFromIdToken(idToken: string): string | null {
 export type PendingEmail = { flow: 'signin' | 'signup'; email: string; continuationToken: string };
 
 // A verification challenge never changes the active member session.
-export async function startEmailProof(email: string): Promise<{ mode: 'unavailable' } | { mode: 'otp'; codeLength: number; pending: PendingEmail }> {
+export async function startEmailProof(
+  email: string,
+  options: { existingOnly?: boolean } = {},
+): Promise<{ mode: 'unavailable' } | { mode: 'otp'; codeLength: number; pending: PendingEmail }> {
   if (!inAppEmailOtp) return { mode: 'unavailable' };
   let flow: PendingEmail['flow'] = 'signin';
   let continuation: string;
@@ -51,7 +54,7 @@ export async function startEmailProof(email: string): Promise<{ mode: 'unavailab
     continuation = (await nativeAuthClient.signInInitiate(email)).continuation_token;
   } catch (error) {
     if (isNativeAuthUnavailable(error) || isRegistrationRequired(error)) return { mode: 'unavailable' };
-    if (!isUserNotFound(error)) throw error;
+    if (options.existingOnly || !isUserNotFound(error)) throw error;
     flow = 'signup';
     continuation = (await nativeAuthClient.signUpStart(email)).continuation_token;
   }

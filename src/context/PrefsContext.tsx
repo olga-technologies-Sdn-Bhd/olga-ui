@@ -9,7 +9,7 @@ import { useAuth } from './AuthContext';
 
 export type GoLiveColorKey = 'charcoal' | 'green' | 'coral' | 'ocean' | 'violet' | 'pearl';
 
-export type Seniority = 'manager' | 'director' | 'c-level';
+export type Seniority = 'manager' | 'director' | 'c-level' | 'founder' | 'vp' | 'individual';
 
 export type MatchFilters = {
   minMatch: number;

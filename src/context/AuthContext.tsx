@@ -7,11 +7,11 @@ import { clearCache } from '../api/offlineCache';
 import { clearConnectedContacts } from '../sci/connectedContacts';
 import { forgetAllSources } from '../sci/contactSources';
 import { coreApi } from '../api/core';
+import { showDialog } from '../components/DialogHost';
 import type { ContactProvider, DeletionProof, Profile } from '../api/types';
 import { clearNearby } from '../nearby/store';
 import { registerDevice, removeDevice } from '../chat/device';
 import { clearSocial, Verified } from '../auth/interactive';
-import { withPhoneRetries } from '../auth/phone';
 import { removeSetup, requiresSetup } from '../auth/setupProgress';
 import { removeMemberPrefs } from './memberPrefsStore';
 import { onPushTokenChange, pushRegistration } from '../push/push';
@@ -57,7 +57,7 @@ type AuthState = {
   clearNotice: () => void;
 };
 
-export const DELETION_NOTICE = 'Your account is deactivated and your data is being deleted automatically.';
+export const DELETION_NOTICE = "Your account has been deactivated, and your data is being deleted. You've been signed out.";
 
 const AuthContext = createContext<AuthState | undefined>(undefined);
 
@@ -73,7 +73,7 @@ const memberApi: MemberApi = {
   },
   lookupMemberByPhone: (phone, verificationToken) => {
     const idempotencyKey = newIdempotencyKey();
-    return withPhoneRetries((timeoutMs) => coreApi.lookupMemberByPhone(phone, verificationToken, { idempotencyKey, timeoutMs }));
+    return coreApi.lookupMemberByPhone(phone, verificationToken, { idempotencyKey });
   },
 };
 
@@ -123,8 +123,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     // The member may be cached under both an email address and a phone number.
     const members = Object.fromEntries(Object.entries(latest.members).filter(([, cached]) => cached.member_id !== memberId));
     await persist({ ...latest, members, current: null }).catch(cleanupFailed);
-    setNotice(DELETION_NOTICE);
+    setNotice(null);
     applyMember(null);
+    showDialog('Account deletion requested', DELETION_NOTICE);
     await clearDeletionReceipt(memberId).catch(cleanupFailed);
   }, [applyMember, persist]);
 
@@ -290,7 +291,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (verified.existing !== (name === undefined) || Date.now() >= verified.expires)
       throw new ApiError(403, 'VERIFICATION_EXPIRED', 'Please verify again.');
     const revision = apiSessionRevision();
-    const result = await withRetries(timeoutMs => coreApi.finishLogin(verified.ticket, name, { timeoutMs, idempotencyKey: verified.key }));
+    const finish = (timeoutMs?: number) => coreApi.finishLogin(verified.ticket, name, { timeoutMs, idempotencyKey: verified.key });
+    const result = verified.provider === 'PHONE' ? await finish() : await withRetries(finish);
     const social = result.social_provider ?? (verified.provider === 'APPLE' || verified.provider === 'GOOGLE' ? verified.provider : undefined);
     const phone = verified.provider === 'PHONE' ? verified.value : undefined;
     const key = social ? 'social:' + result.member_id : phone ? phoneKey(phone) : normalizeEmail(verified.value!);

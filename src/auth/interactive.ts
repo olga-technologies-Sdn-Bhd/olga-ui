@@ -27,6 +27,16 @@ export function wasCancelled(e: unknown) {
 
 type Challenge = Awaited<ReturnType<typeof coreApi.challenge>>;
 
+export async function startReviewSignIn(intent: 'signin' | 'signup', email: string) {
+  if (Platform.OS !== 'ios' || intent !== 'signin' || email !== 'olga.applereview@gmail.com') return;
+  const challenge = await coreApi.challenge({ appReview: true });
+  return challenge.app_review_enabled ? challenge : undefined;
+}
+
+export async function resolveReviewCode(challenge: Challenge, email: string, code: string) {
+  return resolve(challenge, 'APP_REVIEW', email, code);
+}
+
 // Core receives Apple's form_post. No credential travels on the return link.
 async function androidApple(c: Challenge) {
   const scheme = APP_ENV === 'prod' ? 'olgaapp' : 'olgaapp-dev';
@@ -60,13 +70,14 @@ async function androidApple(c: Challenge) {
   });
 }
 
-async function resolve(c: Challenge, provider: Method, value?: string, token?: string, code?: string, name?: string): Promise<Verified> {
+async function resolve(c: Challenge, provider: Method | 'APP_REVIEW', value?: string, token?: string, code?: string, name?: string): Promise<Verified> {
   const key = newIdempotencyKey();
-  const result = await withRetries(timeoutMs => coreApi.resolveIdentity({
+  const submit = (timeoutMs?: number) => coreApi.resolveIdentity({
     ticket: c.ticket, provider: provider === 'APPLE' && Platform.OS === 'android' ? 'APPLE_WEB' : provider,
     value, verification_token: token, authorization_code: code,
-  }, { timeoutMs, idempotencyKey: key }));
-  return { ticket: c.ticket, provider, value, name: result.display_name || name,
+  }, { timeoutMs, idempotencyKey: key });
+  const result = provider === 'PHONE' ? await submit() : await withRetries(submit);
+  return { ticket: c.ticket, provider: provider === 'APP_REVIEW' ? 'EMAIL' : provider, value, name: result.display_name?.trim() || name,
     existing: result.status === 'EXISTING_MEMBER', expires: Date.parse(result.expires_at), key: newIdempotencyKey() };
 }
 

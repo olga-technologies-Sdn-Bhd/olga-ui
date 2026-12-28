@@ -14,7 +14,8 @@ type Props = {
   codeLength: number;
   // Resolves when verified; rejects with a message to show inline.
   onSubmit: (code: string) => Promise<void>;
-  onResend: () => Promise<void>;
+  onResend?: () => Promise<void>;
+  reusableCode?: boolean;
   onChangeEmail: () => void;
   // Email codes by default; the phone code overrides these.
   resendCooldownS?: number;
@@ -31,6 +32,7 @@ export function OtpEntry({
   codeLength,
   onSubmit,
   onResend,
+  reusableCode = false,
   onChangeEmail,
   resendCooldownS = RESEND_COOLDOWN_S,
   changeLabel = 'Use a different email',
@@ -41,7 +43,7 @@ export function OtpEntry({
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [cooldown, setCooldown] = useState(resendCooldownS);
+  const [cooldown, setCooldown] = useState(onResend ? resendCooldownS : 0);
 
   useEffect(() => {
     if (cooldown <= 0) return;
@@ -71,7 +73,7 @@ export function OtpEntry({
   }
 
   async function resend() {
-    if (busy || cooldown > 0) return;
+    if (!onResend || busy || cooldown > 0) return;
     setBusy(true);
     setError(null);
     setCode('');
@@ -93,8 +95,9 @@ export function OtpEntry({
         autoFocus
         editable={!busy}
         keyboardType="number-pad"
-        textContentType="oneTimeCode"
-        autoComplete="one-time-code"
+        secureTextEntry={reusableCode}
+        textContentType={reusableCode ? 'none' : 'oneTimeCode'}
+        autoComplete={reusableCode ? 'off' : 'one-time-code'}
         maxLength={codeLength}
         placeholder={'•'.repeat(codeLength)}
         placeholderTextColor={colors.muted}
@@ -110,11 +113,11 @@ export function OtpEntry({
       {error && <Text style={styles.error} accessibilityRole="alert" accessibilityLiveRegion="polite">{error}</Text>}
       <Button track="verify" label="Verify" onPress={() => submit(code)} disabled={busy || code.length !== codeLength} />
       <View style={styles.links}>
-        <Pressable track="otp_resend" onPress={resend} disabled={busy || cooldown > 0} hitSlop={8}>
+        {onResend && <Pressable track="otp_resend" onPress={resend} disabled={busy || cooldown > 0} hitSlop={8}>
           <Text style={[styles.link, (busy || cooldown > 0) && styles.linkDisabled]}>
             {cooldown > 0 ? `Resend code in ${cooldown}s` : 'Resend code'}
           </Text>
-        </Pressable>
+        </Pressable>}
         <Pressable track="otp_change_contact" onPress={onChangeEmail} disabled={busy} hitSlop={8}>
           <Text style={[styles.link, busy && styles.linkDisabled]}>{changeLabel}</Text>
         </Pressable>
