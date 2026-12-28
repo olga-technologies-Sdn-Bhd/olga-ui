@@ -10,7 +10,7 @@ This repo is the iOS and Android app, built with **React Native CLI** (not Expo)
 - **Twilio Verify** (through Core): phone number codes
 - **Firebase**: Analytics, Crashlytics and App Distribution (dev builds)
 
----
+----
 
 ## Contents
 
