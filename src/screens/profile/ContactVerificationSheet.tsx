@@ -6,7 +6,7 @@ import type { ContactProvider, MemberContactProof, Profile } from '../../api/typ
 import { PendingEmail, checkedContactEmailToken, completeEmailProof, startEmailProof } from '../../auth/useEntraLogin';
 import { isExpiredSession, isInvalidCode, isNativeAuthUnavailable, isRegistrationRequired, isUserAlreadyExists, isUserNotFound, NativeAuthError } from '../../auth/nativeAuthClient';
 import { normalizeEmail } from '../../auth/memberSession';
-import { normalizePhone, PHONE_CODE_LENGTH, PHONE_RESEND_COOLDOWN_S, phoneProblem, withPhoneRetries } from '../../auth/phone';
+import { normalizePhone, PHONE_CODE_LENGTH, PHONE_RESEND_COOLDOWN_S, phoneProblem } from '../../auth/phone';
 import { DeletionMethod, reportDeletionFailure } from '../../errors/deletionReports';
 import { socialOwnershipProof, wasCancelled } from '../../auth/interactive';
 import { useAuth } from '../../context/AuthContext';
@@ -106,9 +106,9 @@ export function ContactVerificationSheet({ provider, profile, onClose, onSaved, 
     if (onConfirmed && current) { await onConfirmed(current); return; }
     const contact = targetProof.current;
     if (!current || !contact) return;
-    const result = await withPhoneRetries(timeoutMs => coreApi.updateContactIdentity(
-      { current, contact }, profile.etag, { timeoutMs, idempotencyKey: requestKey.current }
-    ));
+    const result = await coreApi.updateContactIdentity(
+      { current, contact }, profile.etag, { idempotencyKey: requestKey.current }
+    );
     // There is no contact or token persistence in this sheet.
     currentProof.current = null;
     targetProof.current = null;
@@ -139,7 +139,7 @@ export function ContactVerificationSheet({ provider, profile, onClose, onSaved, 
       const phone = normalizePhone(value);
       if (!phone) throw new OtpFeedback('Enter a mobile number including its country code.');
       const idempotencyKey = newIdempotencyKey();
-      await withPhoneRetries(timeoutMs => coreApi.sendPhoneCode(phone, { timeoutMs, idempotencyKey }));
+      await coreApi.sendPhoneCode(phone, { idempotencyKey });
       setChallenge({ provider: kind, value: phone, codeLength: PHONE_CODE_LENGTH });
       return;
     }
@@ -203,7 +203,7 @@ export function ContactVerificationSheet({ provider, profile, onClose, onSaved, 
         token = checkedContactEmailToken(value, (await completeEmailProof(email, code)).id_token);
       } else {
         const idempotencyKey = newIdempotencyKey();
-        const response = await withPhoneRetries(timeoutMs => coreApi.checkPhoneCode(value, code, { timeoutMs, idempotencyKey }));
+        const response = await coreApi.checkPhoneCode(value, code, { idempotencyKey });
         token = response.verification_token;
       }
       await acceptProof({ provider: kind, value, verification_token: token });

@@ -205,7 +205,9 @@ const inbox = commitFeed<IncomingCommit>('incoming');
 const sent = commitFeed<OutgoingCommit>('outgoing');
 
 export const coreApi = {
-  challenge: () => client.post<{ ticket: string; nonce: string; state: string; google_audience?: string; apple_enabled?: boolean }>('/v1/auth/challenge', {}),
+  challenge: (options?: { appReview: boolean }) => client.post<{
+    ticket: string; nonce: string; state: string; google_audience?: string; apple_enabled?: boolean; app_review_enabled?: boolean;
+  }>(options?.appReview ? '/v1/auth/challenge?app_review=true' : '/v1/auth/challenge', {}),
   resolveIdentity: (proof: { ticket: string; provider: string; value?: string; verification_token?: string; authorization_code?: string }, options?: RequestOptions) =>
     client.post<{ status: 'NEW_MEMBER' | 'EXISTING_MEMBER'; display_name?: string; expires_at: string }>('/v1/auth/resolve', proof, options),
   finishLogin: (ticket: string, displayName: string | undefined, options: RequestOptions) =>
@@ -229,9 +231,8 @@ export const coreApi = {
       { ...options, headers: { ...options?.headers, ...(proof ? { Authorization: `Bearer ${proof}` } : {}) } }));
   },
 
-  // Phone OTP. Core talks to Twilio; the app never does. Each distinct send or
-  // check is its own logical action (new Idempotency-Key); reuse the key only
-  // to retry that exact request.
+  // A send or check may consume a provider attempt even on timeout.
+  // Send once per user action with a fresh Idempotency-Key.
   sendPhoneCode: (phone: string, options?: RequestOptions) =>
     client.post<PhoneVerificationResponse>(
       '/v1/auth/phone/verifications',

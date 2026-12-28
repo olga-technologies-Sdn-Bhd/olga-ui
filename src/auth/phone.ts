@@ -1,4 +1,4 @@
-import { ApiError, withRetries } from '../api/client';
+import { ApiError } from '../api/client';
 import type { PhoneVerificationCheckResponse } from '../api/types';
 
 // Phone OTP (Core + Twilio Verify). The phone, the code and the proof are
@@ -64,6 +64,16 @@ export function phoneProblem(error: unknown): PhoneProblem {
     case 'PHONE_VERIFICATION_REQUIRED':
     case 'PHONE_VERIFICATION_INVALID':
       return { message: 'Your verification has expired. Please verify your number again.', restart: true };
+    case 'PHONE_VERIFICATION_BLOCKED':
+      return { message: "We can't send a code to this number right now. Please try again later.", restart: false };
+    case 'PHONE_VERIFICATION_RECIPIENT_NOT_ALLOWED':
+    case 'PHONE_VERIFICATION_REJECTED':
+      return { message: "We couldn't send a code. Check the number or try another mobile number.", restart: false };
+    case 'PHONE_VERIFICATION_IN_PROGRESS':
+      return { message: 'Your request is still being processed. Please wait before trying again.', restart: false };
+    case 'PHONE_VERIFICATION_CONFIGURATION_ERROR':
+    case 'PHONE_VERIFICATION_UNAVAILABLE':
+      return { message: 'Phone verification is temporarily unavailable. Please try again later.', restart: false };
     case 'PHONE_VERIFICATION_RATE_LIMITED':
       return {
         message: error.retryAfterSeconds
@@ -77,24 +87,4 @@ export function phoneProblem(error: unknown): PhoneProblem {
     return { message: "Couldn't reach Ol-ga. Check your connection and try again.", restart: false };
   }
   return { message: 'Something went wrong. Please try again.', restart: false };
-}
-
-// The attempts a phone call gets while Core wakes up or Twilio is busy. Every
-// attempt carries the same Idempotency-Key (the caller makes it once), so a
-// retry never sends a second text or registers a second member.
-const PHONE_ATTEMPTS_MS = [15000, 20000, 25000];
-const IN_PROGRESS_PAUSE_MS = 1500;
-const IN_PROGRESS_RETRIES = 2;
-
-export async function withPhoneRetries<T>(call: (timeoutMs: number) => Promise<T>, pauseMs = IN_PROGRESS_PAUSE_MS): Promise<T> {
-  for (let retry = 0; ; retry++) {
-    try {
-      return await withRetries(call, PHONE_ATTEMPTS_MS);
-    } catch (error) {
-      const inProgress = error instanceof ApiError && error.status === 409 && error.code === 'PHONE_VERIFICATION_IN_PROGRESS';
-      // 409 IN_PROGRESS: the same action is still running; ask again shortly.
-      if (!inProgress || retry >= IN_PROGRESS_RETRIES) throw error;
-      await new Promise<void>((resolve) => setTimeout(resolve, pauseMs));
-    }
-  }
 }
