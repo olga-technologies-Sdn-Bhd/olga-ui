@@ -277,7 +277,7 @@ export const coreApi = {
 
   // At most 500 contacts a call; they are only looked up, never stored.
   matchContacts: (contacts: ContactMatchItem[], options?: RequestOptions) =>
-    client.post<{ matches: ContactMatch[] }>('/v1/contacts/matches', { contacts }, options),
+    client.post<{ matches: ContactMatch[]; ineligible_refs: string[] }>('/v1/contacts/matches', { contacts }, options),
 
   createInviteBatch: async (body: CreateInviteBatchRequest, options?: RequestOptions) =>
     withEtag(await client.send<InviteBatchBody>('POST', '/v1/invite-batches', body, options)),
@@ -297,9 +297,10 @@ export const coreApi = {
     return summary;
   },
 
-  getSciContacts: (params?: { limit?: number; cursor?: string | null; band?: 'NETWORK' | 'WAITLIST' | 'REPOSITORY'; contact_member_id?: string }, options?: RequestOptions) =>
+  getSciContacts: (params?: { limit?: number; cursor?: string | null; band?: 'NETWORK' | 'WAITLIST' | 'REPOSITORY'; contact_member_id?: string; link_id?: string }, options?: RequestOptions) =>
     client.get<SciPage>(pagedPath('/v1/sci/contacts', params) + (params?.band ? `&band=${params.band}` : '')
-      + (params?.contact_member_id ? `&contact_member_id=${encodeURIComponent(params.contact_member_id)}` : ''), options),
+      + (params?.contact_member_id ? `&contact_member_id=${encodeURIComponent(params.contact_member_id)}` : '')
+      + (params?.link_id ? `&link_id=${encodeURIComponent(params.link_id)}` : ''), options),
 
   getSciHistory: (range: SciHistoryRange = '30d', options?: RequestOptions) =>
     client.get<SciHistory>(`/v1/sci/history?range=${range}`, options),
@@ -343,7 +344,7 @@ export const coreApi = {
   updateNotificationPreference: async (body: NotificationPreferenceRequest, options?: RequestOptions) =>
     withEtag(await client.send<NotificationPreference>('PATCH', '/v1/me/notification-preferences', body, options)),
 
-  // Who may find this member by phone or email. Off by default. Read first,
+  // Who may find this member by phone or email. On by default. Read first,
   // then write with the ETag from the read.
   getDiscoveryPreference: async (options?: RequestOptions) =>
     withEtag(await client.send<DiscoveryPreference>('GET', '/v1/me/discovery-preference', undefined, options)),

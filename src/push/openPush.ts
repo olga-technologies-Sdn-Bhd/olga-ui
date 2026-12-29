@@ -1,8 +1,10 @@
 import { navigationRef } from '../navigation/navigationRef';
 import type { PushData } from './push';
+import type { MemberPrefs } from '../context/PrefsContext';
+import { isStepReminderOwner } from '../reminders/stepReminder';
 
 // Opens the screen a notification is about. False until navigation is ready.
-export function openPush(data: PushData): boolean {
+export function openPush(data: PushData, owner?: string | null, notes?: MemberPrefs['contactNotes']): boolean {
   if (!navigationRef.isReady()) return false;
   if (data.type === 'live_expiry') {
     // A tap opens review only. Current local and server state decide what can be reused.
@@ -13,14 +15,14 @@ export function openPush(data: PushData): boolean {
     navigationRef.navigate('HomeTab', { screen: 'Business', params: { setup: true }, initial: false });
     return true;
   }
-  if (data.type === 'step_reminder' && data.contact) {
-    // A next step that's due: that person's page.
-    try {
-      navigationRef.navigate('HomeTab', { screen: 'SciPerson', params: { contact: JSON.parse(data.contact), role: data.role }, initial: false });
-      return true;
-    } catch {
-      // Unreadable: fall through to the chats list.
-    }
+  if (data.type === 'step_reminder') {
+    // Discard old unowned payloads and taps carried over from a different session.
+    if (!owner || data.reminder_owner !== owner || !isStepReminderOwner(owner) || !data.reminder_link) return true;
+    if (!notes) return false; // Retry once this owner's preferences have loaded.
+    const note = notes[data.reminder_link];
+    if (!note?.who || !note.step || note.stepDone || !note.due || note.who.contact.link_id !== data.reminder_link) return true;
+    navigationRef.navigate('HomeTab', { screen: 'SciPerson', params: { ...note.who, fromReminder: true }, initial: false });
+    return true;
   }
   const eventId = data.event_id ?? (data.resource_type === 'EVENT' ? data.resource_id : undefined);
   if ((data.type === 'chat_message' || data.type === 'connection_accepted' || data.type === 'meeting_time') && data.conversation_id) {

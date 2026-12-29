@@ -8,6 +8,7 @@ export type ContactSource = 'phone' | 'google';
 type Connected = { phone?: RawContact[]; google?: Record<string, RawContact[]> };
 
 let connected: Connected = {};
+const books = new WeakMap<Connected, RawContact[]>();
 export const connectedContactSources = () => connected;
 const listeners = new Set<() => void>();
 
@@ -39,6 +40,8 @@ export function useConnectedContacts() {
   return useMemo(() => {
     const googleAccounts = Object.keys(state.google ?? {});
     const google = googleAccounts.flatMap((a) => state.google![a]);
-    return { phone: state.phone, googleAccounts, google, all: [...(state.phone ?? []), ...google] };
+    const all = books.get(state) ?? [...(state.phone ?? []), ...google];
+    books.set(state, all);
+    return { phone: state.phone, googleAccounts, google, all };
   }, [state]);
 }

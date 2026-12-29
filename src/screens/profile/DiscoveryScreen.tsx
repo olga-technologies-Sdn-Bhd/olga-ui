@@ -34,7 +34,7 @@ const COMMIT_FROM: { value: CommitFrom; label: string }[] = [
   { value: 'sci', label: 'Only my SCI™' },
 ];
 
-// Who can see me (prototype): private by default. The Go Live fit level is
+// Contact discovery is separate from Go Live visibility. The Go Live fit level is
 // the match filter; pausing ends any live sharing and asks before the next.
 // Contact discovery, visibility and intent audience are independently versioned.
 export function DiscoveryScreen({ navigation }: Props) {
@@ -131,7 +131,7 @@ export function DiscoveryScreen({ navigation }: Props) {
   return (
     <Screen contentStyle={styles.content}>
       <BackHeader onBack={() => navigation.goBack()} title="Who can see me" chevron />
-      <Text style={styles.intro}>You’re always private by default. Nobody sees your name or photo until you both accept a Commit.</Text>
+      <Text style={styles.intro}>People with your verified phone number or email can find your profile by default. You can turn either option off below.</Text>
 
       <Text style={styles.section} accessibilityRole="header">IN GO LIVE, SHOW ME TO</Text>
       <Text style={styles.question}>People who fit my intent at</Text>

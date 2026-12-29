@@ -83,7 +83,7 @@ export function ContactVerificationSheet({ provider, profile, onClose, onSaved, 
   const target = step === 'current' ? source : provider;
   const existingHint = provider === 'EMAIL' ? profile.email_hint : profile.phone_hint;
   const verified = provider === 'EMAIL' ? profile.email_verified : profile.phone_verified;
-  const action = existingHint ? (verified ? 'Change' : 'Verify') : 'Add';
+  const action = verified ? 'Change' : existingHint ? 'Verify' : 'Add';
 
   function reset() {
     currentProof.current = null;

@@ -1,7 +1,7 @@
 import { ApiError } from '../api/client';
 import { connectionProblem, GENERIC_PROBLEM } from './problems';
 
-// Who may find this member by phone or email. Off by default. The ETag from the
+// Who may find this member by phone or email. On by default. The ETag from the
 // read goes back in If-Match. When someone else (another device) changed it
 // first, the server says so (409 or 412): show the latest value.
 export function discoveryProblem(error: unknown): { message: string; stale: boolean } {

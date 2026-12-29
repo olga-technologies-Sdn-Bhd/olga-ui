@@ -28,6 +28,7 @@ import {
   InviteAttempt,
   RawContact,
 } from '../../sci/contacts';
+import { checkContacts } from '../../sci/contactMatches';
 import { askForContactsAccess, openPhoneSettings, readDeviceContacts } from '../../sci/deviceContacts';
 import {
   canWithdraw,
@@ -70,8 +71,26 @@ export function InviteScreen({ navigation, route }: Props) {
   const [raw, setRaw] = useState<RawContact[]>(connected);
   const [chosenCode, setChosenCode] = useState<string | null>(null);
   const dialCode = useMemo(() => chosenCode ?? guessDialCode(raw), [chosenCode, raw]);
-  const contacts = useMemo<DeviceContact[]>(() => deviceContactsFrom(raw, dialCode), [raw, dialCode]);
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [retry, setRetry] = useState(0);
+  const [checked, setChecked] = useState<{
+    raw: RawContact[]; code: string; retry: number; contacts: DeviceContact[]; limited: boolean; failed: boolean;
+  } | null>(null);
+  const current = checked?.raw === raw && checked.code === dialCode && checked.retry === retry ? checked : null;
+  const contacts = useMemo(() => current?.contacts ?? [], [current]);
+  useEffect(() => {
+    if (phase !== 'pick' || manageOnly) return;
+    let active = true;
+    setSelected(new Set());
+    checkContacts(raw, dialCode, retry > 0).then(({ excluded, limited }) => {
+      if (!active) return;
+      const eligible = deviceContactsFrom(raw, dialCode).filter(c => !excluded.has(c.id));
+      setChecked({ raw, code: dialCode, retry, contacts: eligible, limited, failed: false });
+    }).catch(() => {
+      if (active) setChecked({ raw, code: dialCode, retry, contacts: [], limited: false, failed: true });
+    });
+    return () => { active = false; };
+  }, [phase, manageOnly, raw, dialCode, retry]);
   const [search, setSearch] = useState('');
   const [busy, setBusy] = useState(false);
   const [links, setLinks] = useState<Link[]>([]);
@@ -232,7 +251,10 @@ export function InviteScreen({ navigation, route }: Props) {
       setPhase('done');
     } catch (e) {
       const problem = inviteProblem(e);
-      if (problem.restart) attempt.current = null;
+      if (problem.restart) {
+        attempt.current = null;
+        setRetry(n => n + 1);
+      }
       const line = safeLogLine('Send invitations', e);
       if (line) console.warn(line);
       showDialog("Couldn't create invitation links", problem.message, undefined, { icon: CircleAlert, tone: 'danger' });
@@ -378,9 +400,8 @@ export function InviteScreen({ navigation, route }: Props) {
         {header}
         <Card>
           <Text style={styles.title}>Invite people you know</Text>
-          {/* Placeholder wording: to be confirmed by Ol-ga before release. */}
           <Text style={styles.body}>
-            To invite people, Ol-ga needs to read your contacts. Only the people you pick, up to {INVITE_BATCH_MAX} at a time, are sent to Ol-ga, with their
+            Ol-ga checks phone numbers and email addresses to exclude existing members. Only the people you pick, up to {INVITE_BATCH_MAX} at a time, are imported with their
             name, their email or phone number, and their job title, company and city if you have them saved. Ol-ga uses them to show how well each person fits your business, and keeps them as long as its policy says.
           </Text>
         </Card>
@@ -444,10 +465,13 @@ export function InviteScreen({ navigation, route }: Props) {
         accessibilityLabel="Search your contacts"
       />
       <Text style={styles.note}>
-        {contacts.length === 0
-          ? 'No contacts with an email or a phone number with its country code were found.'
+        {!current ? 'Checking who you can invite…'
+          : current.failed ? 'Couldn’t check your contacts. Try again before inviting.'
+          : contacts.length === 0 ? 'No eligible contacts to invite.'
           : `Pick up to ${INVITE_BATCH_MAX} people. ${selected.size} picked.`}
       </Text>
+      {current?.failed && <Button track="try_again" label="Try again" onPress={() => setRetry(n => n + 1)} />}
+      {current?.limited && <Text style={styles.note}>Only contacts checked within the lookup limit are shown.</Text>}
       <Pressable track="invite_country_code" onPress={pickDialCode} accessibilityRole="button" accessibilityLabel={`Country code for numbers without one: ${dialName} ${dialCode}. Change`}>
         <Text style={styles.note}>
           Numbers without a country code use {dialCode} ({dialName}). <Text style={styles.link}>Change</Text>
@@ -489,7 +513,7 @@ export function InviteScreen({ navigation, route }: Props) {
         <Button track="invite_create_links"
           label={selected.size ? `Create links (${selected.size})` : 'Select contacts'}
           loading={busy}
-          disabled={selected.size === 0}
+          disabled={!current || current.failed || selected.size === 0}
           onPress={send}
         />
       )}

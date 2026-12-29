@@ -1,4 +1,5 @@
-import { ComponentRef, useEffect, useMemo, useRef, useState } from 'react';
+import { useFocusEffect } from '@react-navigation/native';
+import { ComponentRef, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { Check, ChevronLeft, User } from 'lucide-react-native';
 import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
@@ -16,10 +17,15 @@ import { usePrefs } from '../../context/PrefsContext';
 import { clearStepReminder, setStepReminder } from '../../reminders/stepReminder';
 import { DueSheet } from './DueSheet';
 import { dueLabel, isLate } from '../../reminders/due';
-import type { RelationshipInteraction, SciContact } from '../../api/types';
+import type { ProfileBody, RelationshipInteraction, SciContact } from '../../api/types';
+import { openLink } from '../../errors/openLink';
+import { useAuth } from '../../context/AuthContext';
+import { useSciSummaryState } from '../../sci/useSciSummaryState';
+import { confirmedMeetingText, personDetails, sciExplanation, sciProgress, venueMapUrl } from '../../sci/personInfo';
 import { HomeStackParamList } from '../../navigation/types';
 import { layerColor, layerOf, sciContactTag } from '../../sci/layers';
-import { displayScore, humanize, interactionLabel } from '../../sci/score';
+import { connectionDetails, displayScore, humanize, interactionLabel, isHistory } from '../../sci/score';
+import { refreshReminderContact, unavailableReminderContact } from '../../sci/reminderContact';
 import { useQuickInvite } from '../../sci/useQuickInvite';
 import { initialsOf } from '../../sci/visual';
 import { ThemeColors } from '../../theme/colors';
@@ -28,11 +34,43 @@ import { fonts, semibold } from '../../theme/typography';
 
 type Props = NativeStackScreenProps<HomeStackParamList, 'SciPerson'>;
 
-// Someone in your network, as in the prototype: who they are, why they're
-// relevant now, how you met, your private notes and the next step.
+// Re-read the viewer-authorized profile on focus. Never reuse a previous
+// person's details or show a cached intent after a visibility change.
+export function useVisibleProfile(memberId?: string | null) {
+  const [profile, setProfile] = useState<ProfileBody | null>(null);
+  useFocusEffect(useCallback(() => {
+    setProfile(null);
+    if (!memberId) return;
+    let current = true;
+    coreApi.getMember(memberId).then(p => {
+      if (current && p.member_id === memberId) setProfile(p);
+    }).catch(() => {});
+    return () => { current = false; };
+  }, [memberId]));
+  return profile?.member_id === memberId ? profile : null;
+}
+
 export function SciPersonScreen({ route, navigation }: Props) {
-  const { contact, role, ventureId } = route.params;
-  return <PersonPage contact={contact} role={role} ventureId={ventureId} navigation={navigation} />;
+  const { contact: saved, role, ventureId, fromReminder } = route.params;
+  const { memberId } = useAuth();
+  const [lookup, setLookup] = useState<{ saved: SciContact; owner: string; contact: SciContact | null } | null>(null);
+  useFocusEffect(useCallback(() => {
+    if (!fromReminder || !memberId) return;
+    let current = true;
+    refreshReminderContact(saved).catch(() => null).then(contact => {
+      if (current) setLookup({ saved, owner: memberId, contact });
+    });
+    return () => { current = false; setLookup(null); };
+  }, [fromReminder, memberId, saved]));
+  const result = lookup?.saved === saved && lookup.owner === memberId ? lookup : null;
+  const unavailable = useMemo(() => unavailableReminderContact(saved), [saved]);
+  const contact = fromReminder ? result?.contact ?? unavailable : saved;
+  const notice = fromReminder && !result?.contact
+    ? result ? 'Current SCI™ details are unavailable.' : 'Checking SCI™ details…'
+    : undefined;
+  const profile = useVisibleProfile(contact.lifecycle_state === 'CONNECTED' && !isHistory(contact) ? contact.contact_member_id : null);
+  return <PersonPage key={contact.link_id} contact={contact} profile={profile} role={role || profile?.headline}
+    reminderSource={fromReminder ? saved : undefined} reminderNotice={notice} ventureId={ventureId} navigation={navigation} />;
 }
 
 // What any screen needs to show a person this way (also the member page).
@@ -44,10 +82,12 @@ type Nav = {
 
 export function PersonPage({
   contact: c,
+  reminderSource,
+  reminderNotice,
   role,
   ventureId,
-  about,
-  details,
+  profile,
+  liveEventId,
   discoveryScore,
   why: whyGiven,
   howMet: howMetGiven,
@@ -56,12 +96,12 @@ export function PersonPage({
   navigation,
 }: {
   contact: SciContact;
+  reminderSource?: SciContact;
+  reminderNotice?: string;
   role?: string;
   ventureId?: string;
-  // Their own summary, from their profile.
-  about?: string;
-  // Titled lines above About; one without a value says so.
-  details?: { label: string; value?: string }[];
+  profile?: ProfileBody | null;
+  liveEventId?: string;
   // Instead of what the network link says (a Go Live match).
   discoveryScore?: number;
   why?: string;
@@ -76,26 +116,43 @@ export function PersonPage({
   const topInset = useTopInset();
   const [scrolled, setScrolled] = useState(false);
   const bottom = useTabContentBottom();
-  const { prefs, setContactNote } = usePrefs();
+  const { prefs, setContactNote, initialPrivacy } = usePrefs();
   const contactNotes = prefs.contactNotes;
   const saved = contactNotes[c.link_id] ?? {};
   const [note, setNote] = useState(saved.note ?? '');
   const [step, setStep] = useState(saved.step ?? '');
   const { inviteState, invite } = useQuickInvite(ventureId);
   const { events } = useEvents();
-  const { isLive, activeEvent } = useLive();
+  const { isLive, activeEvent, matches, eventWindow, primaryWant } = useLive();
+  const { memberId: viewerId } = useAuth();
+  const { displayedSummary, acceptSummary } = useSciSummaryState(viewerId);
+  useFocusEffect(useCallback(() => {
+    if (!viewerId) return;
+    let current = true;
+    coreApi.getSciSummary().then(summary => { if (current) acceptSummary(summary); }).catch(() => {});
+    return () => { current = false; };
+  }, [viewerId, acceptSummary]));
+  const progress = sciProgress(displayedSummary);
+  const explanation = reminderNotice ?? sciExplanation(c, !!anonymous);
+  const [confirmed, setConfirmed] = useState<RelationshipInteraction | null>(null);
   const [history, setHistory] = useState<RelationshipInteraction[]>(c.last_interaction ? [c.last_interaction] : []);
   const [historyCursor, setHistoryCursor] = useState<string | null>(null);
-  useEffect(() => {
-    if (anonymous || c.lifecycle_state !== 'CONNECTED' || !c.contact_member_id) return;
+  useFocusEffect(useCallback(() => {
+    setConfirmed(null);
+    if (anonymous || c.lifecycle_state !== 'CONNECTED' || !c.contact_member_id || isHistory(c)) return;
     setHistory(c.last_interaction ? [c.last_interaction] : []);
     setHistoryCursor(null);
     let current = true;
     coreApi.getContactInteractions(c.contact_member_id, { limit: 5 }).then(page => {
-      if (current) { setHistory(page.items); setHistoryCursor(page.next_cursor ?? null); }
+      if (current) {
+        setHistory(page.items);
+        setHistoryCursor(page.next_cursor ?? null);
+        setConfirmed(page.latest_confirmed_meeting ?? page.items.find(item =>
+          item.outcome_type === 'MEETING' && item.status === 'VERIFIED') ?? null);
+      }
     }).catch(() => undefined);
     return () => { current = false; };
-  }, [anonymous, c.contact_member_id, c.lifecycle_state, c.last_interaction]);
+  }, [anonymous, c]));
   const loadHistory = async () => {
     if (!c.contact_member_id || !historyCursor) return;
     const page = await coreApi.getContactInteractions(c.contact_member_id, { cursor: historyCursor, limit: 5 }).catch(() => null);
@@ -108,40 +165,52 @@ export function PersonPage({
   const tag = c.projection_state === 'UNAVAILABLE' ? null : sciContactTag(c);
   const first = anonymous ? 'them' : c.label.split(/\s+/)[0];
 
-  const [met, setMet] = useState<{ conversationId: string; source?: string } | null>(null);
+  const [connectionDetailsState, setMet] = useState<{ conversationId: string; source: string; mapUrl: string | null } | null>(null);
+  const connectedMemberId = reminderSource && (c.lifecycle_state !== 'CONNECTED' || isHistory(c)) ? null : c.contact_member_id;
+  const met = connectedMemberId ? connectionDetailsState : null;
   useEffect(() => {
     setMet(null);
-    const memberId = c.contact_member_id;
+    const memberId = connectedMemberId;
     if (!memberId) return;
     let live = true;
     async function loadConnection() {
-      const connections = await coreApi.getConnectionsFresh().catch(() => coreApi.getConnections()).catch(() => []);
+      const connections = await coreApi.getConnectionsFresh().catch(() => reminderSource ? [] : coreApi.getConnections()).catch(() => []);
       if (!live) return;
       const connection = connections.find(x => x.member_id === memberId && x.status === 'ACTIVE');
       const origin = connection?.connection_source;
       // Older servers only provide event context through the conversation.
-      const meeting = origin ? undefined : (await coreApi.getMeetings().catch(() => null))?.items.find(x => x.member_id === memberId);
+      const meeting = origin || reminderSource ? undefined : (await coreApi.getMeetings().catch(() => null))?.items.find(x => x.member_id === memberId);
       const conversationId = connection?.conversation_id ?? meeting?.conversation_id;
       if (!live || !conversationId) return;
       const eventId = connection?.event_id ?? meeting?.plan?.event_id;
       const event = events?.find(x => x.event_id === eventId);
-      const eventLabel = [connection?.event_name || event?.name, event?.venue].filter(Boolean).join(' · ');
-      const source = origin === 'EVENT' || eventId
-        ? eventLabel || 'Connected at an event'
-        : origin === 'GO_LIVE' ? 'Connected via Go Live'
-        : origin === 'INVITATION' ? 'Connected by invitation'
-        : undefined;
-      setMet({ conversationId, source });
+      const venue = connection?.event_venue || event?.venue;
+      const city = connection?.event_venue_city;
+      const eventLabel = [connection?.event_name || event?.name, venue, city].filter(Boolean).join(' · ');
+      const source = connectionDetails(origin ?? (eventId ? 'EVENT' : undefined), connection?.connected_at, eventLabel);
+      setMet({ conversationId, source, mapUrl: venueMapUrl(venue, city) });
     }
     void loadConnection();
     return () => {
       live = false;
     };
-  }, [c.contact_member_id, events]);
+  }, [connectedMemberId, events, reminderSource]);
 
-  const howMet = howMetGiven ?? met?.source ?? (met || c.lifecycle_state === 'CONNECTED' ? 'Connected on Ol-ga' : c.projection_state === 'UNAVAILABLE' ? 'On Ol-ga' : 'From your contacts');
+  const event = liveEventId ? events?.find(e => e.event_id === liveEventId) : undefined;
+  const liveMatch = liveEventId && isLive && activeEvent?.eventId === liveEventId && eventWindow?.eventId === liveEventId
+    && matches?.some(card => card.match.member_id === c.contact_member_id);
+  const matchContext = liveMatch && activeEvent ? 'Current Go Live match at ' + activeEvent.name : howMetGiven;
+  const howMet = met?.source ?? ([matchContext, event?.venue].filter(Boolean).join(' · ')
+    || (c.lifecycle_state === 'CONNECTED' ? 'Connected on Ol-ga' : c.projection_state === 'UNAVAILABLE' ? 'On Ol-ga' : 'From your contacts'));
+  const mapUrl = met ? met.mapUrl : venueMapUrl(event?.venue);
+  const connected = !anonymous && !isHistory(c) && (c.lifecycle_state === 'CONNECTED' || !!met);
+  const details = personDetails(profile ?? null, connected, liveMatch ? eventWindow?.want ?? primaryWant : primaryWant);
+  const about = profile?.professional_summary?.trim();
+  const outcome = connected ? confirmedMeetingText(confirmed) : null;
   const why = whyGiven
     ? whyGiven
+    : c.reason_code === 'AWAITING_SCORE'
+    ? 'Your SCI™ match will appear when enough information is available.'
     : c.reason_code
     ? humanize(c.reason_code)
     : score !== null
@@ -166,10 +235,10 @@ export function PersonPage({
   // done, moved when the date or the text changes, removed otherwise.
   const remindStep = saved.step && !saved.stepDone ? saved.step : '';
   useEffect(() => {
-    if (remindStep && saved.due) setStepReminder(c, remindStep, saved.due, role);
-    else clearStepReminder(c.link_id);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- c changes identity on every visit, link_id doesn't
-  }, [c.link_id, remindStep, saved.due, role]);
+    if (initialPrivacy === undefined) return;
+    if (remindStep && saved.due) void setStepReminder(viewerId, c.link_id, saved.due);
+    else void clearStepReminder(viewerId, c.link_id);
+  }, [viewerId, initialPrivacy, c.link_id, remindStep, saved.due]);
   const stepInput = useRef<ComponentRef<typeof TextInput>>(null);
   // Keeps the field you're typing in above the keyboard.
   const keyboard = useKeyboardReveal<ComponentRef<typeof ScrollView>>();
@@ -230,6 +299,10 @@ export function PersonPage({
             </View>
           )}
 
+          {!!progress && <Text style={styles.value}>{progress}</Text>}
+          {!!explanation && <Text style={styles.hint}>{explanation}</Text>}
+          {anonymous && <Text style={styles.hint}>Their name appears when you both accept.</Text>}
+
           {!!why && (
             <View style={styles.why}>
               <Text style={styles.whyLabel}>{anonymous ? 'Why they’re relevant now' : `Why ${first} is relevant now`}</Text>
@@ -237,10 +310,10 @@ export function PersonPage({
             </View>
           )}
 
-          {details?.map((d) => (
+          {details.map((d) => (
             <View key={d.label}>
               <Text style={styles.label}>{d.label}</Text>
-              <Text style={[styles.value, !d.value && styles.valueEmpty]}>{d.value || 'Not added yet'}</Text>
+              <Text style={styles.value}>{d.value}</Text>
             </View>
           ))}
 
@@ -251,9 +324,16 @@ export function PersonPage({
             </>
           )}
 
-          <Text style={styles.label}>How you met</Text>
-          <Text style={styles.value}>{howMet}</Text>
-          {history.length > 0 && !anonymous && (
+          {!reminderNotice && (
+            <>
+              <Text style={styles.label}>{liveEventId && !met ? 'Event' : 'How you met'}</Text>
+              <Text style={styles.value}>
+                {howMet}
+                {!!mapUrl && <Text accessibilityRole="link" style={{ color: colors.brand }} onPress={() => openLink(mapUrl)}> · Open map</Text>}
+              </Text>
+            </>
+          )}
+          {history.length > 0 && !anonymous && (!reminderSource || !!connectedMemberId) && (
             <>
               <Text style={styles.label}>Last interaction and history</Text>
               {history.map(item => (
@@ -269,7 +349,8 @@ export function PersonPage({
             </>
           )}
 
-          <Text style={styles.label}>Your private notes</Text>
+          <Text style={styles.label}>Outcome</Text>
+          {!!outcome && <Text style={styles.value}>{outcome}</Text>}
           <TextInput
             value={note}
             onChangeText={setNote}
@@ -280,7 +361,7 @@ export function PersonPage({
             placeholderTextColor={colors.muted}
             multiline
             style={styles.notes}
-            accessibilityLabel="Your private notes"
+            accessibilityLabel="Outcome"
           />
 
           <Text style={styles.label}>Next step</Text>
@@ -359,7 +440,7 @@ export function PersonPage({
             onClose={() => setPicking(false)}
             onSave={(due) => {
               setPicking(false);
-              setContactNote(c.link_id, { due, who: { contact: c, role } });
+              setContactNote(c.link_id, { due, who: { contact: reminderSource ?? c, role } });
             }}
           />
 
@@ -369,7 +450,7 @@ export function PersonPage({
                 <Text style={styles.btnOutlineText}>Meet again</Text>
               </Pressable>
             )}
-            {onCommit && !met ? (
+            {reminderNotice ? null : onCommit && !met ? (
               <Pressable track="person_commit" onPress={onCommit} accessibilityRole="button" style={({ pressed }) => [styles.btn, styles.btnInk, pressed && styles.pressed]}>
                 <Text style={styles.btnInkText}>Commit</Text>
               </Pressable>
@@ -377,7 +458,7 @@ export function PersonPage({
               <Pressable track="sci_message" onPress={message} accessibilityRole="button" style={({ pressed }) => [styles.btn, styles.btnInk, pressed && styles.pressed]}>
                 <Text style={styles.btnInkText}>Message</Text>
               </Pressable>
-            ) : c.lifecycle_state === 'ESTIMATED' || c.lifecycle_state === 'INVITED' ? (
+            ) : (c.lifecycle_state === 'ESTIMATED' && c.can_invite) || c.lifecycle_state === 'INVITED' ? (
               <Pressable
                 track="sci_invite"
                 onPress={() => invite(c.link_id)}
@@ -433,7 +514,6 @@ const makeStyles = (colors: ThemeColors) =>
     whyText: { fontSize: 13.5, lineHeight: 19, color: '#FFFFFF' },
     label: { fontFamily: fonts.bodyBold, fontSize: 10.5, letterSpacing: 0.8, textTransform: 'uppercase', fontWeight: semibold, color: colors.text, marginTop: 14 },
     value: { fontSize: 13.5, color: colors.text, marginTop: 2 },
-    valueEmpty: { color: colors.muted },
     notes: { marginTop: 4, minHeight: 56, padding: 12, borderRadius: 12, backgroundColor: colors.accentFill, fontSize: 13.5, lineHeight: 19, color: colors.text, textAlignVertical: 'top' },
     step: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 4, paddingHorizontal: 12, minHeight: 46, borderRadius: 12, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.outline },
     box: { width: 20, height: 20, borderRadius: 5, borderWidth: 1.5, borderColor: colors.outline, alignItems: 'center', justifyContent: 'center' },

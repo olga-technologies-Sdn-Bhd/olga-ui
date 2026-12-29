@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
 import { loadMemberPrefs, saveMemberPrefs } from './memberPrefsStore';
 import type { SciContact } from '../api/types';
 import { useAuth } from './AuthContext';
+import { setStepReminder } from '../reminders/stepReminder';
 
 // Per-member settings that only live on this phone: the Go Live colour
 // (personal and cosmetic, board 15), the filter (no Core field yet) and which
@@ -16,7 +17,6 @@ export type MatchFilters = {
   lookingFor: string[];
   industries: string[];
   seniority: Seniority;
-  // Both off by default (board 07).
   allowNearMatches: boolean; // Commits from below your bar
   shareIntentChanges: boolean;
 };
@@ -26,8 +26,8 @@ export const DEFAULT_FILTERS: MatchFilters = {
   lookingFor: [],
   industries: [],
   seniority: 'director',
-  allowNearMatches: false,
-  shareIntentChanges: false,
+  allowNearMatches: true,
+  shareIntentChanges: true,
 };
 
 // Home tips (board 01): each disappears once the member does the action and
@@ -56,7 +56,7 @@ export type MeetingAnswer = {
 // these yet. Paused blocks Go Live and Anywhere in the app.
 export type CommitFrom = 'fits' | 'above70' | 'sci';
 export type Privacy = { paused: boolean; commitFrom: CommitFrom; showIntent: boolean };
-export const DEFAULT_PRIVACY: Privacy = { paused: false, commitFrom: 'above70', showIntent: true };
+export const DEFAULT_PRIVACY: Privacy = { paused: false, commitFrom: 'fits', showIntent: true };
 // Your own notes on someone in your network (this phone only, never sent).
 // `who`: kept with a dated step, so Updates can name the person and open their page.
 export type ContactNote = { note?: string; step?: string; stepDone?: boolean; due?: string; who?: { contact: SciContact; role?: string } };
@@ -122,7 +122,15 @@ export function PrefsProvider({ children }: { children: React.ReactNode }) {
       if (cancelled) return;
       const saved = stored?.privacy;
       setInitial({ member: memberId, privacy: saved ? { ...DEFAULT_PRIVACY, ...saved } : null });
-      setPrefs(withDefaults(stored));
+      const loaded = withDefaults(stored);
+      setPrefs(loaded);
+      if (memberId) {
+        for (const [linkId, note] of Object.entries(loaded.contactNotes)) {
+          if (note.who && note.due && note.step && !note.stepDone) {
+            void setStepReminder(memberId, linkId, note.due, true);
+          }
+        }
+      }
     });
     return () => {
       cancelled = true;

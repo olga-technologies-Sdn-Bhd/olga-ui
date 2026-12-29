@@ -15,6 +15,7 @@ import { isInvited } from '../../events/invitations';
 import { EventNotice, eventNotices } from '../../events/notices';
 import { useNearby } from '../../context/NearbyContext';
 import { onForegroundPush } from '../../push/push';
+import { useAuth } from '../../context/AuthContext';
 import { TipKey, usePrefs } from '../../context/PrefsContext';
 import { HomeStackParamList, MainTabParamList } from '../../navigation/types';
 import { dueByToday, dueLabel } from '../../reminders/due';
@@ -140,6 +141,7 @@ export function useUpdatesFeed() {
 export function useUpdates(meetings: Meeting[], feed: MemberUpdate[] | null = null, notices: EventNotice[] = [], waitlistNotices: InAppNotification[] = [], pendingMeetings: RelationshipInteraction[] = []): Update[] {
   const navigation = useNavigation<Nav>();
   const { colors } = useTheme();
+  const { memberId: ownerId } = useAuth();
   const { prefs, setContactNote } = usePrefs();
   const { events, refresh: refreshEvents } = useEvents();
   const { requests: nearbyRequests } = useNearby();
@@ -209,7 +211,7 @@ export function useUpdates(meetings: Meeting[], feed: MemberUpdate[] | null = nu
         title: n.step!,
         body: [contact.label, role].filter(Boolean).join(' · '),
         icon: <Avatar memberId={contact.contact_member_id ?? undefined} initials={initialsOf(contact.label)} size="sm" />,
-        onPress: () => navigation.navigate('SciPerson', { contact, role }),
+        onPress: () => navigation.navigate('SciPerson', { contact, role, fromReminder: true }),
         actions: [
           {
             label: 'Tomorrow',
@@ -219,7 +221,7 @@ export function useUpdates(meetings: Meeting[], feed: MemberUpdate[] | null = nu
               due.setDate(due.getDate() + 1);
               due.setHours(9, 0, 0, 0);
               setContactNote(linkId, { due: due.toISOString() });
-              setStepReminder(contact, n.step!, due.toISOString(), role);
+              void setStepReminder(ownerId, linkId, due.toISOString());
             },
           },
           {
@@ -228,7 +230,7 @@ export function useUpdates(meetings: Meeting[], feed: MemberUpdate[] | null = nu
             primary: true,
             onPress: () => {
               setContactNote(linkId, { stepDone: true });
-              clearStepReminder(linkId);
+              void clearStepReminder(ownerId, linkId);
             },
           },
         ],

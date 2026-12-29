@@ -100,9 +100,9 @@ export type PushData = {
   member_id?: string;
   event_id?: string;
   request_id?: string;
-  // A next-step reminder set on this phone: the person, as JSON.
-  contact?: string;
-  role?: string;
+  // Local reminders carry only an account and a key into that account's notes.
+  reminder_owner?: string;
+  reminder_link?: string;
 };
 
 // A tapped notification is held until the signed-in app can open it.

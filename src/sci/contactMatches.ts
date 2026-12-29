@@ -7,37 +7,75 @@ const PER_CALL = 500;
 // Core allows 30 calls in 10 minutes.
 const MAX_CALLS = 10;
 
-export type KnownMember = ContactMatch & { contactName: string };
+export type KnownMember = ContactMatch & { contactName: string; fromPhoneContact: boolean };
 
-// Every email and number, once each, under a running number: Ol-ga gets no
-// names. names[ref] is whose it is in the member's contacts.
-export function matchItems(raw: RawContact[]): { items: ContactMatchItem[]; names: string[] } {
-  const dialCode = guessDialCode(raw);
+// Keep every record sharing a number or email, including secondary entries.
+// Only the normalized identifier and its reference leave the device.
+export function matchItems(raw: RawContact[], dialCode = guessDialCode(raw)) {
   const items: ContactMatchItem[] = [];
-  const names: string[] = [];
-  const seen = new Set<string>();
+  const records: RawContact[][] = [];
+  const indices = new Map<string, number>();
+  function add(contact: RawContact, kind: 'email' | 'phone', value: string) {
+    let index = indices.get(value);
+    if (index == null) {
+      index = items.length;
+      indices.set(value, index);
+      items.push({ ref: String(index), [kind]: value });
+      records.push([]);
+    }
+    records[index].push(contact);
+  }
   for (const c of raw) {
-    const fresh = (value: string | null): value is string => !!value && !seen.has(value) && !!seen.add(value);
-    const emails = (c.emailAddresses ?? []).map((e) => e.email.trim().toLowerCase()).filter((e) => looksLikeEmail(e) && fresh(e));
-    const phones = (c.phoneNumbers ?? []).map((p) => phoneForImport(p.number, dialCode)).filter(fresh);
-    for (let i = 0; i < Math.max(emails.length, phones.length); i++) {
-      items.push({ ref: String(items.length), ...(emails[i] ? { email: emails[i] } : {}), ...(phones[i] ? { phone: phones[i] } : {}) });
-      names.push((c.displayName || `${c.givenName ?? ''} ${c.familyName ?? ''}`).trim());
+    for (const entry of c.emailAddresses ?? []) {
+      const email = entry.email.trim().toLowerCase();
+      if (looksLikeEmail(email) && email.length <= 320) add(c, 'email', email);
+    }
+    for (const entry of c.phoneNumbers ?? []) {
+      const phone = phoneForImport(entry.number, dialCode);
+      if (phone) add(c, 'phone', phone);
     }
   }
-  return { items, names };
+  return { items, records };
 }
 
-export async function findMembers(raw: RawContact[]): Promise<KnownMember[]> {
-  const { items, names } = matchItems(raw);
+type Result = { people: KnownMember[]; excluded: Set<string>; limited: boolean };
+async function check(raw: RawContact[], dialCode: string): Promise<Result> {
+  const { items, records } = matchItems(raw, dialCode);
   const found = new Map<string, KnownMember>();
-  for (let i = 0; i < Math.min(items.length, PER_CALL * MAX_CALLS); i += PER_CALL) {
+  const excluded = new Set<string>();
+  const limit = PER_CALL * MAX_CALLS;
+  for (let i = 0; i < Math.min(items.length, limit); i += PER_CALL) {
     const key = newIdempotencyKey();
-    const { matches } = await withRetries((timeoutMs) => coreApi.matchContacts(items.slice(i, i + PER_CALL), { idempotencyKey: key, timeoutMs }));
-    for (const m of matches) if (!found.has(m.member_id)) found.set(m.member_id, { ...m, contactName: names[Number(m.ref)] ?? '' });
+    const { matches, ineligible_refs } = await withRetries((timeoutMs) => coreApi.matchContacts(items.slice(i, i + PER_CALL), { idempotencyKey: key, timeoutMs }));
+    if (!Array.isArray(ineligible_refs)) throw new Error('Contact eligibility unavailable');
+    for (const ref of ineligible_refs) {
+      for (const record of records[Number(ref)]) excluded.add(record.recordID);
+    }
+    for (const m of matches) {
+      const c = records[Number(m.ref)][0];
+      const contactName = (c.displayName || [c.givenName, c.familyName].filter(Boolean).join(' ')).trim();
+      const fromPhoneContact = records[Number(m.ref)].some(r => !r.recordID.startsWith('google:'));
+      if (!found.has(m.member_id) || fromPhoneContact) found.set(m.member_id, { ...m, contactName, fromPhoneContact });
+    }
   }
-  return [...found.values()].sort((a, b) => a.display_name.localeCompare(b.display_name));
+  // Never offer a contact whose remaining identifiers were not checked.
+  for (const group of records.slice(limit)) for (const c of group) excluded.add(c.recordID);
+  return { people: [...found.values()].sort((a, b) => a.display_name.localeCompare(b.display_name)), excluded, limited: items.length > limit };
 }
 
-// Ol-ga's server doesn't have this yet (405: the path exists for other calls).
+// Reuse the same lookup when moving from People you may know to invitations.
+const checks = new WeakMap<RawContact[], { code: string; expires: number; result: Promise<Result> }>();
+export function checkContacts(raw: RawContact[], code = guessDialCode(raw), refresh = false) {
+  const cached = checks.get(raw);
+  if (!refresh && cached?.code === code && cached.expires > Date.now()) return cached.result;
+  const result = check(raw, code);
+  checks.set(raw, { code, expires: Date.now() + 60000, result });
+  result.catch(() => { if (checks.get(raw)?.result === result) checks.delete(raw); });
+  return result;
+}
+
+export async function findMembers(raw: RawContact[]) {
+  return (await checkContacts(raw)).people;
+}
+
 export const matchingUnavailable = (e: unknown) => e instanceof ApiError && (e.status === 404 || e.status === 405);

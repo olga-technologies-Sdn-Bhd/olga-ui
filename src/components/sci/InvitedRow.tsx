@@ -51,7 +51,7 @@ export function InvitedRow({ person, chats, resending, onResend, onMessage, trai
       </View>
       {status === 'ACCEPTED' && memberId && chat ? (
         <Button track="invited_message" label="Message" accessibilityLabel={`Message ${name}`} small onPress={() => onMessage(chat, memberId)} />
-      ) : person.invitation_id && canResend(status) ? (
+      ) : person.can_invite && person.invitation_id && canResend(status) ? (
         <Button track="invited_resend" label="Resend" accessibilityLabel={`Resend the invite to ${name}`} small variant="secondary" loading={resending === person.invitation_id} onPress={() => onResend(person)} />
       ) : null}
       {trailing}

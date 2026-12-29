@@ -1,6 +1,19 @@
 import { coreApi, pagedPath } from '../src/api/core';
 import { nlpApi } from '../src/api/nlp';
+import { connectionDetails } from '../src/sci/score';
+import type { SciContact } from '../src/api/types';
+import { refreshReminderContact, unavailableReminderContact } from '../src/sci/reminderContact';
 import { newId } from '../src/sci/ids';
+
+describe('How you met', () => {
+  it('shows the original connection date and source without inventing a missing date', () => {
+    expect(connectionDetails('PHONE_CONTACT')).toBe('Connected on Ol-ga through a phone contact');
+    expect(connectionDetails('GO_LIVE', '2026-04-21T12:00:00')).toBe('Connected through Go Live · 21 Apr 2026 · 12:00');
+    expect(connectionDetails('EVENT', '2026-04-21T12:00:00', 'Founders Forum · Hall A')).toBe('Connected at Founders Forum · Hall A · 21 Apr 2026 · 12:00');
+    expect(connectionDetails('INVITATION', 'invalid')).toBe('Connected by invitation');
+    expect(connectionDetails('GENERAL')).toBe('Connected on Ol-ga');
+  });
+});
 
 const realFetch = globalThis.fetch;
 
@@ -18,6 +31,44 @@ function mockFetch(status: number, body: unknown) {
 
 afterEach(() => {
   globalThis.fetch = realFetch;
+});
+
+describe('SCI reminders', () => {
+  const saved = { link_id: 'old&1', label: 'Sam', lifecycle_state: 'ESTIMATED', score: 21, can_invite: true } as SciContact;
+  const active = { ...saved, lifecycle_state: 'CONNECTED', contact_member_id: 'peer', projection_state: 'ACTIVE',
+    score: 74, counts_in_sci: true, can_invite: false };
+
+  it('refreshes a phone contact even when the reminder predates membership', async () => {
+    const sent = mockFetch(200, { items: [active] });
+    expect(await refreshReminderContact(saved)).toEqual(active);
+    expect(sent[0].url).toMatch(/\/v1\/sci\/contacts\?limit=1&link_id=old%261$/);
+  });
+
+  it('follows a verified duplicate only when Core confirms the original link', async () => {
+    const items = [{ ...active, link_id: 'other' }];
+    mockFetch(200, { items });
+    expect(await refreshReminderContact(saved)).toBeNull();
+    mockFetch(200, { items, resolved_from_link_id: saved.link_id });
+    expect(await refreshReminderContact(saved)).toEqual(active);
+  });
+
+  it('keeps notes keyed to the original member reminder and checks the returned member', async () => {
+    const temporary = { ...active, link_id: 'member:peer' };
+    const sent = mockFetch(200, { items: [active] });
+    expect(await refreshReminderContact(temporary)).toEqual(temporary);
+    expect(sent[0].url).toContain('contact_member_id=peer');
+    mockFetch(200, { items: [{ ...active, contact_member_id: 'someone-else' }] });
+    expect(await refreshReminderContact(temporary)).toBeNull();
+  });
+
+  it('drops old scores and actions when a contact disappears or the refresh fails', async () => {
+    mockFetch(200, { items: [] });
+    expect(await refreshReminderContact(active)).toBeNull();
+    const missing = unavailableReminderContact(active);
+    expect(missing).toMatchObject({ link_id: saved.link_id, score: null, lifecycle_state: 'UNKNOWN', counts_in_sci: false });
+    expect(missing.contact_member_id).toBeUndefined();
+    expect(unavailableReminderContact(saved).can_invite).toBeUndefined();
+  });
 });
 
 describe('newId', () => {

@@ -5,6 +5,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { ApiError, newIdempotencyKey, setAccessTokenProvider, setMemberIdProvider, setSessionRejectedHandler, withRetries } from '../api/client';
 import { clearCache } from '../api/offlineCache';
 import { clearConnectedContacts } from '../sci/connectedContacts';
+import { setStepReminderOwner } from '../reminders/stepReminder';
 import { forgetAllSources } from '../sci/contactSources';
 import { coreApi } from '../api/core';
 import { showDialog } from '../components/DialogHost';
@@ -91,6 +92,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [needsWorkSetup, setNeedsWorkSetup] = useState(false);
   const [requiredFor, setRequiredFor] = useState<string | null>(null);
   const applyMember = useCallback((next: StoredMember | null) => {
+    void setStepReminderOwner(next?.member_id ?? null);
     // Imported address books belong to whoever connected them.
     if (next?.member_id !== memberRef.current?.member_id) clearConnectedContacts();
     if (!next) {
@@ -109,6 +111,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   // A direct 202 and a recovered receipt use exactly the same cleanup.
   const finishDeletion = useCallback(async (memberId: string) => {
     memberRef.current = null;
+    await setStepReminderOwner(null);
     const cleanupFailed = (error: unknown) => reportDeletionFailure('cleanup', 'none', error);
     await clearApiSession().catch(cleanupFailed);
     await forgetAllSources(memberId).catch(cleanupFailed);
@@ -320,6 +323,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     endingSession.current = true;
     invalidateApiSessionRequests();
     try {
+      await setStepReminderOwner(null);
       setNeedsWorkSetup(false);
       await clearSocial();
       // Revoke the server session before clearing this device.
@@ -402,6 +406,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         if (error instanceof ApiError && error.status === 404 && error.code === 'MEMBER_NOT_REGISTERED' &&
             memberRef.current?.member_id === memberId) {
           memberRef.current = null;
+          await setStepReminderOwner(null);
           await forgetAllSources(memberId).catch(() => undefined);
           await clearCache(memberId);
           await clearPendingText(memberId).catch(() => false);
