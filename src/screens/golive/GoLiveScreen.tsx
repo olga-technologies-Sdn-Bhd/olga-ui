@@ -169,7 +169,7 @@ export function GoLiveScreen({ navigation, route }: Props) {
     mounted.current = true;
     return () => {
       mounted.current = false;
-      searchRevision.current++;
+      searchRevision.current += 1;
     };
   }, []);
 

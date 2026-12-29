@@ -426,11 +426,13 @@ function ConversationThread({ route, navigation }: Props) {
     }
   }, [conversationId, fetchFrom, fetchHistory, handleUnavailable, myId, unavailable]);
 
-  // Stop screen-owned reads when leaving the conversation.
+  // A Bluetooth peer can gain a conversation ID while focused. Restart the
+  // focus effect on either change so the old thread's reads are cancelled.
+  const focusedThread = useMemo(() => ({ peerId, conversationId }), [peerId, conversationId]);
   const { setActivePeer } = chat;
   useFocusEffect(
     useCallback(() => {
-      setActivePeer(peerId);
+      setActivePeer(focusedThread.peerId);
       // Attachments still being scanned ("Processing…") are asked again.
       retryDownloads();
       return () => {
@@ -452,7 +454,7 @@ function ConversationThread({ route, navigation }: Props) {
           cancelRecording();
         }
       };
-    }, [setActivePeer, peerId, conversationId])
+    }, [setActivePeer, focusedThread])
   );
   // Nearby noticed Ol-ga answering again: catch up from the last sequence.
   const wasOnline = useRef(online);

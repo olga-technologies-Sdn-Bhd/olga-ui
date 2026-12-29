@@ -97,7 +97,7 @@ export function InvitationsProvider({ children }: { children: ReactNode }) {
     });
     return () => {
       mounted = false;
-      revision.current++;
+      revision.current += 1;
       clearInterval(timer);
       sub.remove();
     };

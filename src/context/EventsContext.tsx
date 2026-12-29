@@ -128,7 +128,7 @@ export function EventsProvider({ children }: { children: React.ReactNode }) {
     setError(null);
     if (memberId) refresh();
     return () => {
-      loadSeq.current++;
+      loadSeq.current += 1;
       loadController.current?.abort();
     };
   }, [memberId, refresh]);

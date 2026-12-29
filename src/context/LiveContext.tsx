@@ -387,7 +387,7 @@ export function LiveProvider({ children }: { children: React.ReactNode }) {
     return () => {
       eventSearch.current?.controller.abort();
       generalSearch.current?.controller.abort();
-      generalRevision.current++;
+      generalRevision.current += 1;
     };
   }, [memberId, applySession]);
 
@@ -399,7 +399,7 @@ export function LiveProvider({ children }: { children: React.ReactNode }) {
     void refreshStatus();
     const timer = setInterval(read, 30000);
     const listener = AppState.addEventListener('change', state => { if (state === 'active') read(); });
-    return () => { statusRevision.current++; clearInterval(timer); listener.remove(); };
+    return () => { statusRevision.current += 1; clearInterval(timer); listener.remove(); };
   }, [memberId, refreshStatus]);
 
   // Matches (and passes) belong to one event.
