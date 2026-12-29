@@ -15,6 +15,7 @@ export function inviteProblem(error: unknown): InviteProblem {
   const plain = (message: string, restart = false) => ({ message, restart });
   if (error instanceof ApiError) {
     if (error.status === 413) return plain('That is too many people at once. Pick fewer and try again.');
+    if (error.code === 'INVITE_BATCH_LINK_INVALID') return plain('One or more contacts can no longer be invited. Choose from the updated list.', true);
     if (error.status === 409) return plain('Select your contacts again to create new invitation links.', true);
     if (error.status === 400 || error.status === 404) return plain("Some of the people you picked can't be invited. Try different ones.", true);
     if (error.status === 403) return plain("You can't invite people for this business.");

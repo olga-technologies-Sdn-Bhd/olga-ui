@@ -31,7 +31,7 @@ const report = (what: string, e: unknown) => {
 };
 
 // The member's contacts who are on Ol-ga and allow being found, each with Add
-// (a connection request). Everyone else can be invited.
+// (a connection request). The invitation picker checks eligibility separately.
 export function PeopleYouMayKnowScreen({ navigation, route }: Props) {
   const { ventureId } = route.params;
   const { colors } = useTheme();
@@ -52,7 +52,7 @@ export function PeopleYouMayKnowScreen({ navigation, route }: Props) {
       report('Match contacts', e);
       setProblem(
         matchingUnavailable(e)
-          ? { text: 'Finding people you know isn’t available yet. You can still invite them.', retry: false }
+          ? { text: 'Contact matching is unavailable. Please try again later.', retry: false }
           : { text: connectionProblem(e) ?? GENERIC_PROBLEM, retry: true },
       );
     }
@@ -71,7 +71,7 @@ export function PeopleYouMayKnowScreen({ navigation, route }: Props) {
     const key = (keys.current[id] ??= newIdempotencyKey());
     setAdding((s) => new Set(s).add(id));
     try {
-      await withRetries((timeoutMs) => coreApi.sendConnectionRequest({ recipient_member_id: id }, { idempotencyKey: key, timeoutMs }));
+      await withRetries((timeoutMs) => coreApi.sendConnectionRequest({ recipient_member_id: id, from_phone_contact: person.fromPhoneContact }, { idempotencyKey: key, timeoutMs }));
       delete keys.current[id];
       haptics.success();
       mark(id, 'REQUESTED');
@@ -114,7 +114,7 @@ export function PeopleYouMayKnowScreen({ navigation, route }: Props) {
       ) : people.length === 0 ? (
         <Card>
           <Text style={styles.name}>Nobody found yet</Text>
-          <Text style={styles.body}>No matches found in your contacts. You can still invite people to join Ol-ga.</Text>
+          <Text style={styles.body}>No discoverable members found in your contacts.</Text>
         </Card>
       ) : (
         <Card>

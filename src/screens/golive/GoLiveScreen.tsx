@@ -574,7 +574,8 @@ export function GoLiveScreen({ navigation, route }: Props) {
                 headline: card.profile?.headline,
                 score: card.match.score,
                 reason: card.match.reason_text || undefined,
-                context: activeEvent ? `Live now at ${activeEvent.name}` : undefined,
+                context: activeEvent ? `Go Live match at ${activeEvent.name}` : undefined,
+                liveEventId: activeEvent?.eventId,
                 commit: !committedIds.includes(card.match.member_id),
               })
             }

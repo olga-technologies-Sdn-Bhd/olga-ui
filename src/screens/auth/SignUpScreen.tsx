@@ -255,6 +255,9 @@ export function SignUpScreen() {
           onChangeText={creating ? setName : phone ? text => setContact(tidyPhoneInput(text, dial)) : setContact} returnKeyType="done"
           onSubmitEditing={() => { if (!creating) void run(send); }} />
       )}
+      {creating && <Text style={hint}>
+        People with your verified phone number or email can find you on Ol-ga. You can turn either option off in Profile under Who can see me.
+      </Text>}
       {(creating || step === 'contact') && (
         <Button track={creating ? 'auth_create' : 'auth_send_code'} loading={busy} disabled={busy || empty}
           label={creating ? 'Create my account' : 'Send code'} onPress={() => run(creating ? () => completeLogin(verified!, name.trim()) : send)} />

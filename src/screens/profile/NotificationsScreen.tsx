@@ -6,6 +6,7 @@ import { useCallback, useMemo, useRef, useState } from 'react';
 import { Linking, Platform, StyleSheet, Text, View } from 'react-native';
 import { ApiError, withRetries } from '../../api/client';
 import { coreApi } from '../../api/core';
+import type { NotificationPreference } from '../../api/types';
 import { BackHeader } from '../../components/BackHeader';
 import { Button } from '../../components/Button';
 import { showDialog } from '../../components/DialogHost';
@@ -57,6 +58,7 @@ export function NotificationsScreen({ navigation }: Props) {
   const [saving, setSaving] = useState<string | null>(null);
   const [allowed, setAllowed] = useState<boolean | null>(null);
   const busy = useRef(false);
+  const preferences = useRef(new Map<string, NotificationPreference>());
 
   const load = useCallback(async () => {
     setFailed(false);
@@ -64,12 +66,12 @@ export function NotificationsScreen({ navigation }: Props) {
     try {
       const saved = await withRetries((timeoutMs) => coreApi.getNotificationPreferences({ timeoutMs }));
       const disabled = new Set(saved.filter(p => !p.push_enabled).map(p => p.purpose_code));
-      if (!saved.some(p => p.purpose_code === 'INTENT_REVIEW')) disabled.add('INTENT_REVIEW');
+      preferences.current = new Map(saved.map(p => [p.purpose_code, p]));
       setOff(disabled);
     } catch (e) {
       // Older Core without the list: everything starts on, as it does on the server.
       if (e instanceof ApiError && (e.status === 404 || e.status === 405)) {
-        setOff(new Set(['INTENT_REVIEW']));
+        setOff(new Set());
         return;
       }
       const line = safeLogLine('Load notification settings', e);
@@ -91,7 +93,18 @@ export function NotificationsScreen({ navigation }: Props) {
     const turnOn = kind.purposes.some((p) => off.has(p));
     setSaving(kind.key);
     try {
-      await Promise.all(kind.purposes.map((purpose_code) => coreApi.updateNotificationPreference({ purpose_code, push_enabled: turnOn, email_enabled: true })));
+      await Promise.all(kind.purposes.map(async purpose_code => {
+        const saved = preferences.current.get(purpose_code);
+        const updated = await coreApi.updateNotificationPreference({
+          purpose_code,
+          push_enabled: turnOn,
+          email_enabled: saved?.email_enabled ?? true,
+          quiet_start_local: saved?.quiet_start_local,
+          quiet_end_local: saved?.quiet_end_local,
+          timezone_id: saved?.timezone_id,
+        });
+        preferences.current.set(purpose_code, updated);
+      }));
       const next = new Set(off);
       kind.purposes.forEach((p) => (turnOn ? next.delete(p) : next.add(p)));
       setOff(next);
@@ -119,7 +132,7 @@ export function NotificationsScreen({ navigation }: Props) {
   return (
     <Screen contentStyle={styles.content}>
       <BackHeader onBack={() => navigation.goBack()} title="Notifications" chevron />
-      <Text style={styles.intro}>Choose what Ol-ga tells you about. We never send message text in a notification.</Text>
+      <Text style={styles.intro}>All alerts start on. You can turn any category off here. Message text stays private.</Text>
 
       {allowed === false && (
         <View style={styles.offCard}>

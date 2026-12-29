@@ -38,6 +38,7 @@ export function ProfileScreen({ navigation }: Props) {
   // The server only ever returns the masked number, so that is what a
   // reinstall, a new device or a fresh sign-in shows.
   const [contactProfile, setContactProfile] = useState<Profile | null>(null);
+  const [contactLoadFailed, setContactLoadFailed] = useState(false);
   const [contactProvider, setContactProvider] = useState<ContactProvider | null>(null);
   const [loadingContact, setLoadingContact] = useState(false);
   const picture = useMyPicture(memberId);
@@ -46,6 +47,8 @@ export function ProfileScreen({ navigation }: Props) {
   const { exporting, chooseFormat } = useDataExport(memberId);
 
   useEffect(() => {
+    setContactProfile(null);
+    setContactLoadFailed(false);
     if (!memberId) return;
     let active = true;
     coreApi
@@ -53,7 +56,7 @@ export function ProfileScreen({ navigation }: Props) {
       .then((profile) => {
         if (active) setContactProfile(profile);
       })
-      .catch(() => {});
+      .catch(() => { if (active) setContactLoadFailed(true); });
     return () => {
       active = false;
     };
@@ -216,9 +219,9 @@ export function ProfileScreen({ navigation }: Props) {
 
       <Text style={styles.sectionTitle}>Account details</Text>
       <Card style={styles.list}>
-        <ContactRow icon={Mail} label="Email" value={contactProfile?.email_hint ?? email} verified={contactProfile?.email_verified} onPress={() => openContact('EMAIL')} styles={styles} colors={colors} />
+        <ContactRow failed={contactLoadFailed && !contactProfile} icon={Mail} label="Email" value={contactProfile?.email_hint ?? email} verified={contactProfile?.email_verified} onPress={() => openContact('EMAIL')} styles={styles} colors={colors} />
         <View style={styles.divider} />
-        <ContactRow icon={Phone} label="Mobile" value={contactProfile?.phone_hint ?? mobile} verified={contactProfile?.phone_verified} onPress={() => openContact('PHONE')} styles={styles} colors={colors} />
+        <ContactRow failed={contactLoadFailed && !contactProfile} icon={Phone} label="Mobile" value={contactProfile?.phone_hint ?? mobile} verified={contactProfile?.phone_verified} onPress={() => openContact('PHONE')} styles={styles} colors={colors} />
         <View style={styles.divider} />
         <Row icon={Hash} label="Member ID" value={memberId} styles={styles} colors={colors} small />
         {/* Which backend this build talks to. For the team only: production
@@ -337,7 +340,8 @@ export function ProfileScreen({ navigation }: Props) {
   );
 }
 
-function ContactRow({ icon, label, value, verified, onPress, styles, colors }: {
+function ContactRow({ icon, label, value, verified, failed, onPress, styles, colors }: {
+  failed: boolean;
   icon: LucideIcon;
   label: string;
   value: string | null;
@@ -346,13 +350,13 @@ function ContactRow({ icon, label, value, verified, onPress, styles, colors }: {
   styles: ReturnType<typeof makeStyles>;
   colors: ThemeColors;
 }) {
-  const action = value ? (verified ? 'Change' : 'Verify now') : 'Add & verify';
+  const action = verified ? 'Change' : failed ? 'Try again' : verified == null ? 'View' : value ? 'Verify now' : 'Add & verify';
   return (
     <Pressable track={`profile_${label.toLowerCase()}_contact`} onPress={onPress} accessibilityRole="button" accessibilityLabel={`${label}: ${action}`} style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
       <RowIcon icon={icon} styles={styles} colors={colors} />
       <View style={styles.rowText}>
         <Text style={styles.label}>{label}{verified === true ? ' · Verified' : value && verified === false ? ' · Unverified' : ''}</Text>
-        <Text style={styles.rowSub} numberOfLines={1} ellipsizeMode="middle">{value ?? 'Not added'}</Text>
+        <Text style={styles.rowSub} numberOfLines={1} ellipsizeMode="middle">{value || (verified ? 'Verified' : failed ? 'Couldn’t load details' : verified == null ? 'Checking…' : 'Not added')}</Text>
       </View>
       <Text style={{ color: colors.brand, fontSize: 13 }}>{action}</Text>
       <ChevronRight size={18} color={colors.muted} />

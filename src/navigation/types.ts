@@ -15,6 +15,7 @@ export type MemberProfileParams = {
   // From a Go Live match: why they fit, where you are, and a Commit button.
   reason?: string;
   context?: string;
+  liveEventId?: string;
   commit?: boolean;
 };
 
@@ -28,7 +29,7 @@ export type HomeStackParamList = {
   DeleteAccount: undefined;
   HowYouAppear: undefined;
   BlockedMembers: undefined;
-  // Who can find the member by phone or email (off by default).
+  // Who can find the member by phone or email (on by default).
   Discovery: undefined;
   // What Ol-ga sends push notifications about.
   Notifications: undefined;
@@ -40,7 +41,7 @@ export type HomeStackParamList = {
   Sci: { ventureId?: string; name?: string } | undefined;
   // Everyone in the SCI, with search and band filters; band preselects one.
   // One person in your network (the prototype's person page).
-  SciPerson: { contact: SciContact; role?: string; ventureId?: string };
+  SciPerson: { contact: SciContact; role?: string; ventureId?: string; fromReminder?: boolean };
   SciPeople: { band?: 'NETWORK' | 'WAITLIST' | 'REPOSITORY'; ventureId?: string } | undefined;
   // Choose where contacts come from: this phone, Google.
   ConnectContacts: { ventureId?: string };

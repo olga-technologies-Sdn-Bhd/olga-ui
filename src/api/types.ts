@@ -132,6 +132,7 @@ export type ProfileOffering = {
   venture_id?: string;
 };
 export type ProfileBody = {
+  intent?: { text: string; updated_at: string } | null;
   professional_details?: ProfessionalDetails;
   offerings?: ProfileOffering[];
   matching_ready?: boolean;
@@ -548,7 +549,7 @@ export type AcceptCommitResponse = {
 // POST /v1/connection-requests with no context_id: a plain connection request
 // (Nearby, general matching). Accepting it creates the connection and
 // conversation, as a Commit does. match_result_id: the general match it came from.
-export type ConnectionRequestCreate = { nearby_id?: string; recipient_member_id: string; note?: string; expires_in_days?: number; match_result_id?: number };
+export type ConnectionRequestCreate = { from_phone_contact?: boolean; nearby_id?: string; recipient_member_id: string; note?: string; expires_in_days?: number; match_result_id?: number };
 export type ConnectionRequestResponse = {
   request_id: string;
   sender_member_id: string;
@@ -586,7 +587,10 @@ export type SyncPage = { items: SyncItem[]; next_cursor?: string | null; has_mor
 
 // GET /v1/connections: the member's confirmed relationships.
 export type Connection = {
-  connection_source?: 'EVENT' | 'GO_LIVE' | 'INVITATION' | 'GENERAL';
+  connection_source?: 'EVENT' | 'GO_LIVE' | 'PHONE_CONTACT' | 'INVITATION' | 'GENERAL';
+  connected_at?: string | null;
+  event_venue?: string | null;
+  event_venue_city?: string | null;
   event_id?: string | null;
   event_name?: string | null;
   connection_id: string;
@@ -832,6 +836,7 @@ export type InvitationStatus = 'APPROVED' | 'OPENED' | 'ACCEPTED' | 'EXPIRED' | 
 // GET /v1/contacts: people this member imported, newest first, with their
 // latest invitation. No contact details come back, only the label.
 export type ImportedContact = {
+  can_invite?: boolean;
   link_id: string;
   contact_record_id: string;
   label: string;
@@ -958,6 +963,7 @@ export type SciBand = 'REPOSITORY' | 'WAITLIST' | 'NETWORK' | (string & {});
 
 // GET /v1/sci/contacts. The flags are the authority on what counts.
 export type SciContact = {
+  can_invite?: boolean;
   link_id: string;
   contact_member_id?: string | null;
   label: string;
@@ -999,10 +1005,11 @@ export type RelationshipInteraction = {
   meeting_result_code?: MeetingResultCode | null;
   can_respond: boolean;
 };
-export type RelationshipInteractionPage = { items: RelationshipInteraction[]; next_cursor?: string | null };
+export type RelationshipInteractionPage = { items: RelationshipInteraction[]; next_cursor?: string | null; latest_confirmed_meeting?: RelationshipInteraction | null };
 
 export type SciPage = {
   items: SciContact[];
+  resolved_from_link_id?: string | null;
   next_cursor?: string | null; // pass back unchanged; null/absent = last page
 };
 
@@ -1182,7 +1189,7 @@ export type NotificationPreference = NotificationPreferenceRequest & {
   updated_at: string;
 };
 
-// GET/PUT /v1/me/discovery-preference. Off by default. PUT sends the ETag from
+// GET/PUT /v1/me/discovery-preference. On by default. PUT sends the ETag from
 // the read in If-Match.
 export type DiscoveryPreference = {
   find_by_phone: boolean;

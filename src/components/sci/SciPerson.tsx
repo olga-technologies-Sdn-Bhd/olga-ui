@@ -166,7 +166,7 @@ export function SciPersonSheet({
               {c.is_estimated ? 'Estimated' : 'Scored'} {updatedOn(c.score_calculated_at)}
             </Text>
           )}
-          {c.lifecycle_state === 'ESTIMATED' &&
+          {c.can_invite && c.lifecycle_state === 'ESTIMATED' &&
             (inviteState === 'sent' ? (
               <Pill label="Invitation sent" tone="positive" />
             ) : (

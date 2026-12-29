@@ -1,4 +1,19 @@
-import type { RelationshipInteraction, SciContact, SciLifecycle, SciReachOut, SciSummary } from '../api/types';
+import type { Connection, RelationshipInteraction, SciContact, SciLifecycle, SciReachOut, SciSummary } from '../api/types';
+
+// Use the original acceptance timestamp, never the latest meeting or score.
+export function connectionDetails(origin: Connection['connection_source'], connectedAt?: string | null, eventLabel?: string) {
+  const source = origin === 'EVENT'
+    ? eventLabel ? 'Connected at ' + eventLabel : 'Connected at an event'
+    : origin === 'GO_LIVE' ? 'Connected through Go Live'
+    : origin === 'PHONE_CONTACT' ? 'Connected on Ol-ga through a phone contact'
+    : origin === 'INVITATION' ? 'Connected by invitation'
+    : 'Connected on Ol-ga';
+  const date = connectedAt ? new Date(connectedAt) : null;
+  return date && Number.isFinite(date.getTime())
+    ? source + ' · ' + date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
+      + ' · ' + date.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false })
+    : source;
+}
 
 // Scores, bands, lifecycle states and counts are the server's, shown as sent.
 // Nothing here works out a score or a band; it only words what the server says.

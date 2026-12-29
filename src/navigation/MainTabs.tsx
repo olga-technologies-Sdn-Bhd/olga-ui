@@ -7,6 +7,7 @@ import { NetworkMark } from '../components/NetworkMark';
 import { LiveExpiryBanner } from '../components/LiveExpiryBanner';
 import { NearbyBanner } from '../components/NearbyBanner';
 import { useAuth } from '../context/AuthContext';
+import { usePrefs } from '../context/PrefsContext';
 import { InvitationsProvider, useInvitations } from '../context/InvitationsContext';
 import { useLive } from '../context/LiveContext';
 import { useNearby } from '../context/NearbyContext';
@@ -72,11 +73,14 @@ function MainTabsContent() {
     return () => setInviteOpener(null);
   }, []);
 
-  // A tapped notification (now or held from app start) opens what it's about.
+  // Wait for this member's own notes before opening a local reminder.
+  const { memberId } = useAuth();
+  const { prefs, initialPrivacy } = usePrefs();
+  const notes = initialPrivacy === undefined ? undefined : prefs.contactNotes;
   useEffect(() => {
-    setPushOpener(openPush);
+    setPushOpener(data => openPush(data, memberId, notes));
     return () => setPushOpener(null);
-  }, []);
+  }, [memberId, notes]);
 
   // While live (or available nearby) Go Live stays bold in the theme's main
   // colour, on any tab.

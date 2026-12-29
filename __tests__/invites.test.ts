@@ -1,3 +1,5 @@
+import { checkContacts } from '../src/sci/contactMatches';
+import { coreApi } from '../src/api/core';
 import { ApiError, NETWORK_ERROR } from '../src/api/client';
 import { attemptSignature, buildInviteAttempt, deviceContactsFrom, INVITE_BATCH_MAX, phoneForImport } from '../src/sci/contacts';
 import { acceptProblem, inviteMessage, inviteProblem } from '../src/sci/invitations';
@@ -32,6 +34,38 @@ describe('invitation links', () => {
 
   it('puts the link in the message', () => {
     expect(inviteMessage('olgaapp://x')).toContain('olgaapp://x');
+  });
+});
+
+describe('invitation eligibility', () => {
+  afterEach(() => { jest.restoreAllMocks(); });
+
+  it('excludes every duplicate and secondary match without hiding unrelated namesakes', async () => {
+    const book = [
+      { recordID: '1', displayName: 'Kim', emailAddresses: [{ email: 'one@example.org' }, { email: 'Two@example.org' }] },
+      { recordID: '2', displayName: 'Kim', emailAddresses: [{ email: 'two@example.org' }] },
+      { recordID: '3', displayName: 'Kim', emailAddresses: [{ email: 'three@example.org' }] },
+      { recordID: '4', phoneNumbers: [{ number: '+60123456789' }] },
+    ];
+    const lookup = jest.spyOn(coreApi, 'matchContacts').mockResolvedValue({
+      matches: [{ ref: '1', member_id: 'm', display_name: 'Kim', relationship: 'CONNECTED' }],
+      ineligible_refs: ['1', '3'],
+    });
+    const result = await checkContacts(book, '+60');
+    expect(result.excluded).toEqual(new Set(['1', '2', '4']));
+    expect(result.people).toHaveLength(1);
+    expect(await checkContacts(book, '+60')).toBe(result);
+    expect(lookup).toHaveBeenCalledTimes(1);
+    await checkContacts(book, '+91');
+    expect(lookup).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps unmatched contacts available and processes later batches', async () => {
+    const book = Array.from({ length: 501 }, (_, i) => ({ recordID: String(i), emailAddresses: [{ email: i + '@example.org' }] }));
+    jest.spyOn(coreApi, 'matchContacts')
+      .mockResolvedValueOnce({ matches: [], ineligible_refs: [] })
+      .mockResolvedValueOnce({ matches: [], ineligible_refs: ['500'] });
+    expect((await checkContacts(book)).excluded).toEqual(new Set(['500']));
   });
 });
 
