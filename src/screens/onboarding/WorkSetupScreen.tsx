@@ -6,7 +6,7 @@ import { coreApi } from '../../api/core';
 import { nlpApi } from '../../api/nlp';
 import { withRetries } from '../../api/client';
 import type { VentureIntentSetRequest } from '../../api/types';
-import { loadSetup, removeSetup, saveSetup, type SetupMarker } from '../../auth/setupProgress';
+import { loadSetup, pauseSetup, removeSetup, saveSetup, type SetupMarker } from '../../auth/setupProgress';
 import { apiSessionRevision, getApiSessionMemberId } from '../../auth/apiSession';
 import { ContactSetup } from './ContactSetup';
 import { businessesFrom } from '../../sci/business';
@@ -135,7 +135,7 @@ export function WorkSetupScreen() {
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const { top, bottom } = useSafeAreaInsets();
-  const { name, memberId, needsOnboarding, finishWorkSetup, logOut } = useAuth();
+  const { name, memberId, needsOnboarding, finishWorkSetup } = useAuth();
   const first = name?.trim().split(/\s+/)[0] || 'there';
 
   const [index, setIndex] = useState(0);
@@ -158,6 +158,8 @@ export function WorkSetupScreen() {
   const [contacts, setContacts] = useState(false);
   const [input, setInput] = useState('');
   const [storageError, setStorageError] = useState(false);
+  const [loadAttempt, setLoadAttempt] = useState(0);
+  const [leaving, setLeaving] = useState(false);
   const complete = useRef(false);
   const saving = useRef(false);
   const lastStep = useRef('');
@@ -193,7 +195,7 @@ export function WorkSetupScreen() {
       if (active) setStorageError(true);
     });
     return () => { active = false; };
-  }, [memberId, needsOnboarding]);
+  }, [memberId, needsOnboarding, loadAttempt]);
 
   useEffect(() => {
     if (!memberId || !ready || complete.current || progress.phase === 'saving') return;
@@ -218,9 +220,19 @@ export function WorkSetupScreen() {
 
   async function leave() {
     if (!memberId || !ready || saving.current) return;
-    await saveSetup(memberId, progress).catch(() => setStorageError(true));
-    if (needsOnboarding) await logOut();
-    else finishWorkSetup(memberId);
+    // Block pending autosaves from marking the draft required again.
+    saving.current = true;
+    Keyboard.dismiss();
+    setLeaving(true);
+    try {
+      await pauseSetup(memberId, progress);
+      complete.current = true;
+      finishWorkSetup(memberId);
+    } catch {
+      saving.current = false;
+      setLeaving(false);
+      setStorageError(true);
+    }
   }
   const scroller = useRef<ComponentRef<typeof ScrollView>>(null);
 
@@ -394,10 +406,13 @@ export function WorkSetupScreen() {
   if (!ready && storageError) {
     return (
       <View style={[styles.page, { justifyContent: 'center', padding: 24, gap: 16 }]}>
-        <Text style={styles.error}>Couldn't read your saved progress. Please sign in again.</Text>
-        <Pressable track="setup_read_error_exit" onPress={logOut} accessibilityRole="button">
-          <Text style={styles.exit}>Sign out</Text>
+        <Text style={styles.error}>Couldn't read your saved progress. Please try again.</Text>
+        <Pressable track="setup_read_retry" onPress={() => { setStorageError(false); setLoadAttempt(n => n + 1); }} accessibilityRole="button">
+          <Text style={styles.exit}>Try again</Text>
         </Pressable>
+        {memberId && <Pressable track="setup_read_home" onPress={() => finishWorkSetup(memberId)} accessibilityRole="button">
+          <Text style={styles.exit}>Go to Home</Text>
+        </Pressable>}
       </View>
     );
   }
@@ -409,7 +424,7 @@ export function WorkSetupScreen() {
   const draftValid = cleanIntentText(activeDraft) !== null;
 
   return (
-    <KeyboardAvoidingView style={styles.page} behavior="padding" enabled={!chipsFor}>
+    <KeyboardAvoidingView style={styles.page} behavior="padding" enabled={!chipsFor} pointerEvents={leaving ? 'none' : 'auto'}>
       <View style={[styles.header, { paddingTop: top + 8 }]}>
         <View style={styles.topline}>
           <View style={styles.mark}>
@@ -420,11 +435,11 @@ export function WorkSetupScreen() {
             <Text style={styles.stageText}>Complete your profile</Text>
           </View>
           <Text style={styles.count}>{stage} of 3</Text>
-          <Pressable track={needsOnboarding ? 'work_setup_sign_out' : 'work_setup_back'} disabled={phase === 'saving'} onPress={leave} hitSlop={10} accessibilityRole="button">
-            <Text style={styles.exit}>{needsOnboarding ? 'Sign out' : 'Back'}</Text>
+          <Pressable track={needsOnboarding ? 'work_setup_skip' : 'work_setup_back'} disabled={leaving || phase === 'saving'} onPress={leave} hitSlop={10} accessibilityRole="button">
+            <Text style={styles.exit}>{leaving ? 'Saving…' : needsOnboarding ? 'Skip for now' : 'Back'}</Text>
           </Pressable>
         </View>
-        {storageError && <Text style={styles.error}>Couldn't save progress on this phone. Keep the app open.</Text>}
+        {storageError && <Text style={styles.error}>Couldn't save progress on this phone. Please try again.</Text>}
         <View style={styles.progress} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
           {[1, 2, 3].map((n) => (
             <View key={n} style={[styles.segment, n <= stage && styles.segmentOn]} />
@@ -484,7 +499,7 @@ export function WorkSetupScreen() {
               kind="want"
               value={activeDraft}
               onChangeText={setDraftEdit}
-              editable={phase === 'editDraft'}
+              editable={!leaving && phase === 'editDraft'}
               autoFocus={phase === 'editDraft'}
             />
             {phase === 'draft' && draft.tags.length > 0 && (
@@ -540,7 +555,7 @@ export function WorkSetupScreen() {
                 kind="offer"
                 value={offer}
                 onChangeText={setOffer}
-                editable={phase !== 'saving'}
+                editable={!leaving && phase !== 'saving'}
                 inputRef={offerInput}
                 requiredError={offerMissing ? 'Add what you offer (at least 50 characters).' : undefined}
               />
@@ -564,7 +579,7 @@ export function WorkSetupScreen() {
       {/* Typing: free answers, or "Other" for a chip question. */}
       {phase === 'ask' && (!q.chips || typing) && (
         <View style={[styles.composer, { paddingBottom: Math.max(bottom, 10) }]}>
-          <ChatComposer key={`${q.key}-${typing}`} value={input} onChangeText={setInput} placeholder={q.placeholder} inputLabel={q.placeholder} submitLabel="Send" onSubmit={(v) => answer(v)} />
+          <ChatComposer key={`${q.key}-${typing}`} value={input} disabled={leaving} onChangeText={setInput} placeholder={q.placeholder} inputLabel={q.placeholder} submitLabel="Send" onSubmit={(v) => answer(v)} />
           {typing && (
             <Text style={styles.back} onPress={() => { setInput(''); setTyping(false); }} suppressHighlighting accessibilityRole="button">
               Pick from the list instead

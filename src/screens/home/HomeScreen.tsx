@@ -24,6 +24,7 @@ import { useSciSummaryState } from '../../sci/useSciSummaryState';
 import { SciRefreshStatus } from '../../components/sci/SciRefreshStatus';
 import { TEAM_TOOLS } from '../../config/env';
 import { usePullToRefresh, useTabContentBottom, useTopInset } from '../../components/Screen';
+import { loadSetup, type SetupMarker } from '../../auth/setupProgress';
 import { useAuth } from '../../context/AuthContext';
 import { isRegistered, useEvents } from '../../context/EventsContext';
 import { useInvitations } from '../../context/InvitationsContext';
@@ -130,6 +131,16 @@ export function HomeScreen({ navigation }: Props) {
   }, [loadFeed, setSci]);
 
   const [dismissedFor, setDismissedFor] = useState<string | null>(null);
+  const [draftFor, setDraftFor] = useState<string | null>(null);
+  useEffect(() => {
+    if (!memberId) return;
+    let active = true;
+    void loadSetup<SetupMarker>(memberId).then(saved => {
+      if (active) setDraftFor(saved && !saved.contacts ? memberId : null);
+    }).catch(() => undefined); // The server reminder still works if local storage is unavailable.
+    return () => { active = false; };
+  }, [memberId]);
+  const showSetupReminder = dismissedFor !== memberId && sci?.intent_status === 'MISSING';
   const updatingSci = isUpdatingScores(memberId, sci);
   const { timedOut: sciSlow, refresh: restartSciPolling } = useBackoffPoll(async () => {
     const next = await coreApi.getSciSummary();
@@ -374,17 +385,21 @@ export function HomeScreen({ navigation }: Props) {
 
         {/* Prompts fade as they pass under the pinned Ask bar. */}
         <Animated.View style={[styles.body, { opacity: cardFade }]}>
-          {sci?.intent_status === 'MISSING' && memberId && dismissedFor !== memberId && (
+          {memberId && (draftFor === memberId || showSetupReminder) && (
             <View style={{ paddingVertical: 12 }}>
-              <Text style={{ color: colors.ink, fontWeight: '600' }}>Complete your profile</Text>
-              <Text style={{ color: colors.muted, marginVertical: 6 }}>Tell Ol-ga about your work and who you want to meet. You can pause and return anytime.</Text>
+              {showSetupReminder && <>
+                <Text style={{ color: colors.ink, fontWeight: '600' }}>Complete your profile</Text>
+                <Text style={{ color: colors.muted, marginVertical: 6 }}>Tell Ol-ga about your work and who you want to meet. You can pause and return anytime.</Text>
+              </>}
               <View style={{ flexDirection: 'row', gap: 24 }}>
                 <Pressable track="create_intent" accessibilityRole="button" hitSlop={8} onPress={startWorkSetup}>
                   <Text style={{ color: colors.accent }}>Continue setup</Text>
                 </Pressable>
-                <Pressable track="dismiss_intent" accessibilityRole="button" hitSlop={8} onPress={() => setDismissedFor(memberId)}>
-                  <Text style={{ color: colors.muted }}>Not now</Text>
-                </Pressable>
+                {showSetupReminder && (
+                  <Pressable track="dismiss_intent" accessibilityRole="button" hitSlop={8} onPress={() => setDismissedFor(memberId)}>
+                    <Text style={{ color: colors.muted }}>Not now</Text>
+                  </Pressable>
+                )}
               </View>
             </View>
           )}

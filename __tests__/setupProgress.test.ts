@@ -1,5 +1,5 @@
 import * as Keychain from 'react-native-keychain';
-import { loadSetup, removeSetup, requiresSetup, saveSetup } from '../src/auth/setupProgress';
+import { loadSetup, pauseSetup, removeSetup, requiresSetup, saveSetup } from '../src/auth/setupProgress';
 
 jest.mock('react-native-keychain', () => ({
   ACCESSIBLE: { WHEN_UNLOCKED_THIS_DEVICE_ONLY: 'device-only' },
@@ -41,6 +41,36 @@ it('resumes only the signing-in member and replaces answers with the contacts ch
   expect(await loadSetup('new')).toEqual({ required: true, contacts: true });
   await removeSetup('new');
   expect(await requiresSetup('new')).toBe(false);
+});
+
+it('keeps the latest skipped answers available without forcing setup on the next login', async () => {
+  await requiresSetup('new', true);
+  const draft = { required: true, index: 2, answers: { role: 'Founder' }, input: 'Edu', picked: ['AI'] };
+  const checkpoint = saveSetup('new', draft);
+  await pauseSetup('new', { ...draft, input: 'Education' });
+  await checkpoint;
+  expect(await requiresSetup('new')).toBe(false);
+  expect(await requiresSetup('new', true)).toBe(false);
+  expect(await loadSetup('new')).toEqual({ ...draft, required: false, input: 'Education' });
+  expect(await loadSetup('other')).toBeUndefined();
+});
+
+it('preserves a paused draft through a failed read and clears it only for the member who finishes', async () => {
+  await pauseSetup('one', { index: 1, input: 'Example' });
+  await pauseSetup('two', { index: 2, input: 'Finance' });
+  (Keychain.getGenericPassword as jest.Mock).mockRejectedValueOnce(new Error('Busy')).mockRejectedValueOnce(new Error('Busy'));
+  await expect(loadSetup('one')).rejects.toThrow('Busy');
+  expect(await loadSetup('one')).toMatchObject({ required: false, index: 1, input: 'Example' });
+  await removeSetup('one');
+  expect(await loadSetup('one')).toBeUndefined();
+  expect(await loadSetup('two')).toMatchObject({ required: false, index: 2, input: 'Finance' });
+});
+
+it('leaves signup required if saving the paused draft fails', async () => {
+  await requiresSetup('new', true);
+  (Keychain.setGenericPassword as jest.Mock).mockResolvedValueOnce(false);
+  await expect(pauseSetup('new', { input: 'Education' })).rejects.toThrow();
+  expect(await requiresSetup('new')).toBe(true);
 });
 
 it('does not mistake a transient storage error for a finished signup', async () => {

@@ -16,10 +16,15 @@ export async function loadSetup<T>(id: string): Promise<T | undefined> {
 export type SetupMarker = { required?: boolean; contacts?: boolean };
 
 export async function requiresSetup(id: string, newSignup = false) {
-  if ((await loadSetup<SetupMarker>(id))?.required === true) return true;
+  const saved = await loadSetup<SetupMarker>(id);
+  if (typeof saved?.required === 'boolean') return saved.required;
   if (!newSignup) return false;
   await saveSetup(id, { required: true });
   return true;
+}
+
+export function pauseSetup(id: string, progress: object) {
+  return saveSetup(id, { ...progress, required: false });
 }
 
 export function saveSetup(id: string, state: object) {
